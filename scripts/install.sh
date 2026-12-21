@@ -11,7 +11,7 @@ fail() {
 
 usage() {
   cat <<'EOF'
-Usage: scripts/install.sh [--from-dist <dir>] [--with-model|--without-model]
+Usage: scripts/install.sh [--from-dist <dir>] [--local-embedding|--no-local-embedding]
 
 Installs the openlore binary.
 
@@ -23,14 +23,15 @@ Modes:
   --from-dist <dir>      Install from a local dist/ directory produced by
                          scripts/build-release.sh (works offline/private).
 
-Model prefetch:
-  --with-model           After installing, run `<installed> model pull` to
-                         download and load the embedding model (~470 MB).
-  --without-model        Skip prefetch and print a hint to run
-                         `openlore model pull` later.
-  (no flag)              If a TTY is available (prompt via /dev/tty, since
-                         stdin may be the piped script), ask yes/no with
-                         default yes; otherwise skip and print the hint.
+Local embeddings model:
+  --local-embedding      Default and recommended. After installing, run
+                         `<installed> model pull` to download and load the local
+                         embeddings model (~470 MB, one-time download to the
+                         cache), enabling hybrid semantic + lexical retrieval.
+  --no-local-embedding   Not recommended. Install the binary only and skip the
+                         prefetch; the model will download on first use (unless
+                         a bank is opted out with `openlore bank set-embedding
+                         --clear`). `openlore model pull` can be run anytime.
 
 Environment:
   OPENLORE_VERSION       Optional release version (for example 0.1.0 or v0.1.0).
@@ -45,7 +46,8 @@ EOF
 }
 
 from_dist=
-prefetch=auto
+local_embedding=1
+embedding_choice=default
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --from-dist)
@@ -62,18 +64,20 @@ while [ "$#" -gt 0 ]; do
       fi
       shift
       ;;
-    --with-model)
-      if [ "$prefetch" = "without" ]; then
-        fail "use only one of --with-model and --without-model"
+    --local-embedding)
+      if [ "$embedding_choice" = "no" ]; then
+        fail "use only one of --local-embedding and --no-local-embedding"
       fi
-      prefetch=with
+      embedding_choice=local
+      local_embedding=1
       shift
       ;;
-    --without-model)
-      if [ "$prefetch" = "with" ]; then
-        fail "use only one of --with-model and --without-model"
+    --no-local-embedding)
+      if [ "$embedding_choice" = "local" ]; then
+        fail "use only one of --local-embedding and --no-local-embedding"
       fi
-      prefetch=without
+      embedding_choice=no
+      local_embedding=0
       shift
       ;;
     -h|--help)
@@ -200,30 +204,16 @@ mv "$install_dir/openlore.tmp" "$install_dir/openlore" || fail "could not move b
 echo "installed $install_dir/openlore"
 "$install_dir/openlore" --version || fail "installed binary failed: $install_dir/openlore --version"
 
-if [ "$prefetch" = "auto" ]; then
-  if (: </dev/tty) 2>/dev/null; then
-    printf 'Download and preload the embedding model (~470 MB) now? [Y/n] ' >/dev/tty
-    answer=
-    IFS= read -r answer </dev/tty || answer=
-    case "$answer" in
-      ""|y|Y|yes|YES|Yes) prefetch=with ;;
-      n|N|no|NO|No) prefetch=without ;;
-      *)
-        echo "install.sh: unrecognized answer \"$answer\"; skipping embedding model prefetch." >&2
-        prefetch=without
-        ;;
-    esac
-  else
-    echo "install.sh: no TTY available; skipping embedding model prefetch." >&2
-    prefetch=without
+if [ "$local_embedding" = "1" ]; then
+  echo "install.sh: local embeddings are the recommended install: the model (~470 MB, one-time download to the cache) enables hybrid semantic + lexical retrieval."
+  echo "install.sh: prefetching the local embeddings model now; use --no-local-embedding to skip it."
+  echo "install.sh: running '$install_dir/openlore model pull'..."
+  if ! "$install_dir/openlore" model pull; then
+    echo "install.sh: error: local embeddings prefetch failed; the openlore binary is installed at $install_dir/openlore. Retry later with '$install_dir/openlore model pull' (or 'openlore model pull' once in PATH), or re-run this installer with --no-local-embedding to skip the download." >&2
+    exit 1
   fi
-fi
-
-if [ "$prefetch" = "with" ]; then
-  echo "install.sh: prefetching embedding model with '$install_dir/openlore model pull'..."
-  "$install_dir/openlore" model pull || fail "model prefetch failed; run '$install_dir/openlore model pull' to retry"
 else
-  echo "install.sh: skipping embedding model prefetch; run 'openlore model pull' later to preload the model (~470 MB)." >&2
+  echo "install.sh: notice: --no-local-embedding skips the local embeddings model, which is not recommended. Without local embeddings, the model (~470 MB) will download on first use (unless a bank is opted out with 'openlore bank set-embedding --clear'). Run 'openlore model pull' anytime to preload it."
 fi
 
 case ":${PATH:-}:" in

@@ -41,6 +41,11 @@ func scriptEnv(overrides map[string]string) []string {
 
 func writeStubDist(t *testing.T, distDir, version, osName, archName string, tamperChecksum bool) string {
 	t.Helper()
+	return writeStubDistOptions(t, distDir, version, osName, archName, tamperChecksum, false)
+}
+
+func writeStubDistOptions(t *testing.T, distDir, version, osName, archName string, tamperChecksum, failModelPull bool) string {
+	t.Helper()
 	archiveName := fmt.Sprintf("openlore_%s_%s_%s.tar.gz", version, osName, archName)
 	archivePath := filepath.Join(distDir, archiveName)
 	f, err := os.Create(archivePath)
@@ -49,11 +54,15 @@ func writeStubDist(t *testing.T, distDir, version, osName, archName string, tamp
 	}
 	gz := gzip.NewWriter(f)
 	tw := tar.NewWriter(gz)
+	pullScript := "  echo \"stub model pull invoked\"\n"
+	if failModelPull {
+		pullScript = "  echo \"stub model pull failed\" >&2\n  exit 1\n"
+	}
 	stub := []byte("#!/bin/sh\n" +
 		"if [ \"${1:-}\" = \"--version\" ]; then\n" +
 		"  echo \"openlore " + version + "\"\n" +
 		"elif [ \"${1:-}\" = \"model\" ] && [ \"${2:-}\" = \"pull\" ]; then\n" +
-		"  echo \"stub model pull invoked\"\n" +
+		pullScript +
 		"else\n" +
 		"  echo \"unexpected args: $*\" >&2\n" +
 		"  exit 2\n" +
@@ -153,7 +162,7 @@ func TestInstallScriptFromDistHappyPath(t *testing.T) {
 	out, err := runInstallScript(t, scriptEnv(map[string]string{
 		"OPENLORE_INSTALL_DIR": installDir,
 		"OPENLORE_VERSION":     "",
-	}), "--from-dist", distDir, "--without-model")
+	}), "--from-dist", distDir, "--no-local-embedding")
 	if err != nil {
 		t.Fatalf("install --from-dist failed: %v\n%s", err, out)
 	}
@@ -166,6 +175,12 @@ func TestInstallScriptFromDistHappyPath(t *testing.T) {
 	}
 	if !strings.Contains(out, "not in PATH") {
 		t.Errorf("install output missing PATH warning:\n%s", out)
+	}
+	if strings.Contains(out, "stub model pull invoked") {
+		t.Errorf("--no-local-embedding invoked model pull:\n%s", out)
+	}
+	if !strings.Contains(out, "not recommended") || !strings.Contains(out, "openlore model pull") {
+		t.Errorf("--no-local-embedding output missing notice:\n%s", out)
 	}
 	info, err := os.Stat(installed)
 	if err != nil {
@@ -186,15 +201,15 @@ func TestInstallScriptFromDistHappyPath(t *testing.T) {
 	out, err = runInstallScript(t, scriptEnv(map[string]string{
 		"OPENLORE_INSTALL_DIR": installDir,
 		"OPENLORE_VERSION":     "v0.1.0-test",
-	}), "--from-dist="+distDir, "--without-model")
+	}), "--from-dist="+distDir, "--no-local-embedding")
 	if err != nil || !strings.Contains(out, "installed "+installed) {
 		t.Fatalf("install with OPENLORE_VERSION failed: %v\n%s", err, out)
 	}
 	if !strings.Contains(out, "openlore model pull") {
-		t.Errorf("--without-model output missing hint:\n%s", out)
+		t.Errorf("--no-local-embedding output missing hint:\n%s", out)
 	}
 	if strings.Contains(out, "stub model pull invoked") {
-		t.Errorf("--without-model invoked model pull:\n%s", out)
+		t.Errorf("--no-local-embedding invoked model pull:\n%s", out)
 	}
 	_ = archiveName
 }
@@ -208,7 +223,7 @@ func TestInstallScriptChecksumMismatchFailsClosed(t *testing.T) {
 	out, err := runInstallScript(t, scriptEnv(map[string]string{
 		"OPENLORE_INSTALL_DIR": installDir,
 		"OPENLORE_VERSION":     "",
-	}), "--from-dist", distDir, "--without-model")
+	}), "--from-dist", distDir, "--no-local-embedding")
 	if err == nil {
 		t.Fatalf("installer succeeded despite checksum mismatch:\n%s", out)
 	}
@@ -238,7 +253,7 @@ esac
 		"FAKE_UNAME_M":         "x86_64",
 		"OPENLORE_INSTALL_DIR": t.TempDir(),
 		"OPENLORE_VERSION":     "",
-	}), "--from-dist", distDir, "--without-model")
+	}), "--from-dist", distDir, "--no-local-embedding")
 	if err == nil {
 		t.Fatalf("unsupported OS succeeded:\n%s", out)
 	}
@@ -252,7 +267,7 @@ esac
 		"FAKE_UNAME_M":         "mips64",
 		"OPENLORE_INSTALL_DIR": t.TempDir(),
 		"OPENLORE_VERSION":     "",
-	}), "--from-dist", distDir, "--without-model")
+	}), "--from-dist", distDir, "--no-local-embedding")
 	if err == nil {
 		t.Fatalf("unsupported arch succeeded:\n%s", out)
 	}
@@ -278,7 +293,7 @@ exit 22
 		"PATH":                 fakeBin + ":" + os.Getenv("PATH"),
 		"OPENLORE_INSTALL_DIR": t.TempDir(),
 		"OPENLORE_VERSION":     "v0.1.0",
-	}), "--without-model")
+	}), "--no-local-embedding")
 	if err == nil {
 		t.Fatalf("release mode download failure succeeded:\n%s", out)
 	}
@@ -303,61 +318,107 @@ func TestInstallScriptModelPrefetchSelection(t *testing.T) {
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
-
-	// --with-model runs the installed binary's `model pull`.
-	withDir := filepath.Join(t.TempDir(), "bin")
-	out, err := run(withDir, "--from-dist", distDir, "--with-model")
-	if err != nil {
-		t.Fatalf("--with-model install failed: %v\n%s", err, out)
-	}
-	if !strings.Contains(out, "stub model pull invoked") {
-		t.Errorf("--with-model did not invoke stub model pull:\n%s", out)
-	}
-	if !strings.Contains(out, "prefetching embedding model") {
-		t.Errorf("--with-model output missing prefetch notice:\n%s", out)
+	recommendedNotice := []string{
+		"local embeddings are the recommended install",
+		"~470 MB, one-time download to the cache",
+		"hybrid semantic + lexical retrieval",
+		"--no-local-embedding",
 	}
 
-	// --without-model skips and prints the hint.
-	withoutDir := filepath.Join(t.TempDir(), "bin")
-	out, err = run(withoutDir, "--from-dist", distDir, "--without-model")
+	// Default: installs the binary and prefetches via `model pull`.
+	defaultDir := filepath.Join(t.TempDir(), "bin")
+	out, err := run(defaultDir, "--from-dist", distDir)
 	if err != nil {
-		t.Fatalf("--without-model install failed: %v\n%s", err, out)
+		t.Fatalf("default install failed: %v\n%s", err, out)
+	}
+	if _, statErr := os.Stat(filepath.Join(defaultDir, "openlore")); statErr != nil {
+		t.Fatalf("default install binary missing: %v", statErr)
+	}
+	for _, want := range append(append([]string{}, recommendedNotice...), "stub model pull invoked") {
+		if !strings.Contains(out, want) {
+			t.Errorf("default output missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Index(out, "local embeddings are the recommended install") > strings.Index(out, "stub model pull invoked") {
+		t.Errorf("default notice must print before model pull:\n%s", out)
+	}
+
+	// --local-embedding is the explicit same as default.
+	localDir := filepath.Join(t.TempDir(), "bin")
+	out, err = run(localDir, "--from-dist", distDir, "--local-embedding")
+	if err != nil {
+		t.Fatalf("--local-embedding install failed: %v\n%s", err, out)
+	}
+	for _, want := range append(append([]string{}, recommendedNotice...), "stub model pull invoked") {
+		if !strings.Contains(out, want) {
+			t.Errorf("--local-embedding output missing %q:\n%s", want, out)
+		}
+	}
+
+	// --no-local-embedding skips the pull and prints the not-recommended notice.
+	noLocalDir := filepath.Join(t.TempDir(), "bin")
+	out, err = run(noLocalDir, "--from-dist", distDir, "--no-local-embedding")
+	if err != nil {
+		t.Fatalf("--no-local-embedding install failed: %v\n%s", err, out)
+	}
+	if _, statErr := os.Stat(filepath.Join(noLocalDir, "openlore")); statErr != nil {
+		t.Fatalf("--no-local-embedding binary missing: %v", statErr)
 	}
 	if strings.Contains(out, "stub model pull invoked") {
-		t.Errorf("--without-model invoked stub model pull:\n%s", out)
+		t.Errorf("--no-local-embedding invoked stub model pull:\n%s", out)
 	}
-	if !strings.Contains(out, "openlore model pull") {
-		t.Errorf("--without-model output missing hint:\n%s", out)
-	}
-
-	// No flag without a TTY: non-interactive skip and hint.
-	setsidPath, err := exec.LookPath("setsid")
-	if err != nil {
-		t.Skip("setsid not available to detach TTY for non-interactive test")
-	}
-	nonInteractiveDir := filepath.Join(t.TempDir(), "bin")
-	cmd := exec.Command(setsidPath, "sh", script, "--from-dist", distDir)
-	cmd.Dir = t.TempDir()
-	cmd.Env = scriptEnv(map[string]string{
-		"OPENLORE_INSTALL_DIR": nonInteractiveDir,
-		"OPENLORE_VERSION":     "",
-	})
-	nonInteractiveOut, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("non-interactive install failed: %v\n%s", err, nonInteractiveOut)
-	}
-	out = string(nonInteractiveOut)
-	if strings.Contains(out, "stub model pull invoked") {
-		t.Errorf("non-interactive install invoked stub model pull:\n%s", out)
-	}
-	if !strings.Contains(out, "openlore model pull") || !strings.Contains(out, "no TTY available") {
-		t.Errorf("non-interactive output missing TTY skip/hint:\n%s", out)
+	for _, want := range []string{
+		"not recommended",
+		"first use",
+		"openlore bank set-embedding --clear",
+		"openlore model pull",
+		"~470 MB",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("--no-local-embedding output missing %q:\n%s", want, out)
+		}
 	}
 
-	// Both prefetch flags together are rejected.
-	if out, err := run(filepath.Join(t.TempDir(), "bin"), "--from-dist", distDir, "--with-model", "--without-model"); err == nil {
-		t.Fatalf("mutually exclusive prefetch flags succeeded:\n%s", out)
-	} else if !strings.Contains(out, "only one of --with-model and --without-model") {
-		t.Errorf("mutual exclusion error = %q", out)
+	// Prefetch failure keeps the binary installed and exits non-zero with hints.
+	failDist := t.TempDir()
+	writeStubDistOptions(t, failDist, "0.1.0-test", osName, archName, false, true)
+	failDir := filepath.Join(t.TempDir(), "bin")
+	out, err = run(failDir, "--from-dist", failDist)
+	if err == nil {
+		t.Fatalf("prefetch failure install exited 0:\n%s", out)
+	}
+	for _, want := range []string{
+		"installed " + filepath.Join(failDir, "openlore"),
+		"stub model pull failed",
+		"openlore model pull",
+		"--no-local-embedding",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("prefetch failure output missing %q:\n%s", want, out)
+		}
+	}
+	failInstalled := filepath.Join(failDir, "openlore")
+	info, statErr := os.Stat(failInstalled)
+	if statErr != nil {
+		t.Fatalf("binary not kept after prefetch failure: %v", statErr)
+	}
+	if info.Mode().Perm() != 0o755 {
+		t.Fatalf("kept binary mode = %o, want 755", info.Mode().Perm())
+	}
+	versionOut, versionErr := exec.Command(failInstalled, "--version").CombinedOutput()
+	if versionErr != nil || strings.TrimSpace(string(versionOut)) != "openlore 0.1.0-test" {
+		t.Fatalf("kept binary --version = %q, %v", versionOut, versionErr)
+	}
+
+	// Conflicting and unknown flags are rejected cleanly.
+	if out, err := run(filepath.Join(t.TempDir(), "bin"), "--from-dist", distDir, "--local-embedding", "--no-local-embedding"); err == nil {
+		t.Fatalf("conflicting embedding flags succeeded:\n%s", out)
+	} else if !strings.Contains(out, "only one of --local-embedding and --no-local-embedding") {
+		t.Errorf("conflict error = %q", out)
+	}
+	if out, err := run(filepath.Join(t.TempDir(), "bin"), "--from-dist", distDir, "--bogus-flag"); err == nil {
+		t.Fatalf("unknown flag succeeded:\n%s", out)
+	} else if !strings.Contains(out, "unknown argument") {
+		t.Errorf("unknown flag error = %q", out)
 	}
 }
