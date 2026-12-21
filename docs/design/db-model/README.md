@@ -28,7 +28,10 @@ Diagrama editable: `db-model.excalidraw` · Render: `db-model.png`
    `target_id`, `rating`; `content` = comment.
 5. **Embeddings**: `PK(owner_type, owner_id, model)`; modelo activo por bank en
    `banks.config_json`; cambiar modelo = reindexar y podar viejos. `events` no
-   se embebe (solo FTS5). Sin modelo configurado: solo FTS5.
+   se embebe (solo FTS5). New banks default to hybrid with
+   `intfloat/multilingual-e5-small` (dim 384); existing banks keep their stored
+   config, and a nil/absent embedding is lexical-only. `openlore bank
+   set-embedding --clear` is the explicit lexical-only (no model) opt-out.
 
 ## Decisiones implementadas (antes pendientes)
 
@@ -42,9 +45,11 @@ Diagrama editable: `db-model.excalidraw` · Render: `db-model.png`
   `context_tokens=800` por defecto). `extractor`/`ontology` son V1.5 y se
   ignoran en V1. `openlore bank set-embedding` sets the supported embedding
   config and reindexes active memories + KB chunks (restoring the previous
-  config on failure); `--clear` sets `embedding` to nil (lexical-only) and
-  existing embedding rows are ignored until re-enabled. Referencia:
-  `docs/design/v1-design.md` §3.
+  config on failure); `--clear` sets `embedding` to nil (lexical-only (no
+  model)) and existing embedding rows are ignored until re-enabled. New banks
+  default to `intfloat/multilingual-e5-small` (dim 384); old banks with nil
+  embedding become hybrid only after running `openlore bank set-embedding`
+  once. Referencia: `docs/design/v1-design.md` §3.
 - **Evals:** implementadas y documentadas en `evals/README.md`; baseline
   actual v1.1 en `evals/reports/v1.1-baseline.{json,md}` con Recall@1/3/10,
   MRR, nDCG@10, fugas, latencia y contexto; dataset v1 y reportes v1 quedan

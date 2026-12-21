@@ -174,14 +174,14 @@ frozen as an archive.
 - **A — no memory**: baseline that runs no seeding/retrieval and returns empty
   results. Recall@1/Recall@3/Recall@10, MRR, nDCG@10, latency, context and
   leaks are all zero.
-- **B — FTS5 only**: fresh main and forbidden banks with **no embedding config**
-  and a Store without an embedder. Retrieval uses only the engine lexical
+- **B — FTS5 only**: fresh main and forbidden banks with an **explicitly cleared
+  embedding config** and a Store without an embedder. Retrieval uses only the engine lexical
   FTS5/BM25 path; no model is instantiated or loaded.
 - **C — hybrid**: a single embedder is loaded lazily once for the whole run
   (only when system C is selected). Each main bank gets the active embedding
   config (`intfloat/multilingual-e5-small`, dim 384) before seeding, so chunks
   and memories are embedded; retrieval uses FTS5 + exact cosine + RRF. The
-  forbidden bank has no embedding config and is never queried. The runner wraps
+  forbidden bank has its embedding config explicitly cleared and is never queried. The runner wraps
   the real embedder with an exact-text passage memo for the run (queries are
   never cached), so identical Beauty document chunks reused across isolated
   cases are embedded once while retrieval results stay identical.

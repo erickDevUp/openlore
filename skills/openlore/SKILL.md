@@ -5,9 +5,10 @@ description: Protocolo para usar OpenLore vía MCP (memoria episódica, memorias
 
 # OpenLore
 
-OpenLore es un motor local-first (SQLite + FTS5 + embeddings opcionales) para
-memoria episódica, memorias derivadas con procedencia y una base de conocimiento
-curada. Toda operación está aislada por bank.
+OpenLore es un motor local-first (SQLite + FTS5; new banks default to hybrid
+retrieval with embeddings) para memoria episódica, memorias derivadas con
+procedencia y una base de conocimiento curada. Toda operación está aislada por
+bank.
 
 ## Conexión (MCP stdio)
 
@@ -28,18 +29,27 @@ Configurar el cliente MCP para lanzar el binario local:
 - `OPENLORE_DB` elige el archivo SQLite (default `./openlore.db`); el servidor aplica migraciones al iniciar.
 - `OPENLORE_BANK` elige el bank por nombre o id (default `"default"`); se crea si no existe.
 - El bank lo resuelve el servidor desde el entorno, nunca desde los argumentos de la tool. No envíes `bank_id`: los datos de otro bank no son visibles ni sobrescribibles.
-- Si el bank no tiene modelo de embeddings configurado, la búsqueda usa solo FTS5 (no descarga modelos).
+- New banks default to hybrid retrieval (FTS5 + `intfloat/multilingual-e5-small`,
+  dim 384). Existing/legacy banks keep their stored config; a bank with
+  nil/absent embedding stays lexical-only until `openlore bank set-embedding`
+  is run once. `openlore bank set-embedding --clear` is the explicit opt-out:
+  lexical-only (no model). A lexical-only bank never loads the model.
 
-## Enabling hybrid retrieval (operator CLI)
+## Hybrid retrieval and `bank set-embedding` (operator CLI)
 
-Embeddings are enabled per bank from the CLI, not from MCP tools:
+Embeddings are configured per bank from the CLI, not from MCP tools:
 
 ```sh
 openlore bank set-embedding [--db <path>] [--bank <name|id>]
 openlore bank set-embedding [--db <path>] [--bank <name|id>] --clear
+openlore model pull
 openlore --version
 ```
 
+- New banks created by `mcp`, `kb import` or `bank set-embedding` default to
+  hybrid retrieval. `bank set-embedding` is for existing/legacy banks or to
+  re-enable after `--clear`; `--clear` is the explicit lexical-only (no model)
+  opt-out.
 - `--db` / `--bank` override `OPENLORE_DB` / `OPENLORE_BANK` (defaults:
   `./openlore.db` and bank `"default"`). The command applies migrations and
   resolves the bank like `mcp` (existing id/name, else creates it).
@@ -50,18 +60,30 @@ openlore --version
   previous embedding config is restored and the command exits non-zero). On
   success it prints
   `openlore: bank "X": embeddings enabled (intfloat/multilingual-e5-small, 384); indexed N memories, M chunks`.
-- `--clear` sets the embedding config to nil (lexical-only) and prints
-  `openlore: bank "X": embeddings disabled (lexical-only)`. Existing embedding
-  rows are ignored until re-enabled; re-enabling reindexes the bank.
-- Model cache: `OPENLORE_MODEL_CACHE` or `~/.cache/openlore/models` (never the
-  repository). First run downloads ~470 MB of model/tokenizer files; inference
-  is pure-Go in-process.
+- `--clear` sets the embedding config to nil and prints
+  `openlore: bank "X": embeddings disabled; search is lexical-only (no model)`.
+  Existing embedding rows are ignored until re-enabled; re-enabling reindexes
+  the bank.
+- `openlore model pull` forces download+load of the model into the configured
+  cache (`OPENLORE_MODEL_CACHE` or `~/.cache/openlore/models`; never the
+  repository), touches no database, and prints
+  `openlore: model intfloat/multilingual-e5-small ready in <dir>` (non-zero
+  with a clear error on failure). It prefetches the ~470 MB model/tokenizer
+  files used by pure-Go in-process inference so the first MCP connection does
+  not wait for the download.
+- If a bank has active embeddings and the model cannot be loaded/downloaded at
+  startup, the error mentions the opt-out `openlore bank set-embedding --clear`.
 - `openlore --version` prints one line: `openlore <version>` (`dev` by
   default; release builds inject the version).
 - Build/install: `scripts/build-release.sh <version>` and `scripts/install.sh`
   (`--from-dist dist` for local/offline, or the release mode that downloads
-  from GitHub Releases; the `curl | sh` path assumes a public repo). See the
-  README "Build / installation" section.
+  from GitHub Releases; the `curl | sh` path assumes a public repo).
+  `--with-model` runs the installed `openlore model pull`; `--without-model`
+  skips and prints the hint; with no flag it prompts yes/no (default yes) via
+  `/dev/tty` when a TTY is available, otherwise skips and prints the hint.
+  Quickstart: install (optional model prefetch) -> `migrate` -> `kb import`
+  (hybrid by default) -> `mcp`. See the README "Build / installation" and
+  "Enable hybrid retrieval on a bank" sections.
 
 ## Herramientas V1 (8)
 

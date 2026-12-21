@@ -22,8 +22,12 @@ openlore migrate [--db <path>]          # env OPENLORE_DB, default ./openlore.db
 openlore kb import [--db <path>] [--bank <name>] <archivo|carpeta>
                                         # env OPENLORE_BANK, default bank "default"
 
-# Enable hybrid retrieval (embeddings) on a bank, or make it lexical-only again
+# Enable hybrid retrieval on an existing/legacy bank (new banks default to
+# hybrid), or opt out to lexical-only (no model) with --clear
 openlore bank set-embedding [--db <path>] [--bank <name|id>] [--clear]
+
+# Prefetch/load the embedding model into the cache (touches no database)
+openlore model pull
 
 # Servidor MCP por stdio (JSON-RPC 2.0, 8 tools V1)
 openlore mcp [--db <path>] [--bank <name|id>]   # env OPENLORE_DB, OPENLORE_BANK
@@ -68,19 +72,25 @@ nunca se cachean); en corridas combinadas A,B,C el modelo se inicializa una vez;
 no); atribución Beauty con procedencia mínima. Detalle completo en
 `evals/README.md`.
 
-`kb import` migra la base y crea el bank si no existe. Si el bank no tiene
-modelo de embeddings configurado, solo usa FTS5 (no descarga modelo). Si tiene
-`intfloat/multilingual-e5-small` (384, único id aceptado en V1), carga el modelo
-pure-Go desde `OPENLORE_MODEL_CACHE` o `~/.cache/openlore/models` (nunca en el
-repo).
+`kb import` migra la base y crea el bank si no existe. New banks default to
+hybrid retrieval: `intfloat/multilingual-e5-small` (dim 384, the only accepted
+pair in V1) is enabled, and the pure-Go model is loaded from
+`OPENLORE_MODEL_CACHE` or `~/.cache/openlore/models` (never the repository).
+Existing/legacy banks keep their stored config: a bank with nil/absent
+embedding remains lexical-only until `openlore bank set-embedding` is run once.
+`openlore bank set-embedding --clear` is the explicit lexical-only (no model)
+opt-out.
 
 `openlore mcp` aplica migraciones, resuelve el bank desde `OPENLORE_BANK`
 (nombre o id, crea si no existe) y expone `memory_remember`, `memory_search`,
 `memory_get_context`, `memory_read`, `memory_record_feedback`, `kb_search`,
-`kb_add` y `kb_remove`. Sin modelo activo en el bank no carga el embedder; con un
-modelo no soportado falla al inicio con error en stderr. En
-`memory_get_context`, el argumento explícito `tokens` sobreescribe el default
-`retrieval.context_tokens` del bank y no tiene tope máximo (solo debe ser >0).
+`kb_add` y `kb_remove`. New banks default to hybrid; existing banks keep their
+stored config. An unsupported embedding config or model load/download failure
+fails at startup on stderr and mentions the opt-out
+`openlore bank set-embedding --clear`; a lexical-only bank never loads the
+model. En `memory_get_context`, el argumento explícito `tokens` sobreescribe el
+default `retrieval.context_tokens` del bank y no tiene tope máximo (solo debe
+ser >0).
 
 Skill / protocolo de uso: `skills/openlore/SKILL.md`.
 
@@ -105,6 +115,10 @@ scripts/build-release.sh 0.1.0
 # Install from a local dist/ directory (offline/private repo)
 OPENLORE_INSTALL_DIR="$HOME/.local/bin" scripts/install.sh --from-dist dist
 
+# Model prefetch selection (works in both --from-dist and release modes)
+scripts/install.sh --from-dist dist --with-model     # runs `openlore model pull`
+scripts/install.sh --from-dist dist --without-model  # skips + prints hint
+
 # Release mode (default): downloads the latest release archive + checksums.txt
 # from GitHub Releases for erickDevUp/openlore. This curl | sh path assumes a
 # public repository.
@@ -123,12 +137,21 @@ with a clear error), verifies the archive sha256 against `checksums.txt` (fail
 closed), extracts `openlore`, sets mode 755, prints the installed path and runs
 `openlore --version`. `OPENLORE_INSTALL_DIR` defaults to `$HOME/.local/bin`;
 it warns when that directory is not in `PATH`. `OPENLORE_VERSION` accepts
-`0.1.0` or `v0.1.0`.
+`0.1.0` or `v0.1.0`. Model prefetch selection (`--with-model` /
+`--without-model`) works in both modes: `--with-model` runs the installed
+`openlore model pull`; `--without-model` skips and prints the hint
+`openlore model pull`; with no flag, if a TTY is available it prompts via
+`/dev/tty` (yes/no, default yes; stdin may be the piped script), otherwise it
+skips and prints the hint.
 
 ## Enable hybrid retrieval on a bank
 
-A bank without an embedding config uses FTS5 only (lexical). To enable hybrid
-retrieval (FTS5 + `intfloat/multilingual-e5-small`, dim 384) on a bank:
+New banks created by `mcp`, `kb import` or `bank set-embedding` default to
+hybrid retrieval: FTS5 + `intfloat/multilingual-e5-small` (dim 384).
+Existing/legacy banks keep their stored config; a bank created before this
+default with nil/absent embedding stays lexical-only until you run
+`openlore bank set-embedding` once. `--clear` is the explicit lexical-only
+(no model) opt-out.
 
 ```sh
 openlore bank set-embedding --db ./openlore.db --bank default
@@ -138,7 +161,8 @@ openlore bank set-embedding --db ./openlore.db --bank default
 - Flags: `--db <path>` and `--bank <name|id>` override `OPENLORE_DB` and
   `OPENLORE_BANK` (defaults: `./openlore.db` and bank `"default"`). The command
   applies migrations and resolves the bank like `mcp` (existing id/name, else
-  creates it).
+  creates it; new banks already default to hybrid).
+- Use it for existing/legacy banks, or to re-enable after `--clear`.
 - Only the pair `intfloat/multilingual-e5-small` (dim 384) is supported; there
   are no model/dim flags.
 - All-or-nothing: the embedder is loaded before the config is activated; then
@@ -146,28 +170,41 @@ openlore bank set-embedding --db ./openlore.db --bank default
   are deleted and rebuilt). If loading or reindexing fails, the previous
   embedding config is restored and the command exits non-zero.
 - Model cache: `OPENLORE_MODEL_CACHE` or `~/.cache/openlore/models` (never the
-  repository). The first run loads/downloads the model (~470 MB of ONNX and
+  repository). The first load downloads the model (~470 MB of ONNX and
   tokenizer files) into that cache. Inference is pure-Go GoMLX in-process, so
   loading the model and embedding large banks has noticeable startup/RAM cost;
-  `mcp` and `kb import` only load the model when the bank has an active config.
+  `mcp` and `kb import` load the model when the bank has an active config, and
+  never touch the cache for a lexical-only bank.
+- Prefetch the model explicitly with `openlore model pull`: it forces the
+  e5-small download+load into the configured cache, touches no database and
+  prints `openlore: model intfloat/multilingual-e5-small ready in <dir>` (or
+  exits non-zero with a clear error). This is what the installer prefetch uses.
 - Disable embeddings with `openlore bank set-embedding --db ./openlore.db --bank default --clear`:
-  it sets the embedding config to nil (lexical-only) and prints
-  `openlore: bank "default": embeddings disabled (lexical-only)`. Existing
-  embedding rows are ignored until re-enabled; re-enabling reindexes the bank.
+  it sets the embedding config to nil and prints
+  `openlore: bank "default": embeddings disabled; search is lexical-only (no model)`.
+  Existing embedding rows are ignored until re-enabled; re-enabling reindexes
+  the bank.
+- If a bank has an active embedding config and the model cannot be loaded or
+  downloaded at startup, the error mentions the opt-out
+  `openlore bank set-embedding --clear` (lexical-only (no model)).
 
 ### Quickstart from the binary
+
+Install (optionally prefetch the model) -> `migrate` -> `kb import` (hybrid by
+default) -> `mcp`:
 
 ```sh
 CGO_ENABLED=0 go build -o openlore ./cmd/openlore
 ./openlore migrate --db ./openlore.db
 ./openlore kb import --db ./openlore.db --bank default ./docs
-./openlore bank set-embedding --db ./openlore.db --bank default
 ./openlore --version
 ```
 
-MCP client configuration (start `openlore mcp`; add
-`"OPENLORE_MODEL_CACHE": "/path/to/model-cache"` to `env` if you do not use the
-default cache):
+`scripts/install.sh --from-dist dist --with-model` (or the release-mode
+installer) runs `openlore model pull` for you; wiring `openlore mcp` next
+creates/reuses the hybrid bank and loads the cached model. MCP client
+configuration (start `openlore mcp`; add `"OPENLORE_MODEL_CACHE":
+"/path/to/model-cache"` to `env` if you do not use the default cache):
 
 ```json
 {

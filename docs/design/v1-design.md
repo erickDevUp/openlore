@@ -20,7 +20,8 @@ Binarios pure Go, sin cgo (`CGO_ENABLED=0`):
 
 - `openlore mcp` — servidor MCP por stdio (interfaz principal de agentes).
 - `openlore kb import <archivo|carpeta>` — carga manual de KB (operador).
-- `openlore bank set-embedding [--db <path>] [--bank <name|id>] [--clear]` — enables the supported embedding config and reindexes the bank, or clears it (lexical-only).
+- `openlore bank set-embedding [--db <path>] [--bank <name|id>] [--clear]` — enables the supported embedding config and reindexes the bank, or clears it: lexical-only (no model). New banks already default to hybrid.
+- `openlore model pull` — forces e5-small download+load into the model cache (`OPENLORE_MODEL_CACHE` or `~/.cache/openlore/models`), touches no DB, and prints the cache path/ready line; used by installer prefetch.
 - `openlore migrate` — migraciones embebidas (`embed.FS`).
 - `openlore --version` — prints `openlore <version>` (`dev` by default; release builds inject the version with `-ldflags "-s -w -X main.version=<version>"`).
 - `openlore-evals` — runner de evals retrieval-only A/B/C (dataset v1.1 actual, reportes JSON/Markdown).
@@ -28,7 +29,7 @@ Binarios pure Go, sin cgo (`CGO_ENABLED=0`):
 Layout feature/infra real:
 
 ```
-cmd/openlore/          CLI: migrate, kb import, bank set-embedding, mcp, --version
+cmd/openlore/          CLI: migrate, kb import, bank set-embedding, model pull, mcp, --version
 cmd/openlore-evals/    runner de evals A/B/C
 internal/features/     banks, embeddings, events, knowledge, memory, tags
 internal/mcp/          protocolo JSON-RPC 2.0 stdio + tools V1
@@ -58,19 +59,33 @@ en `record_tags`. No hay columnas fijas de identidad.
 }
 ```
 
-`embedding` ausente → solo FTS5. En V1 el único id de modelo aceptado es
-`intfloat/multilingual-e5-small` con `dim: 384`; el shorthand
+New banks default to hybrid retrieval: `banks.DefaultConfig()` includes
+`{"embedding":{"model":"intfloat/multilingual-e5-small","dim":384}}`, so
+`EnsureBank` (used by `mcp`, `kb import`, `bank set-embedding`, and `openlore-evals` banks)
+creates new banks with active embeddings. Existing banks keep their stored
+config; a stored nil/absent `embedding` remains lexical-only until
+`openlore bank set-embedding` is run once. `openlore bank set-embedding --clear`
+is the explicit lexical-only (no model) opt-out. En V1 el único id de modelo
+aceptado es `intfloat/multilingual-e5-small` con `dim: 384`; el shorthand
 `multilingual-e5-small` u otro id/dim se rechaza al iniciar MCP/`kb import`.
 `extractor`/`ontology` son V1.5 (se ignoran en V1).
 
-Operators enable or clear a bank's embedding config with
-`openlore bank set-embedding` (`--clear` -> lexical-only). Enabling loads the
-embedder first, activates `intfloat/multilingual-e5-small` (dim 384), and
-reindexes active memories plus KB chunks; if loading or reindexing fails, the
-previous config is restored (all-or-nothing). Existing embedding rows are
+Operators enable or clear an existing bank's embedding config with
+`openlore bank set-embedding` (`--clear` -> lexical-only (no model)). Enabling
+loads the embedder first, activates `intfloat/multilingual-e5-small` (dim 384),
+and reindexes active memories plus KB chunks; if loading or reindexing fails,
+the previous config is restored (all-or-nothing). Existing embedding rows are
 ignored after `--clear` until re-enabled, which reindexes again. The model cache
-is `OPENLORE_MODEL_CACHE` or `~/.cache/openlore/models`. Build/install scripts
-and the quickstart are documented in the README "Build / installation" section.
+is `OPENLORE_MODEL_CACHE` or `~/.cache/openlore/models`; `openlore model pull`
+prefetches/loads the ~470 MB model into that cache without touching any DB.
+When a bank has active embeddings and the model cannot be loaded/downloaded at
+startup, the error mentions the opt-out `openlore bank set-embedding --clear`.
+Evals semantics are unchanged: the runner explicitly clears embedding config on
+lexical systems' main/forbidden banks (A/B) and forbidden banks, leaving only
+system C's main bank with embeddings; baseline reports stay identical.
+Build/install scripts (installer `--with-model`/`--without-model` or TTY
+prompt) and the quickstart are documented in the README "Build / installation"
+section.
 
 ## 4. Datos (resumen de decisiones cerradas)
 
