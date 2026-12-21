@@ -29,9 +29,12 @@ openlore-evals [-cases <path>] [-out <dir>] [-name <base>] [-systems A,B,C]
 `openlore-evals` corre A (sin memoria), B (solo FTS5, sin cargar modelo) y C
 (híbrido FTS5 + `intfloat/multilingual-e5-small` + RRF) sobre casos es/en y
 cross-lingual, con banks frescos por caso y fuga entre banks verificada. Genera
-reportes JSON/Markdown con métricas overall, por categoría, por idioma y
-cross-lingual; schema, comandos, métricas, límites y resultados del baseline
-real están en `evals/README.md` y `evals/reports/v1-baseline.{json,md}`.
+reportes JSON/Markdown con métricas por sistema overall, por categoría, por idioma,
+cross-lingual y por sistema x idioma x categoría; schema, comandos, métricas,
+límites y resultados del baseline real están en `evals/README.md` y
+`evals/reports/v1-baseline.{json,md}`.
+B y C comparten la misma config de retrieval (`top_k=10`, `context_tokens=800`);
+solo C agrega el modelo de embeddings.
 Defaults: `-cases evals/datasets/v1/cases.jsonl`, `-out evals/reports`,
 `-name v1-baseline`, `-systems A,B,C`, `-format json,md`; el cache del modelo
 se toma de `-model-cache` o `OPENLORE_MODEL_CACHE` (nunca dentro del repo).
