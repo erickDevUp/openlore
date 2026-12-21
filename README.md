@@ -22,8 +22,14 @@ openlore migrate [--db <path>]          # env OPENLORE_DB, default ./openlore.db
 openlore kb import [--db <path>] [--bank <name>] <archivo|carpeta>
                                         # env OPENLORE_BANK, default bank "default"
 
+# Enable hybrid retrieval (embeddings) on a bank, or make it lexical-only again
+openlore bank set-embedding [--db <path>] [--bank <name|id>] [--clear]
+
 # Servidor MCP por stdio (JSON-RPC 2.0, 8 tools V1)
 openlore mcp [--db <path>] [--bank <name|id>]   # env OPENLORE_DB, OPENLORE_BANK
+
+# Print the version (dev by default; release builds inject the release version)
+openlore --version
 
 # Evaluación retrieval-only A/B/C sobre el dataset V1.1 (default actual)
 openlore-evals [-cases <path>] [-out <dir>] [-name <base>] [-systems A,B,C]
@@ -80,6 +86,102 @@ Skill / protocolo de uso: `skills/openlore/SKILL.md`.
 
 Tests: `CGO_ENABLED=0 go test ./...` (offline). El test real del modelo se
 activa con `OPENLORE_TEST_EMBEDDINGS=1`.
+
+## Build / installation
+
+Requires Go 1.27.5 and builds with `CGO_ENABLED=0` (single static, pure-Go
+binary; no cgo, Docker or Homebrew).
+
+```sh
+# Local build
+CGO_ENABLED=0 go build -o openlore ./cmd/openlore
+./openlore --version                 # openlore dev
+
+# Release build: 6 archives (linux/darwin/windows x amd64/arm64) + checksums
+scripts/build-release.sh 0.1.0
+# -> dist/openlore_0.1.0_<os>_<arch>.tar.gz (binary openlore, openlore.exe on
+#    windows) and dist/checksums.txt (sha256sum format). dist/ is gitignored.
+
+# Install from a local dist/ directory (offline/private repo)
+OPENLORE_INSTALL_DIR="$HOME/.local/bin" scripts/install.sh --from-dist dist
+
+# Release mode (default): downloads the latest release archive + checksums.txt
+# from GitHub Releases for erickDevUp/openlore. This curl | sh path assumes a
+# public repository.
+curl -fsSL https://raw.githubusercontent.com/erickDevUp/openlore/main/scripts/install.sh | sh
+OPENLORE_VERSION=v0.1.0 sh scripts/install.sh   # pin a release version
+```
+
+`scripts/build-release.sh <version>` needs Go, `tar` and `sha256sum`, and fails
+clearly when `<version>` or Go is missing. The release workflow
+`.github/workflows/release.yml` runs tests, builds the archives on a `v*` tag
+and uploads `dist/*` to the GitHub Release using the default token.
+
+`scripts/install.sh` detects OS/arch with `uname` (`linux`/`darwin`;
+`x86_64|amd64` -> `amd64`, `arm64|aarch64` -> `arm64`; other platforms fail
+with a clear error), verifies the archive sha256 against `checksums.txt` (fail
+closed), extracts `openlore`, sets mode 755, prints the installed path and runs
+`openlore --version`. `OPENLORE_INSTALL_DIR` defaults to `$HOME/.local/bin`;
+it warns when that directory is not in `PATH`. `OPENLORE_VERSION` accepts
+`0.1.0` or `v0.1.0`.
+
+## Enable hybrid retrieval on a bank
+
+A bank without an embedding config uses FTS5 only (lexical). To enable hybrid
+retrieval (FTS5 + `intfloat/multilingual-e5-small`, dim 384) on a bank:
+
+```sh
+openlore bank set-embedding --db ./openlore.db --bank default
+# openlore: bank "default": embeddings enabled (intfloat/multilingual-e5-small, 384); indexed N memories, M chunks
+```
+
+- Flags: `--db <path>` and `--bank <name|id>` override `OPENLORE_DB` and
+  `OPENLORE_BANK` (defaults: `./openlore.db` and bank `"default"`). The command
+  applies migrations and resolves the bank like `mcp` (existing id/name, else
+  creates it).
+- Only the pair `intfloat/multilingual-e5-small` (dim 384) is supported; there
+  are no model/dim flags.
+- All-or-nothing: the embedder is loaded before the config is activated; then
+  active memories and KB chunks are reindexed (existing embeddings for the bank
+  are deleted and rebuilt). If loading or reindexing fails, the previous
+  embedding config is restored and the command exits non-zero.
+- Model cache: `OPENLORE_MODEL_CACHE` or `~/.cache/openlore/models` (never the
+  repository). The first run loads/downloads the model (~470 MB of ONNX and
+  tokenizer files) into that cache. Inference is pure-Go GoMLX in-process, so
+  loading the model and embedding large banks has noticeable startup/RAM cost;
+  `mcp` and `kb import` only load the model when the bank has an active config.
+- Disable embeddings with `openlore bank set-embedding --db ./openlore.db --bank default --clear`:
+  it sets the embedding config to nil (lexical-only) and prints
+  `openlore: bank "default": embeddings disabled (lexical-only)`. Existing
+  embedding rows are ignored until re-enabled; re-enabling reindexes the bank.
+
+### Quickstart from the binary
+
+```sh
+CGO_ENABLED=0 go build -o openlore ./cmd/openlore
+./openlore migrate --db ./openlore.db
+./openlore kb import --db ./openlore.db --bank default ./docs
+./openlore bank set-embedding --db ./openlore.db --bank default
+./openlore --version
+```
+
+MCP client configuration (start `openlore mcp`; add
+`"OPENLORE_MODEL_CACHE": "/path/to/model-cache"` to `env` if you do not use the
+default cache):
+
+```json
+{
+  "command": "/path/to/openlore",
+  "args": ["mcp"],
+  "env": {
+    "OPENLORE_DB": "./openlore.db",
+    "OPENLORE_BANK": "default"
+  }
+}
+```
+
+The full MCP tool contract and usage protocol are in
+`skills/openlore/SKILL.md`.
 
 ## Docs
 

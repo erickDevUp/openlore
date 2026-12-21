@@ -40,7 +40,11 @@ Diagrama editable: `db-model.excalidraw` · Render: `db-model.png`
   aceptado `intfloat/multilingual-e5-small` (dim 384; shorthand/otro id se
   rechaza al iniciar MCP o `kb import`) y `retrieval` (`top_k=10`,
   `context_tokens=800` por defecto). `extractor`/`ontology` son V1.5 y se
-  ignoran en V1. Referencia: `docs/design/v1-design.md` §3.
+  ignoran en V1. `openlore bank set-embedding` sets the supported embedding
+  config and reindexes active memories + KB chunks (restoring the previous
+  config on failure); `--clear` sets `embedding` to nil (lexical-only) and
+  existing embedding rows are ignored until re-enabled. Referencia:
+  `docs/design/v1-design.md` §3.
 - **Evals:** implementadas y documentadas en `evals/README.md`; baseline
   actual v1.1 en `evals/reports/v1.1-baseline.{json,md}` con Recall@1/3/10,
   MRR, nDCG@10, fugas, latencia y contexto; dataset v1 y reportes v1 quedan

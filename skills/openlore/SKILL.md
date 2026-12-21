@@ -30,6 +30,39 @@ Configurar el cliente MCP para lanzar el binario local:
 - El bank lo resuelve el servidor desde el entorno, nunca desde los argumentos de la tool. No envíes `bank_id`: los datos de otro bank no son visibles ni sobrescribibles.
 - Si el bank no tiene modelo de embeddings configurado, la búsqueda usa solo FTS5 (no descarga modelos).
 
+## Enabling hybrid retrieval (operator CLI)
+
+Embeddings are enabled per bank from the CLI, not from MCP tools:
+
+```sh
+openlore bank set-embedding [--db <path>] [--bank <name|id>]
+openlore bank set-embedding [--db <path>] [--bank <name|id>] --clear
+openlore --version
+```
+
+- `--db` / `--bank` override `OPENLORE_DB` / `OPENLORE_BANK` (defaults:
+  `./openlore.db` and bank `"default"`). The command applies migrations and
+  resolves the bank like `mcp` (existing id/name, else creates it).
+- The only supported embedding pair is `intfloat/multilingual-e5-small`
+  (dim 384); there are no model/dim flags.
+- Enabling loads the embedder first, activates the config, then reindexes
+  active memories and KB chunks (all-or-nothing: if reindexing fails, the
+  previous embedding config is restored and the command exits non-zero). On
+  success it prints
+  `openlore: bank "X": embeddings enabled (intfloat/multilingual-e5-small, 384); indexed N memories, M chunks`.
+- `--clear` sets the embedding config to nil (lexical-only) and prints
+  `openlore: bank "X": embeddings disabled (lexical-only)`. Existing embedding
+  rows are ignored until re-enabled; re-enabling reindexes the bank.
+- Model cache: `OPENLORE_MODEL_CACHE` or `~/.cache/openlore/models` (never the
+  repository). First run downloads ~470 MB of model/tokenizer files; inference
+  is pure-Go in-process.
+- `openlore --version` prints one line: `openlore <version>` (`dev` by
+  default; release builds inject the version).
+- Build/install: `scripts/build-release.sh <version>` and `scripts/install.sh`
+  (`--from-dist dist` for local/offline, or the release mode that downloads
+  from GitHub Releases; the `curl | sh` path assumes a public repo). See the
+  README "Build / installation" section.
+
 ## Herramientas V1 (8)
 
 V1 no incluye extractor LLM, reranker, índice ANN, HTTP server ni herramientas fuera de esta lista. No prometas capacidades fuera de V1.

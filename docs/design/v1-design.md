@@ -20,13 +20,15 @@ Binarios pure Go, sin cgo (`CGO_ENABLED=0`):
 
 - `openlore mcp` — servidor MCP por stdio (interfaz principal de agentes).
 - `openlore kb import <archivo|carpeta>` — carga manual de KB (operador).
+- `openlore bank set-embedding [--db <path>] [--bank <name|id>] [--clear]` — enables the supported embedding config and reindexes the bank, or clears it (lexical-only).
 - `openlore migrate` — migraciones embebidas (`embed.FS`).
+- `openlore --version` — prints `openlore <version>` (`dev` by default; release builds inject the version with `-ldflags "-s -w -X main.version=<version>"`).
 - `openlore-evals` — runner de evals retrieval-only A/B/C (dataset v1.1 actual, reportes JSON/Markdown).
 
 Layout feature/infra real:
 
 ```
-cmd/openlore/          CLI: migrate, kb import, mcp
+cmd/openlore/          CLI: migrate, kb import, bank set-embedding, mcp, --version
 cmd/openlore-evals/    runner de evals A/B/C
 internal/features/     banks, embeddings, events, knowledge, memory, tags
 internal/mcp/          protocolo JSON-RPC 2.0 stdio + tools V1
@@ -60,6 +62,15 @@ en `record_tags`. No hay columnas fijas de identidad.
 `intfloat/multilingual-e5-small` con `dim: 384`; el shorthand
 `multilingual-e5-small` u otro id/dim se rechaza al iniciar MCP/`kb import`.
 `extractor`/`ontology` son V1.5 (se ignoran en V1).
+
+Operators enable or clear a bank's embedding config with
+`openlore bank set-embedding` (`--clear` -> lexical-only). Enabling loads the
+embedder first, activates `intfloat/multilingual-e5-small` (dim 384), and
+reindexes active memories plus KB chunks; if loading or reindexing fails, the
+previous config is restored (all-or-nothing). Existing embedding rows are
+ignored after `--clear` until re-enabled, which reindexes again. The model cache
+is `OPENLORE_MODEL_CACHE` or `~/.cache/openlore/models`. Build/install scripts
+and the quickstart are documented in the README "Build / installation" section.
 
 ## 4. Datos (resumen de decisiones cerradas)
 
