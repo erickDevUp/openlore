@@ -322,6 +322,10 @@ func fuseKBRanks(scored []kbScored, scores map[string]float64, details map[strin
 }
 
 func (s *Store) kbLexicalBranch(ctx context.Context, bankID, queryText string, keys []string, filter map[string]string) ([]kbScored, error) {
+	matchQuery, ok := buildFTSQuery(queryText)
+	if !ok {
+		return []kbScored{}, nil
+	}
 	query := `
 		SELECT c.id, c.document_id, d.source, d.title, c.heading_path, c.text, -bm25(kb_chunks_fts) AS score
 		FROM kb_chunks_fts
@@ -330,7 +334,7 @@ func (s *Store) kbLexicalBranch(ctx context.Context, bankID, queryText string, k
 		WHERE kb_chunks_fts MATCH ?
 		  AND c.bank_id = ?
 		  AND d.status = 'active'`
-	args := []any{queryText, bankID}
+	args := []any{matchQuery, bankID}
 	for _, key := range keys {
 		query += `
 		  AND EXISTS (

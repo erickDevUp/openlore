@@ -154,7 +154,11 @@ func (s *Store) SearchLexical(ctx context.Context, bankID string, input memory.S
 }
 
 func (s *Store) lexicalCandidates(ctx context.Context, bankID, queryText string, keys []string, filter map[string]string) ([]memory.SearchItem, error) {
-	memoryItems, sourcesByID, err := s.searchMemoryItems(ctx, bankID, queryText, keys, filter)
+	matchQuery, ok := buildFTSQuery(queryText)
+	if !ok {
+		return []memory.SearchItem{}, nil
+	}
+	memoryItems, sourcesByID, err := s.searchMemoryItems(ctx, bankID, matchQuery, keys, filter)
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +168,7 @@ func (s *Store) lexicalCandidates(ctx context.Context, bankID, queryText string,
 			memoryItems[i].Sources = []memory.Source{}
 		}
 	}
-	eventItems, err := s.searchEventItems(ctx, bankID, queryText, keys, filter)
+	eventItems, err := s.searchEventItems(ctx, bankID, matchQuery, keys, filter)
 	if err != nil {
 		return nil, err
 	}
