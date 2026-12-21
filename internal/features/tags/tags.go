@@ -16,12 +16,13 @@ var (
 type RecordType string
 
 const (
-	Event  RecordType = "event"
-	Memory RecordType = "memory"
+	Event    RecordType = "event"
+	Memory   RecordType = "memory"
+	Document RecordType = "document"
 )
 
 func (r RecordType) Valid() bool {
-	return r == Event || r == Memory
+	return r == Event || r == Memory || r == Document
 }
 
 func ValidateRecordType(r RecordType) error {

@@ -75,6 +75,8 @@ func ensureTagTarget(ctx context.Context, q dbtx, bankID string, recordType tags
 		query = `SELECT 1 FROM events WHERE id = ? AND bank_id = ?`
 	case tags.Memory:
 		query = `SELECT 1 FROM memories WHERE id = ? AND bank_id = ?`
+	case tags.Document:
+		query = `SELECT 1 FROM kb_documents WHERE id = ? AND bank_id = ?`
 	}
 	var one int
 	err := q.QueryRowContext(ctx, query, recordID, bankID).Scan(&one)

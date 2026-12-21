@@ -200,8 +200,8 @@ func TestTagsCRUDAndBankIsolation(t *testing.T) {
 	}
 
 	// Validation.
-	if err := store.SetTag(ctx, bankA, tags.RecordType("document"), event.ID, "k", "v"); !errors.Is(err, tags.ErrInvalidRecordType) {
-		t.Fatalf("document record type error = %v, want tags.ErrInvalidRecordType", err)
+	if err := store.SetTag(ctx, bankA, tags.RecordType("bogus"), event.ID, "k", "v"); !errors.Is(err, tags.ErrInvalidRecordType) {
+		t.Fatalf("bogus record type error = %v, want tags.ErrInvalidRecordType", err)
 	}
 	for _, kv := range [][2]string{{"", "v"}, {"k", ""}, {"   ", "v"}, {"k", "   "}} {
 		if err := store.SetTag(ctx, bankA, tags.Event, event.ID, kv[0], kv[1]); !errors.Is(err, tags.ErrInvalidTag) {
