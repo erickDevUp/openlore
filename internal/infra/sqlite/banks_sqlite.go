@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -58,4 +59,57 @@ func (s *Store) GetBank(ctx context.Context, id string) (banks.Bank, error) {
 		return banks.Bank{}, fmt.Errorf("sqlite: bank %q created_at: %w", id, err)
 	}
 	return bank, nil
+}
+
+func (s *Store) UpdateBankConfig(ctx context.Context, bankID string, cfg banks.Config) error {
+	cfg.ApplyDefaults()
+	if err := cfg.Validate(); err != nil {
+		return err
+	}
+	data, err := json.Marshal(cfg)
+	if err != nil {
+		return fmt.Errorf("sqlite: encode bank %q config: %w", bankID, err)
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE banks SET config_json = ? WHERE id = ?`, string(data), bankID)
+	if err != nil {
+		return fmt.Errorf("sqlite: update bank %q config: %w", bankID, err)
+	}
+	if n, err := res.RowsAffected(); err == nil && n == 0 {
+		return fmt.Errorf("%w: %q", banks.ErrNotFound, bankID)
+	}
+	return nil
+}
+
+func (s *Store) SetEmbeddingConfig(ctx context.Context, bankID, model string, dim int) error {
+	clear := strings.TrimSpace(model) == "" && dim == 0
+	if !clear && (strings.TrimSpace(model) == "" || dim <= 0) {
+		return fmt.Errorf("%w: embedding requires non-empty model and positive dim", banks.ErrInvalidConfig)
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("sqlite: begin set embedding config: %w", err)
+	}
+	defer rollbackTx(tx)
+
+	cfg, err := getBankConfig(ctx, tx, bankID)
+	if err != nil {
+		return err
+	}
+	if clear {
+		cfg.Embedding = nil
+	} else {
+		cfg.Embedding = &banks.EmbeddingConfig{Model: model, Dim: dim}
+	}
+	data, err := json.Marshal(cfg)
+	if err != nil {
+		return fmt.Errorf("sqlite: encode bank %q config: %w", bankID, err)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE banks SET config_json = ? WHERE id = ?`, string(data), bankID); err != nil {
+		return fmt.Errorf("sqlite: update bank %q embedding config: %w", bankID, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("sqlite: commit bank %q embedding config: %w", bankID, err)
+	}
+	return nil
 }

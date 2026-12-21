@@ -10,15 +10,38 @@ import (
 	"github.com/oklog/ulid/v2"
 
 	"openlore/internal/features/banks"
+	featureembeddings "openlore/internal/features/embeddings"
 )
 
 // Store implements the feature repositories over a SQLite database.
 type Store struct {
-	db *sql.DB
+	db       *sql.DB
+	embedder featureembeddings.Embedder
 }
 
-func NewStore(db *sql.DB) *Store {
-	return &Store{db: db}
+// StoreOption configures optional Store dependencies.
+type StoreOption func(*Store)
+
+// WithEmbedder configures the embedder used for banks with an active embedding
+// config.
+func WithEmbedder(embedder featureembeddings.Embedder) StoreOption {
+	return func(s *Store) { s.embedder = embedder }
+}
+
+func NewStore(db *sql.DB, opts ...StoreOption) *Store {
+	s := &Store{db: db}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(s)
+		}
+	}
+	return s
+}
+
+// SetEmbedder replaces the embedder used for banks with an active embedding
+// config.
+func (s *Store) SetEmbedder(embedder featureembeddings.Embedder) {
+	s.embedder = embedder
 }
 
 // DB exposes the underlying handle for transactions owned by callers.

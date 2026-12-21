@@ -10,8 +10,9 @@ import (
 )
 
 var (
-	ErrNotFound    = errors.New("bank not found")
-	ErrInvalidName = errors.New("invalid bank name")
+	ErrNotFound      = errors.New("bank not found")
+	ErrInvalidName   = errors.New("invalid bank name")
+	ErrInvalidConfig = errors.New("invalid bank config")
 )
 
 const (
@@ -36,6 +37,25 @@ type RetrievalConfig struct {
 type Config struct {
 	Embedding *EmbeddingConfig `json:"embedding,omitempty"`
 	Retrieval RetrievalConfig  `json:"retrieval"`
+}
+
+// ActiveEmbedding returns the configured embedding model only when it is
+// non-nil, has a non-empty model and a positive dimension.
+func (c Config) ActiveEmbedding() *EmbeddingConfig {
+	if c.Embedding == nil || strings.TrimSpace(c.Embedding.Model) == "" || c.Embedding.Dim <= 0 {
+		return nil
+	}
+	active := *c.Embedding
+	return &active
+}
+
+// Validate rejects a non-nil embedding config with an empty model or
+// non-positive dimension; a nil embedding config means lexical-only.
+func (c Config) Validate() error {
+	if c.Embedding != nil && (strings.TrimSpace(c.Embedding.Model) == "" || c.Embedding.Dim <= 0) {
+		return fmt.Errorf("%w: embedding requires non-empty model and positive dim", ErrInvalidConfig)
+	}
+	return nil
 }
 
 func DefaultConfig() Config {
@@ -89,4 +109,8 @@ type Repository interface {
 	// default config if none exists.
 	EnsureBank(ctx context.Context, name string) (string, error)
 	GetBank(ctx context.Context, id string) (Bank, error)
+	UpdateBankConfig(ctx context.Context, bankID string, cfg Config) error
+	// SetEmbeddingConfig sets the active embedding config, or clears it when
+	// model is empty and dim is zero, preserving retrieval config.
+	SetEmbeddingConfig(ctx context.Context, bankID, model string, dim int) error
 }
