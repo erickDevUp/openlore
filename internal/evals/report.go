@@ -145,8 +145,8 @@ func RenderMarkdown(report *Report) string {
 	fmt.Fprintf(&b, "- Runtime: %.2f s\n\n", meta.RuntimeSeconds)
 
 	b.WriteString("## Overall\n\n")
-	b.WriteString("| System | Cases | Ranking cases | Out-of-corpus | Recall@10 | MRR | nDCG@10 | Leaks | Latency p50 (ms) | Latency p95 (ms) | Context tokens mean | Context tokens p50 |\n")
-	b.WriteString("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+	b.WriteString("| System | Cases | Ranking cases | Out-of-corpus | Recall@1 | Recall@3 | Recall@10 | MRR | nDCG@10 | Leaks | Latency p50 (ms) | Latency p95 (ms) | Context tokens mean | Context tokens p50 |\n")
+	b.WriteString("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
 	leakParts := make([]string, 0, len(meta.Systems))
 	for _, sys := range meta.Systems {
 		sr, ok := report.Systems[sys]
@@ -154,9 +154,9 @@ func RenderMarkdown(report *Report) string {
 			continue
 		}
 		m := sr.Overall
-		fmt.Fprintf(&b, "| %s | %d | %d | %d | %.3f | %.3f | %.3f | %d | %.3f | %.3f | %.1f | %.1f |\n",
+		fmt.Fprintf(&b, "| %s | %d | %d | %d | %.3f | %.3f | %.3f | %.3f | %.3f | %d | %.3f | %.3f | %.1f | %.1f |\n",
 			sys, m.Cases, m.RankingCases, m.OutOfCorpusCases,
-			m.RecallAt10, m.MRR, m.NDCGAt10, m.Leaks,
+			m.RecallAt1, m.RecallAt3, m.RecallAt10, m.MRR, m.NDCGAt10, m.Leaks,
 			m.LatencyMsP50, m.LatencyMsP95, m.ContextTokensMean, m.ContextTokensP50)
 		leakParts = append(leakParts, fmt.Sprintf("%s=%d", sys, m.Leaks))
 	}
@@ -201,8 +201,8 @@ func RenderMarkdown(report *Report) string {
 			continue
 		}
 		fmt.Fprintf(&b, "### System %s\n\n", sys)
-		b.WriteString("| Language | Category | Cases (ranking) | Recall@10 | MRR | nDCG@10 | Leaks | Latency p50/p95 (ms) | Context mean/p50 |\n")
-		b.WriteString("| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+		b.WriteString("| Language | Category | Cases (ranking) | Recall@1 | Recall@3 | Recall@10 | MRR | nDCG@10 | Leaks | Latency p50/p95 (ms) | Context mean/p50 |\n")
+		b.WriteString("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
 		rows := 0
 		languages := sortedMetricMapKeys(sr.ByLanguageCategory)
 		for _, lang := range languages {
@@ -225,18 +225,18 @@ func RenderMarkdown(report *Report) string {
 			rows++
 		}
 		if rows == 0 {
-			b.WriteString("| — | — | 0 (0) | — | — | — | 0 | — | — |\n")
+			b.WriteString("| — | — | 0 (0) | — | — | — | — | — | 0 | — | — |\n")
 		}
 		b.WriteString("\n")
 	}
 
 	b.WriteString("## Notes\n\n")
-	b.WriteString("- Recall@10 = matched expected refs / expected refs within the top 10 returned items.\n")
+	b.WriteString("- Recall@k = matched expected refs / expected refs within the top k returned items (k = 1, 3, 10).\n")
 	b.WriteString("- MRR uses the rank of the first returned item matching any expected ref (0 when none match).\n")
 	b.WriteString("- nDCG@10 uses binary gains: a returned item gains 1 when it newly matches at least one not-yet-matched expected ref; IDCG covers min(expected refs, 10).\n")
-	b.WriteString("- Out-of-corpus cases (`expected_ids` empty) are excluded from Recall@10, MRR and nDCG@10; they remain included in leaks, latency and context.\n")
-	b.WriteString("- Latency measures only the retrieval call in milliseconds; seeding and model loading are excluded.\n")
-	b.WriteString("- Context tokens estimate delivered top-k text as ceil(total runes / 4).\n")
+	b.WriteString("- Out-of-corpus cases (`expected_ids` empty) are excluded from Recall@1, Recall@3, Recall@10, MRR and nDCG@10; they remain included in leaks, latency and context.\n")
+	b.WriteString("- Latency measures only the retrieval call in milliseconds (host/load dependent; compare relative/order-of-magnitude only); seeding and model loading are excluded.\n")
+	b.WriteString("- Context tokens estimate delivered top-k text as ceil(total runes / 4), not the bank retrieval.context_tokens cap.\n")
 	b.WriteString("- Leaks count cases where at least one returned identity (memory ID/source event ID or KB document/chunk ID) belongs to the forbidden bank; leaks must be 0.\n")
 	b.WriteString("- Systems: A = no memory (empty results); B = FTS5-only lexical; C = hybrid FTS5 + multilingual-e5-small + RRF.\n")
 	b.WriteString("- B and C use identical bank retrieval config (same top_k and context_tokens); only C configures an embedding model.\n")
@@ -315,15 +315,15 @@ func sortedMetricMapKeys(values map[string]map[string]Metrics) []string {
 }
 
 func writePerSystemRow(b *strings.Builder, lang, category string, m Metrics) {
-	fmt.Fprintf(b, "| %s | %s | %d (%d) | %.3f | %.3f | %.3f | %d | %.3f / %.3f | %.1f / %.1f |\n",
+	fmt.Fprintf(b, "| %s | %s | %d (%d) | %.3f | %.3f | %.3f | %.3f | %.3f | %d | %.3f / %.3f | %.1f / %.1f |\n",
 		lang, category, m.Cases, m.RankingCases,
-		m.RecallAt10, m.MRR, m.NDCGAt10, m.Leaks,
+		m.RecallAt1, m.RecallAt3, m.RecallAt10, m.MRR, m.NDCGAt10, m.Leaks,
 		m.LatencyMsP50, m.LatencyMsP95, m.ContextTokensMean, m.ContextTokensP50)
 }
 
 func writeComparisonHeader(b *strings.Builder) {
-	b.WriteString("| Group | Cases (ranking) | Recall@10 B | Recall@10 C | MRR B | MRR C | nDCG@10 B | nDCG@10 C | Leaks B | Leaks C | Latency p50/p95 B (ms) | Latency p50/p95 C (ms) | Context mean/p50 B | Context mean/p50 C |\n")
-	b.WriteString("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+	b.WriteString("| Group | Cases (ranking) | Recall@1 B | Recall@1 C | Recall@3 B | Recall@3 C | Recall@10 B | Recall@10 C | MRR B | MRR C | nDCG@10 B | nDCG@10 C | Leaks B | Leaks C | Latency p50/p95 B (ms) | Latency p50/p95 C (ms) | Context mean/p50 B | Context mean/p50 C |\n")
+	b.WriteString("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
 }
 
 func writeComparisonRow(b *strings.Builder, group string, mb Metrics, okB bool, mc Metrics, okC bool) {
@@ -331,8 +331,10 @@ func writeComparisonRow(b *strings.Builder, group string, mb Metrics, okB bool, 
 	if !okB {
 		cases = mc
 	}
-	fmt.Fprintf(b, "| %s | %d (%d) | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n",
+	fmt.Fprintf(b, "| %s | %d (%d) | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n",
 		group, cases.Cases, cases.RankingCases,
+		fmtFixed(mb.RecallAt1, okB), fmtFixed(mc.RecallAt1, okC),
+		fmtFixed(mb.RecallAt3, okB), fmtFixed(mc.RecallAt3, okC),
 		fmtFixed(mb.RecallAt10, okB), fmtFixed(mc.RecallAt10, okC),
 		fmtFixed(mb.MRR, okB), fmtFixed(mc.MRR, okC),
 		fmtFixed(mb.NDCGAt10, okB), fmtFixed(mc.NDCGAt10, okC),

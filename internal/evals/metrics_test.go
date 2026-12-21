@@ -18,7 +18,9 @@ func TestComputeRanking(t *testing.T) {
 			[][]string{{"e1"}, {"e2"}},
 			[][]string{{"e1"}, {"e2"}, {"other"}},
 		)
-		approx(t, "recall", score.RecallAt10, 1)
+		approx(t, "recall@1", score.RecallAt1, 0.5)
+		approx(t, "recall@3", score.RecallAt3, 1)
+		approx(t, "recall@10", score.RecallAt10, 1)
 		approx(t, "mrr", score.MRR, 1)
 		approx(t, "ndcg", score.NDCGAt10, 1)
 	})
@@ -27,7 +29,9 @@ func TestComputeRanking(t *testing.T) {
 			[][]string{{"e1"}, {"e2"}},
 			[][]string{{"x"}, {"e1"}, {"e2"}},
 		)
-		approx(t, "recall", score.RecallAt10, 1)
+		approx(t, "recall@1", score.RecallAt1, 0)
+		approx(t, "recall@3", score.RecallAt3, 1)
+		approx(t, "recall@10", score.RecallAt10, 1)
 		approx(t, "mrr", score.MRR, 0.5)
 		dcg := 1/math.Log2(3) + 1/math.Log2(4)
 		idcg := 1 + 1/math.Log2(3)
@@ -35,7 +39,9 @@ func TestComputeRanking(t *testing.T) {
 	})
 	t.Run("single expected at rank two", func(t *testing.T) {
 		score := ComputeRanking([][]string{{"e1"}}, [][]string{{"x"}, {"e1"}})
-		approx(t, "recall", score.RecallAt10, 1)
+		approx(t, "recall@1", score.RecallAt1, 0)
+		approx(t, "recall@3", score.RecallAt3, 1)
+		approx(t, "recall@10", score.RecallAt10, 1)
 		approx(t, "mrr", score.MRR, 0.5)
 		approx(t, "ndcg", score.NDCGAt10, 1/math.Log2(3))
 	})
@@ -44,7 +50,9 @@ func TestComputeRanking(t *testing.T) {
 			[][]string{{"m1", "evt1"}},
 			[][]string{{"m1"}, {"evt1"}},
 		)
-		approx(t, "recall", score.RecallAt10, 1)
+		approx(t, "recall@1", score.RecallAt1, 1)
+		approx(t, "recall@3", score.RecallAt3, 1)
+		approx(t, "recall@10", score.RecallAt10, 1)
 		approx(t, "mrr", score.MRR, 1)
 		approx(t, "ndcg", score.NDCGAt10, 1)
 	})
@@ -53,7 +61,9 @@ func TestComputeRanking(t *testing.T) {
 			[][]string{{"e1"}, {"e2"}},
 			[][]string{{"e1", "e2"}},
 		)
-		approx(t, "recall", score.RecallAt10, 1)
+		approx(t, "recall@1", score.RecallAt1, 1)
+		approx(t, "recall@3", score.RecallAt3, 1)
+		approx(t, "recall@10", score.RecallAt10, 1)
 		approx(t, "mrr", score.MRR, 1)
 		approx(t, "ndcg", score.NDCGAt10, 1/(1+1/math.Log2(3)))
 	})
@@ -64,21 +74,37 @@ func TestComputeRanking(t *testing.T) {
 		}
 		returned[10] = []string{"e1"}
 		score := ComputeRanking([][]string{{"e1"}}, returned)
-		approx(t, "recall", score.RecallAt10, 0)
+		approx(t, "recall@1", score.RecallAt1, 0)
+		approx(t, "recall@3", score.RecallAt3, 0)
+		approx(t, "recall@10", score.RecallAt10, 0)
 		approx(t, "mrr", score.MRR, 0)
 		approx(t, "ndcg", score.NDCGAt10, 0)
 	})
 	t.Run("no matches", func(t *testing.T) {
 		score := ComputeRanking([][]string{{"e1"}, {"e2"}}, [][]string{{"x"}, {"y"}})
-		approx(t, "recall", score.RecallAt10, 0)
+		approx(t, "recall@1", score.RecallAt1, 0)
+		approx(t, "recall@3", score.RecallAt3, 0)
+		approx(t, "recall@10", score.RecallAt10, 0)
 		approx(t, "mrr", score.MRR, 0)
 		approx(t, "ndcg", score.NDCGAt10, 0)
 	})
 	t.Run("empty expected", func(t *testing.T) {
 		score := ComputeRanking(nil, [][]string{{"e1"}})
-		approx(t, "recall", score.RecallAt10, 0)
+		approx(t, "recall@1", score.RecallAt1, 0)
+		approx(t, "recall@3", score.RecallAt3, 0)
+		approx(t, "recall@10", score.RecallAt10, 0)
 		approx(t, "mrr", score.MRR, 0)
 		approx(t, "ndcg", score.NDCGAt10, 0)
+	})
+	t.Run("recall cutoffs at rank boundaries", func(t *testing.T) {
+		score := ComputeRanking(
+			[][]string{{"e1"}, {"e2"}},
+			[][]string{{"e1"}, {"x"}, {"y"}, {"e2"}},
+		)
+		approx(t, "recall@1", score.RecallAt1, 0.5)
+		approx(t, "recall@3", score.RecallAt3, 0.5)
+		approx(t, "recall@10", score.RecallAt10, 1)
+		approx(t, "mrr", score.MRR, 1)
 	})
 }
 
@@ -149,12 +175,12 @@ func TestAggregateSystem(t *testing.T) {
 		{
 			CaseID: "c1", Category: CategoryHechosDirectos, Lang: "es", Origin: OriginOwn,
 			QueryLang: "es", EvidenceLang: "en", CrossLingual: true,
-			Ranking:   &RankingScore{RecallAt10: 1, MRR: 1, NDCGAt10: 1},
+			Ranking:   &RankingScore{RecallAt1: 1, RecallAt3: 1, RecallAt10: 1, MRR: 1, NDCGAt10: 1},
 			LatencyMs: 10, ContextTokens: 100,
 		},
 		{
 			CaseID: "c2", Category: CategoryHechosDirectos, Lang: "en", Origin: OriginBeauty,
-			Ranking:   &RankingScore{RecallAt10: 0.5, MRR: 0.5, NDCGAt10: 0.5},
+			Ranking:   &RankingScore{RecallAt1: 0, RecallAt3: 0.5, RecallAt10: 0.5, MRR: 0.5, NDCGAt10: 0.5},
 			LatencyMs: 20, ContextTokens: 200, Leaked: true,
 		},
 		{
@@ -169,6 +195,8 @@ func TestAggregateSystem(t *testing.T) {
 		t.Fatalf("overall counts = cases:%d ranking:%d ooc:%d, want 3/2/1",
 			overall.Cases, overall.RankingCases, overall.OutOfCorpusCases)
 	}
+	approx(t, "overall recall@1", overall.RecallAt1, 0.5)
+	approx(t, "overall recall@3", overall.RecallAt3, 0.75)
 	approx(t, "overall recall", overall.RecallAt10, 0.75)
 	approx(t, "overall mrr", overall.MRR, 0.75)
 	approx(t, "overall ndcg", overall.NDCGAt10, 0.75)
@@ -187,6 +215,8 @@ func TestAggregateSystem(t *testing.T) {
 	if catA.Cases != 2 || catA.RankingCases != 2 || catA.OutOfCorpusCases != 0 {
 		t.Fatalf("catA counts = %+v", catA)
 	}
+	approx(t, "catA recall@1", catA.RecallAt1, 0.5)
+	approx(t, "catA recall@3", catA.RecallAt3, 0.75)
 	approx(t, "catA recall", catA.RecallAt10, 0.75)
 	approx(t, "catA mrr", catA.MRR, 0.75)
 	approx(t, "catA ndcg", catA.NDCGAt10, 0.75)
@@ -217,6 +247,8 @@ func TestAggregateSystem(t *testing.T) {
 	if es.Cases != 2 || es.RankingCases != 1 || es.OutOfCorpusCases != 1 {
 		t.Fatalf("es counts = %+v", es)
 	}
+	approx(t, "es recall@1", es.RecallAt1, 1)
+	approx(t, "es recall@3", es.RecallAt3, 1)
 	approx(t, "es recall", es.RecallAt10, 1)
 	approx(t, "es mrr", es.MRR, 1)
 	approx(t, "es ndcg", es.NDCGAt10, 1)
@@ -232,6 +264,8 @@ func TestAggregateSystem(t *testing.T) {
 	if en.Cases != 1 || en.RankingCases != 1 {
 		t.Fatalf("en counts = %+v", en)
 	}
+	approx(t, "en recall@1", en.RecallAt1, 0)
+	approx(t, "en recall@3", en.RecallAt3, 0.5)
 	approx(t, "en recall", en.RecallAt10, 0.5)
 	if en.Leaks != 1 {
 		t.Fatalf("en leaks = %d, want 1", en.Leaks)
@@ -244,6 +278,8 @@ func TestAggregateSystem(t *testing.T) {
 		esHechos.Leaks != 0 || esHechos.ContextTokensMean != 100 {
 		t.Fatalf("es/hechos_directos metrics = %+v", esHechos)
 	}
+	approx(t, "es/hechos recall@1", esHechos.RecallAt1, 1)
+	approx(t, "es/hechos recall@3", esHechos.RecallAt3, 1)
 	approx(t, "es/hechos recall", esHechos.RecallAt10, 1)
 	esKB := report.ByLanguageCategory["es"][CategoryKB]
 	if esKB.Cases != 1 || esKB.RankingCases != 0 || esKB.OutOfCorpusCases != 1 || esKB.Leaks != 1 {
@@ -253,11 +289,15 @@ func TestAggregateSystem(t *testing.T) {
 	if enHechos.Cases != 1 || enHechos.RankingCases != 1 || enHechos.Leaks != 1 {
 		t.Fatalf("en/hechos_directos metrics = %+v", enHechos)
 	}
+	approx(t, "en/hechos recall@1", enHechos.RecallAt1, 0)
+	approx(t, "en/hechos recall@3", enHechos.RecallAt3, 0.5)
 	approx(t, "en/hechos recall", enHechos.RecallAt10, 0.5)
 	crossHechos := report.CrossLingualByCategory[CategoryHechosDirectos]
 	if crossHechos.Cases != 1 || crossHechos.RankingCases != 1 || crossHechos.Leaks != 0 {
 		t.Fatalf("cross_lingual_by_category hechos = %+v", crossHechos)
 	}
+	approx(t, "cross/hechos recall@1", crossHechos.RecallAt1, 1)
+	approx(t, "cross/hechos recall@3", crossHechos.RecallAt3, 1)
 	approx(t, "cross/hechos recall", crossHechos.RecallAt10, 1)
 	if _, ok := report.CrossLingualByCategory[CategoryKB]; ok {
 		t.Fatalf("cross_lingual_by_category unexpectedly has kb: %+v", report.CrossLingualByCategory)
@@ -270,6 +310,8 @@ func TestAggregateSystem(t *testing.T) {
 	if cross.Cases != 1 || cross.RankingCases != 1 {
 		t.Fatalf("cross counts = %+v", cross)
 	}
+	approx(t, "cross recall@1", cross.RecallAt1, 1)
+	approx(t, "cross recall@3", cross.RecallAt3, 1)
 	approx(t, "cross recall", cross.RecallAt10, 1)
 	if cross.Leaks != 0 {
 		t.Fatalf("cross leaks = %d, want 0", cross.Leaks)
@@ -281,7 +323,7 @@ func TestAggregateSystem(t *testing.T) {
 func TestAggregateEmpty(t *testing.T) {
 	m := Aggregate(nil)
 	if m.Cases != 0 || m.RankingCases != 0 || m.Leaks != 0 ||
-		m.RecallAt10 != 0 || m.MRR != 0 || m.NDCGAt10 != 0 ||
+		m.RecallAt1 != 0 || m.RecallAt3 != 0 || m.RecallAt10 != 0 || m.MRR != 0 || m.NDCGAt10 != 0 ||
 		m.LatencyMsP50 != 0 || m.LatencyMsP95 != 0 ||
 		m.ContextTokensMean != 0 || m.ContextTokensP50 != 0 {
 		t.Fatalf("Aggregate(nil) = %+v, want zero", m)

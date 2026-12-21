@@ -14,6 +14,8 @@ func sampleReport() *Report {
 			Cases:             2,
 			RankingCases:      1,
 			OutOfCorpusCases:  1,
+			RecallAt1:         recall,
+			RecallAt3:         recall,
 			RecallAt10:        recall,
 			MRR:               mrr,
 			NDCGAt10:          ndcg,
@@ -62,7 +64,7 @@ func sampleReport() *Report {
 				File: "onnx/model.onnx",
 			},
 			Dataset: DatasetInfo{
-				Path:         "evals/datasets/v1/cases.jsonl",
+				Path:         "evals/datasets/v1.1/cases.jsonl",
 				SHA256:       "deadbeef",
 				Cases:        2,
 				ByOrigin:     map[string]int{"own": 2},
@@ -90,7 +92,7 @@ func TestRenderMarkdownSectionsAndTables(t *testing.T) {
 		"`2026-12-21T15:00:00Z`",
 		"`abc123def` (dirty: false)",
 		"`intfloat/multilingual-e5-small` (dim 384, file `onnx/model.onnx`)",
-		"`evals/datasets/v1/cases.jsonl` sha256 `deadbeef` — 2 cases",
+		"`evals/datasets/v1.1/cases.jsonl` sha256 `deadbeef` — 2 cases",
 		"origin: own=2",
 		"language: en=1, es=1",
 		"cross-lingual: 1; out-of-corpus: 1",
@@ -98,9 +100,9 @@ func TestRenderMarkdownSectionsAndTables(t *testing.T) {
 		"- Retrieval config (B/C main banks): top_k=10, context_tokens=800 (identical for B and C; only C configures embeddings)",
 		"Isolation leaks (must be 0): A=0, B=0, C=0.",
 		"## Overall",
-		"| System | Cases | Ranking cases | Out-of-corpus | Recall@10 | MRR | nDCG@10 | Leaks | Latency p50 (ms) | Latency p95 (ms) | Context tokens mean | Context tokens p50 |",
-		"| A | 2 | 1 | 1 | 0.000 | 0.000 | 0.000 | 0 | 0.000 | 1.000 | 0.0 | 0.0 |",
-		"| C | 2 | 1 | 1 | 1.000 | 1.000 | 1.000 | 0 | 4.000 | 5.000 | 80.0 | 80.0 |",
+		"| System | Cases | Ranking cases | Out-of-corpus | Recall@1 | Recall@3 | Recall@10 | MRR | nDCG@10 | Leaks | Latency p50 (ms) | Latency p95 (ms) | Context tokens mean | Context tokens p50 |",
+		"| A | 2 | 1 | 1 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0 | 0.000 | 1.000 | 0.0 | 0.0 |",
+		"| C | 2 | 1 | 1 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0 | 4.000 | 5.000 | 80.0 | 80.0 |",
 		"## B vs C by category",
 		"| hechos_directos | 2 (1) | 0.500 | 1.000 |",
 		"## B vs C by language",
@@ -112,14 +114,14 @@ func TestRenderMarkdownSectionsAndTables(t *testing.T) {
 		"### System A",
 		"### System B",
 		"### System C",
-		"| Language | Category | Cases (ranking) | Recall@10 | MRR | nDCG@10 | Leaks | Latency p50/p95 (ms) | Context mean/p50 |",
-		"| es | hechos_directos | 2 (1) | 0.500 | 0.500 | 0.500 | 0 | 2.000 / 3.000 | 50.0 / 50.0 |",
-		"| en | hechos_directos | 2 (1) | 0.500 | 0.500 | 0.500 | 0 | 2.000 / 3.000 | 50.0 / 50.0 |",
-		"| cross-lingual | hechos_directos | 2 (1) | 0.500 | 0.500 | 0.500 | 0 | 2.000 / 3.000 | 50.0 / 50.0 |",
-		"Out-of-corpus cases (`expected_ids` empty) are excluded from Recall@10, MRR and nDCG@10",
+		"| Language | Category | Cases (ranking) | Recall@1 | Recall@3 | Recall@10 | MRR | nDCG@10 | Leaks | Latency p50/p95 (ms) | Context mean/p50 |",
+		"| es | hechos_directos | 2 (1) | 0.500 | 0.500 | 0.500 | 0.500 | 0.500 | 0 | 2.000 / 3.000 | 50.0 / 50.0 |",
+		"| en | hechos_directos | 2 (1) | 0.500 | 0.500 | 0.500 | 0.500 | 0.500 | 0 | 2.000 / 3.000 | 50.0 / 50.0 |",
+		"| cross-lingual | hechos_directos | 2 (1) | 0.500 | 0.500 | 0.500 | 0.500 | 0.500 | 0 | 2.000 / 3.000 | 50.0 / 50.0 |",
+		"Out-of-corpus cases (`expected_ids` empty) are excluded from Recall@1, Recall@3, Recall@10, MRR and nDCG@10",
 		"B and C use identical bank retrieval config",
 		"Latency measures only the retrieval call",
-		"Context tokens estimate delivered top-k text as ceil(total runes / 4).",
+		"Context tokens estimate delivered top-k text as ceil(total runes / 4), not the bank retrieval.context_tokens cap.",
 	}
 	for _, want := range wants {
 		if !strings.Contains(md, want) {
@@ -160,7 +162,7 @@ func TestWriteReportsJSONAndMarkdown(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read json report: %v", err)
 	}
-	if len(data) == 0 || data[len(data)-1] != '\n' {
+	if len(data) == 0 || data[len(data)-1] != '\n' || !strings.Contains(string(data), "\"recall_at_1\"") || !strings.Contains(string(data), "\"recall_at_3\"") {
 		t.Fatalf("json report must be non-empty and end with newline")
 	}
 	var decoded Report
@@ -175,7 +177,7 @@ func TestWriteReportsJSONAndMarkdown(t *testing.T) {
 		decoded.Metadata.Model.Name != "intfloat/multilingual-e5-small" ||
 		decoded.Metadata.Model.Dim != 384 ||
 		decoded.Metadata.Model.File != "onnx/model.onnx" ||
-		decoded.Metadata.Dataset.Path != "evals/datasets/v1/cases.jsonl" ||
+		decoded.Metadata.Dataset.Path != "evals/datasets/v1.1/cases.jsonl" ||
 		decoded.Metadata.Dataset.SHA256 != "deadbeef" ||
 		decoded.Metadata.Dataset.Cases != 2 ||
 		decoded.Metadata.Dataset.CrossLingual != 1 ||
@@ -186,11 +188,11 @@ func TestWriteReportsJSONAndMarkdown(t *testing.T) {
 		t.Fatalf("decoded metadata mismatch: %+v", decoded.Metadata)
 	}
 	c := decoded.Systems[SystemC].Overall
-	if c.RecallAt10 != 1 || c.MRR != 1 || c.NDCGAt10 != 1 || c.Leaks != 0 ||
+	if c.RecallAt1 != 1 || c.RecallAt3 != 1 || c.RecallAt10 != 1 || c.MRR != 1 || c.NDCGAt10 != 1 || c.Leaks != 0 ||
 		c.LatencyMsP50 != 4 || c.LatencyMsP95 != 5 || c.ContextTokensMean != 80 {
 		t.Fatalf("decoded C overall = %+v", c)
 	}
-	if decoded.Systems[SystemB].ByLanguage["en"].RecallAt10 != 0.5 {
+	if decoded.Systems[SystemB].ByLanguage["en"].RecallAt1 != 0.5 || decoded.Systems[SystemB].ByLanguage["en"].RecallAt3 != 0.5 || decoded.Systems[SystemB].ByLanguage["en"].RecallAt10 != 0.5 {
 		t.Fatalf("decoded B by_language mismatch: %+v", decoded.Systems[SystemB].ByLanguage)
 	}
 	if decoded.Systems[SystemB].ByLanguageCategory["en"][CategoryHechosDirectos].RecallAt10 != 0.5 {

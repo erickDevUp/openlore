@@ -207,7 +207,7 @@ func TestRunnerSmokeABCWithFakeEmbedder(t *testing.T) {
 	if a.Cases != 4 || a.RankingCases != 3 || a.OutOfCorpusCases != 1 {
 		t.Fatalf("A counts = %+v", a)
 	}
-	if a.RecallAt10 != 0 || a.MRR != 0 || a.NDCGAt10 != 0 || a.Leaks != 0 ||
+	if a.RecallAt1 != 0 || a.RecallAt3 != 0 || a.RecallAt10 != 0 || a.MRR != 0 || a.NDCGAt10 != 0 || a.Leaks != 0 ||
 		a.LatencyMsP50 != 0 || a.LatencyMsP95 != 0 || a.ContextTokensMean != 0 || a.ContextTokensP50 != 0 {
 		t.Fatalf("A overall metrics = %+v, want zeros", a)
 	}
@@ -219,7 +219,7 @@ func TestRunnerSmokeABCWithFakeEmbedder(t *testing.T) {
 	if b.Overall.Leaks != 0 || report.Systems[SystemC].Overall.Leaks != 0 {
 		t.Fatalf("leaks B=%d C=%d, want 0", b.Overall.Leaks, report.Systems[SystemC].Overall.Leaks)
 	}
-	if b.Overall.RecallAt10 <= 0 || b.Overall.NDCGAt10 <= 0 {
+	if b.Overall.RecallAt10 <= 0 || b.Overall.NDCGAt10 <= 0 || b.Overall.RecallAt1 > b.Overall.RecallAt3 || b.Overall.RecallAt3 > b.Overall.RecallAt10 {
 		t.Fatalf("B ranking metrics = recall %.3f ndcg %.3f, want positive", b.Overall.RecallAt10, b.Overall.NDCGAt10)
 	}
 	if b.Overall.ContextTokensMean <= 0 {

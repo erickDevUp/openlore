@@ -8,6 +8,8 @@ import (
 
 // RankingScore holds per-case ranking metrics within the top 10 results.
 type RankingScore struct {
+	RecallAt1  float64 `json:"recall_at_1"`
+	RecallAt3  float64 `json:"recall_at_3"`
 	RecallAt10 float64 `json:"recall_at_10"`
 	MRR        float64 `json:"mrr"`
 	NDCGAt10   float64 `json:"ndcg_at_10"`
@@ -16,11 +18,12 @@ type RankingScore struct {
 // ComputeRanking evaluates ordered returned items against expected refs.
 // expected holds one identity set per expected ref; returned holds one
 // identity set per returned item in rank order (only the first 10 are used).
-// Recall@10 is the fraction of expected refs matched by identity; MRR uses the
-// first returned item matching any expected ref; nDCG@10 uses binary gains (1
-// per returned item that newly matches at least one not-yet-matched expected
-// ref, so each expected ref contributes at most one relevant item) against the
-// ideal ordering of min(len(expected), 10) relevant items.
+// Recall@k is the fraction of expected refs matched by identity within the
+// first k returned items (k = 1, 3, 10); MRR uses the first returned item
+// matching any expected ref; nDCG@10 uses binary gains (1 per returned item
+// that newly matches at least one not-yet-matched expected ref, so each
+// expected ref contributes at most one relevant item) against the ideal
+// ordering of min(len(expected), 10) relevant items.
 func ComputeRanking(expected [][]string, returned [][]string) RankingScore {
 	if len(expected) == 0 {
 		return RankingScore{}
@@ -32,6 +35,7 @@ func ComputeRanking(expected [][]string, returned [][]string) RankingScore {
 	}
 	var dcg float64
 	firstRelevantRank := 0
+	matchedAt1, matchedAt3 := 0, 0
 	for i := 0; i < limit; i++ {
 		item := returned[i]
 		newlyRelevant := false
@@ -50,12 +54,19 @@ func ComputeRanking(expected [][]string, returned [][]string) RankingScore {
 			}
 			dcg += 1.0 / math.Log2(float64(i+2))
 		}
-	}
-	matchedCount := 0
-	for _, ok := range matched {
-		if ok {
-			matchedCount++
+		if i == 0 {
+			matchedAt1 = countMatched(matched)
 		}
+		if i == 2 {
+			matchedAt3 = countMatched(matched)
+		}
+	}
+	matchedCount := countMatched(matched)
+	if limit <= 3 {
+		matchedAt3 = matchedCount
+	}
+	if matchedAt3 < matchedAt1 {
+		matchedAt3 = matchedAt1
 	}
 	idealCount := len(expected)
 	if idealCount > TopK {
@@ -66,6 +77,8 @@ func ComputeRanking(expected [][]string, returned [][]string) RankingScore {
 		idcg += 1.0 / math.Log2(float64(i+1))
 	}
 	score := RankingScore{
+		RecallAt1:  float64(matchedAt1) / float64(len(expected)),
+		RecallAt3:  float64(matchedAt3) / float64(len(expected)),
 		RecallAt10: float64(matchedCount) / float64(len(expected)),
 	}
 	if firstRelevantRank > 0 {
@@ -75,6 +88,16 @@ func ComputeRanking(expected [][]string, returned [][]string) RankingScore {
 		score.NDCGAt10 = dcg / idcg
 	}
 	return score
+}
+
+func countMatched(matched []bool) int {
+	count := 0
+	for _, ok := range matched {
+		if ok {
+			count++
+		}
+	}
+	return count
 }
 
 func intersects(a, b []string) bool {
@@ -142,6 +165,8 @@ type Metrics struct {
 	Cases             int     `json:"cases"`
 	RankingCases      int     `json:"ranking_cases"`
 	OutOfCorpusCases  int     `json:"out_of_corpus_cases"`
+	RecallAt1         float64 `json:"recall_at_1"`
+	RecallAt3         float64 `json:"recall_at_3"`
 	RecallAt10        float64 `json:"recall_at_10"`
 	MRR               float64 `json:"mrr"`
 	NDCGAt10          float64 `json:"ndcg_at_10"`
@@ -156,7 +181,7 @@ type Metrics struct {
 // excluded from ranking averages but included in leaks, latency and context.
 func Aggregate(results []CaseResult) Metrics {
 	m := Metrics{Cases: len(results)}
-	var recallSum, mrrSum, ndcgSum float64
+	var recall1Sum, recall3Sum, recall10Sum, mrrSum, ndcgSum float64
 	latencies := make([]float64, 0, len(results))
 	contexts := make([]float64, 0, len(results))
 	var contextSum float64
@@ -165,7 +190,9 @@ func Aggregate(results []CaseResult) Metrics {
 			m.OutOfCorpusCases++
 		} else if r.Ranking != nil {
 			m.RankingCases++
-			recallSum += r.Ranking.RecallAt10
+			recall1Sum += r.Ranking.RecallAt1
+			recall3Sum += r.Ranking.RecallAt3
+			recall10Sum += r.Ranking.RecallAt10
 			mrrSum += r.Ranking.MRR
 			ndcgSum += r.Ranking.NDCGAt10
 		}
@@ -177,7 +204,9 @@ func Aggregate(results []CaseResult) Metrics {
 		contextSum += float64(r.ContextTokens)
 	}
 	if m.RankingCases > 0 {
-		m.RecallAt10 = recallSum / float64(m.RankingCases)
+		m.RecallAt1 = recall1Sum / float64(m.RankingCases)
+		m.RecallAt3 = recall3Sum / float64(m.RankingCases)
+		m.RecallAt10 = recall10Sum / float64(m.RankingCases)
 		m.MRR = mrrSum / float64(m.RankingCases)
 		m.NDCGAt10 = ndcgSum / float64(m.RankingCases)
 	}
