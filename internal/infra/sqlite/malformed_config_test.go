@@ -25,6 +25,9 @@ func TestMalformedEmbeddingConfigFailsInsteadOfFallingBackToLexical(t *testing.T
 	if _, err := store.GetBank(ctx, bankID); !errors.Is(err, banks.ErrInvalidConfig) {
 		t.Fatalf("GetBank malformed embedding error = %v, want banks.ErrInvalidConfig", err)
 	}
+	if _, err := store.EnsureBank(ctx, "A"); !errors.Is(err, banks.ErrInvalidConfig) {
+		t.Fatalf("EnsureBank malformed embedding error = %v, want banks.ErrInvalidConfig", err)
+	}
 	if _, err := store.Search(ctx, bankID, memory.SearchInput{Query: "valid"}); !errors.Is(err, banks.ErrInvalidConfig) {
 		t.Fatalf("memory Search malformed embedding error = %v, want banks.ErrInvalidConfig", err)
 	}
@@ -39,6 +42,9 @@ func TestMalformedEmbeddingConfigFailsInsteadOfFallingBackToLexical(t *testing.T
 	mustExec(t, db, `UPDATE banks SET config_json = '{}' WHERE id = ?`, bankID)
 	if _, err := store.GetBank(ctx, bankID); err != nil {
 		t.Fatalf("GetBank empty config: %v", err)
+	}
+	if sameID, err := store.EnsureBank(ctx, "A"); err != nil || sameID != bankID {
+		t.Fatalf("EnsureBank empty config = %q, %v; want %q, nil", sameID, err, bankID)
 	}
 	res, err := store.Search(ctx, bankID, memory.SearchInput{Query: "valid"})
 	if err != nil || len(res.Items) != 1 {

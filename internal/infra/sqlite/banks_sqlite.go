@@ -20,19 +20,22 @@ func (s *Store) EnsureBank(ctx context.Context, name string) (string, error) {
 	}
 	var id string
 	if err := withImmediateTx(ctx, s.db, func(conn *sql.Conn) error {
-		err := conn.QueryRowContext(ctx, `SELECT id FROM banks WHERE name = ? ORDER BY created_at, id LIMIT 1`, name).Scan(&id)
-		if err == nil {
-			return nil
-		}
-		if !errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("sqlite: find bank by name: %w", err)
-		}
 		id = newID()
 		if _, err := conn.ExecContext(ctx,
-			`INSERT INTO banks (id, name, config_json, created_at) VALUES (?, ?, ?, ?)`,
+			`INSERT INTO banks (id, name, config_json, created_at) VALUES (?, ?, ?, ?)
+			 ON CONFLICT(name) DO NOTHING`,
 			id, name, banks.DefaultConfigJSON(), formatTime(time.Now()),
 		); err != nil {
 			return fmt.Errorf("sqlite: insert bank: %w", err)
+		}
+		var rawConfig string
+		if err := conn.QueryRowContext(ctx,
+			`SELECT id, config_json FROM banks WHERE name = ?`, name,
+		).Scan(&id, &rawConfig); err != nil {
+			return fmt.Errorf("sqlite: find bank by name: %w", err)
+		}
+		if _, err := banks.ParseConfig(rawConfig); err != nil {
+			return fmt.Errorf("sqlite: bank %q: %w", name, err)
 		}
 		return nil
 	}); err != nil {
