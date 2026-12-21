@@ -30,8 +30,18 @@ Diagrama editable: `db-model.excalidraw` · Render: `db-model.png`
    `banks.config_json`; cambiar modelo = reindexar y podar viejos. `events` no
    se embebe (solo FTS5). Sin modelo configurado: solo FTS5.
 
-## Pendiente de diseño
+## Decisiones implementadas (antes pendientes)
 
-- Contrato MCP (tools y respuestas detalladas).
-- Formato exacto de `banks.config_json` (ontología/taxonomía/extractor).
-- Evals (al final del design).
+- **Contrato MCP V1:** implementado en `internal/mcp`; tools y respuestas
+  detalladas (incluido `memory_search`, `memory_read` y `memory_get_context`)
+  están en `docs/design/v1-design.md` §7.
+- **`banks.config_json`:** implementado en `internal/features/banks` e
+  `internal/infra/sqlite`. V1 admite `embedding` opcional con único modelo
+  aceptado `intfloat/multilingual-e5-small` (dim 384; shorthand/otro id se
+  rechaza al iniciar MCP o `kb import`) y `retrieval` (`top_k=10`,
+  `context_tokens=800` por defecto). `extractor`/`ontology` son V1.5 y se
+  ignoran en V1. Referencia: `docs/design/v1-design.md` §3.
+- **Evals:** implementadas y documentadas en `evals/README.md`; baseline
+  actual v1.1 en `evals/reports/v1.1-baseline.{json,md}` con Recall@1/3/10,
+  MRR, nDCG@10, fugas, latencia y contexto; dataset v1 y reportes v1 quedan
+  congelados como archivo histórico.

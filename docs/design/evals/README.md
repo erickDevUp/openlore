@@ -3,9 +3,9 @@
 - `evals.excalidraw` / `evals.png` — diagrama del flujo de evaluación.
 - `evals-overview.html` — resumen visual (se abre en cualquier navegador).
 
-Sistemas comparados: A (sin memoria), B (solo FTS5), C (híbrido FTS5 + `multilingual-e5-small` + RRF).
-Métricas: Recall@10, MRR, nDCG@10, fugas entre banks (0), latencia p50/p95, tamaño de contexto.
-Dataset inicial: ~50 casos sintéticos + ~20 de Beauty adaptados. Sin juez LLM en V1.
+Sistemas comparados: A (sin memoria), B (solo FTS5), C (híbrido FTS5 + `intfloat/multilingual-e5-small` + RRF).
+Métricas: Recall@1/3/10, MRR, nDCG@10, fugas entre banks (0), latencia p50/p95, tamaño de contexto entregado (top-10, estimado chars/4; no es el cap del bank).
+Dataset actual v1.1: 70 casos (50 propios + 20 adaptados de Beauty, 4 out-of-corpus) con pools expandidos; v1 queda como archivo histórico. Sin juez LLM en V1.
 
 Idiomas: casos en español e inglés (mínimo) + cross-lingual (pregunta en un idioma, evidencia en otro).
-El reporte separa métricas por idioma y categoría; cada caso tiene `lang` (y `query_lang`/`evidence_lang` opcionales).
+El reporte separa métricas por idioma, categoría, language x category y cross-lingual (y cross-lingual por categoría); cada caso tiene `lang` (y `query_lang`/`evidence_lang` opcionales). Baseline real y caveats completos en `evals/README.md` y `evals/reports/v1.1-baseline.{json,md}`.

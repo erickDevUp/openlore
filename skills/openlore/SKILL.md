@@ -32,12 +32,14 @@ Configurar el cliente MCP para lanzar el binario local:
 
 ## Herramientas V1 (8)
 
-- `memory_get_context` (`query`, `tokens?`): antes de responder algo que dependa de historial o preferencias; devuelve `{context, used_ids}` con líneas `- <contenido> (fuente: <id>)` dentro del presupuesto de tokens.
-- `memory_search` (`query`, `tags?`, `limit?`): búsqueda puntual de memorias y eventos; devuelve `{items}` con `id`, `kind`, `content`, `sources`, `score`.
-- `memory_read` (`id`): detalle completo de una memoria o evento, con tags y fuentes, para profundizar un resultado de `memory_search`.
+V1 no incluye extractor LLM, reranker, índice ANN, HTTP server ni herramientas fuera de esta lista. No prometas capacidades fuera de V1.
+
+- `memory_get_context` (`query`, `tokens?`): antes de responder algo que dependa de historial o preferencias; devuelve `{context, used_ids}` con líneas `- <contenido> (fuente: <id>)`. Usa `retrieval.context_tokens` del bank (default 800); si envías `tokens`, sobreescribe el default y no tiene tope máximo (solo debe ser >0).
+- `memory_search` (`query`, `tags?`, `limit?`): búsqueda puntual de memorias y eventos; devuelve `{items}` con `id`, `kind` (`"memory"` o `"event"`, tipo de registro, NO el kind de la memoria), `memory_kind` (kind de la memoria o `null` para events), `content`, `sources` (procedencia `memory_sources` en memories; siempre `[]` en events) y `score` (higher-is-better: `-bm25` léxico o score RRF fusionado si el bank tiene embeddings).
+- `memory_read` (`id`): devuelve un envelope plano discriminado `{record_type: "memory"|"event", ...objeto completo..., tags, sources}`. Si `record_type` es `memory`, incluye campos completos de la memoria, `tags` y `sources` con detalle del evento fuente; si es `event`, incluye campos completos del evento y `tags`. Úsalo para profundizar un resultado de `memory_search`.
 - `memory_remember` (`content`, `kind?`, `tags?`): guarda el hecho. Contenido crudo (mensajes, resultados) va sin `kind` (solo evento). Un hecho/decisión/preferencia relevante va con `kind` (por ejemplo `fact`, `decision`, `preference`, `episode`) para crear también la memoria derivada con procedencia.
 - `memory_record_feedback` (`target_type`, `target_id`, `rating`, `comment?`): registra confirmaciones o correcciones sobre una memoria/evento (`target_type` = `memory` o `event`).
-- `kb_search` (`query`, `tags?`, `limit?`): consulta la base de conocimiento curada; devuelve `{items}` de chunks con `document_id`, `source`, `title`, `heading_path`, `text`, `score`.
+- `kb_search` (`query`, `tags?`, `limit?`): consulta la base de conocimiento curada; devuelve `{items}` de chunks con `document_id`, `source`, `title` (nullable), `heading_path` (nullable), `text`, `score`.
 - `kb_add` (`source`, `title?`, `content`, `tags?`): carga o reemplaza un documento de la KB (markdown por títulos, texto por párrafos).
 - `kb_remove` (`source` o `id`): elimina un documento de la KB; devuelve `{removed}`.
 

@@ -1,6 +1,8 @@
 # OpenLore — diseño V1
 
-Estado: borrador para revisión. Nada de esto está implementado.
+Estado: implementado en V1 (código, tests y baseline de evals; este documento
+resume el diseño cerrado). Última revisión: contrato MCP, embeddings y estado de
+evals.
 Modelo de datos: `docs/design/db-model/` (diagrama + leyenda + decisiones).
 
 ## 1. Alcance V1
@@ -14,19 +16,23 @@ HTTP server con tokens, dreaming/self-improvement, aldea.
 
 ## 2. Arquitectura
 
-Binario único `openlore` (pure Go, sin cgo):
+Binarios pure Go, sin cgo (`CGO_ENABLED=0`):
 
 - `openlore mcp` — servidor MCP por stdio (interfaz principal de agentes).
 - `openlore kb import <archivo|carpeta>` — carga manual de KB (operador).
 - `openlore migrate` — migraciones embebidas (`embed.FS`).
+- `openlore-evals` — runner de evals retrieval-only A/B/C (dataset v1.1 actual, reportes JSON/Markdown).
 
-Layout feature/infra (convención de Beauty):
+Layout feature/infra real:
 
 ```
-cmd/openlore/
-internal/features/   banks, events, memory, knowledge, retrieval, mcp
-internal/infra/      sqlite (driver pure-Go + migraciones), embeddings (hugot), config
-docs/                plan/, design/
+cmd/openlore/          CLI: migrate, kb import, mcp
+cmd/openlore-evals/    runner de evals A/B/C
+internal/features/     banks, embeddings, events, knowledge, memory, tags
+internal/mcp/          protocolo JSON-RPC 2.0 stdio + tools V1
+internal/infra/        embeddings (hugot), sqlite (driver pure-Go + migraciones)
+docs/                  plan/, design/
+evals/                 datasets/ (v1.1 actual, v1 archivo), reports/, README
 ```
 
 Las features exponen contratos; `infra` los implementa. La identidad y permisos
@@ -43,14 +49,17 @@ en `record_tags`. No hay columnas fijas de identidad.
 
 ```json
 {
-  "embedding": { "model": "multilingual-e5-small", "dim": 384 },
+  "embedding": { "model": "intfloat/multilingual-e5-small", "dim": 384 },
   "extractor": null,
   "ontology": null,
   "retrieval": { "top_k": 10, "context_tokens": 800 }
 }
 ```
 
-`embedding` ausente → solo FTS5. `extractor`/`ontology` son V1.5 (se ignoran en V1).
+`embedding` ausente → solo FTS5. En V1 el único id de modelo aceptado es
+`intfloat/multilingual-e5-small` con `dim: 384`; el shorthand
+`multilingual-e5-small` u otro id/dim se rechaza al iniciar MCP/`kb import`.
+`extractor`/`ontology` son V1.5 (se ignoran en V1).
 
 ## 4. Datos (resumen de decisiones cerradas)
 
@@ -91,7 +100,9 @@ La extracción automática con LLM queda para V1.5 (configurada por bank).
 5. Sin reranker en V1.
 6. `memory_get_context`: busca memorias y eventos, deduplica, ordena por relevancia
    + recencia, arma líneas `- <contenido> (fuente: ...)` y corta al presupuesto
-   de tokens (~chars/4). No usa LLM.
+   de tokens (~chars/4). Usa `retrieval.context_tokens` del bank (default 800);
+   el argumento explícito `tokens` lo sobreescribe y no tiene tope máximo (solo
+   se valida que sea positivo). No usa LLM.
 
 ## 7. Contrato MCP V1
 
@@ -100,13 +111,34 @@ Todas las tools devuelven JSON.
 | Tool | Entrada | Salida |
 | --- | --- | --- |
 | `memory_remember` | `content`, `kind?`, `tags?` | `{ event_ids }` |
-| `memory_search` | `query`, `tags?`, `limit?` | `{ items: [{ id, kind, content, sources, score }] }` |
-| `memory_get_context` | `query`, `tokens?` | `{ context, used_ids }` |
-| `memory_read` | `id` | objeto completo + fuentes |
+| `memory_search` | `query`, `tags?`, `limit?` | `{ items: [{ id, kind: "memory"\|"event", memory_kind, content, sources, score }] }` |
+| `memory_get_context` | `query`, `tokens?` | `{ context, used_ids }` (`tokens` override del bank, sin tope máximo) |
+| `memory_read` | `id` | envelope plano discriminado `{ record_type: "memory"\|"event", ...objeto completo..., tags, sources }` |
 | `memory_record_feedback` | `target_type`, `target_id`, `rating`, `comment?` | `{ event_id }` |
 | `kb_search` | `query`, `tags?`, `limit?` | `{ items: [{ document_id, source, title, heading_path, text, score }] }` |
 | `kb_add` | `source`, `title?`, `content`, `tags?` | `{ document_id, chunks, status }` |
 | `kb_remove` | `source` o `id` | `{ removed }` |
+
+Notas de contrato:
+
+- `memory_search` item: `kind` es el tipo de registro (`"memory"` o `"event"`),
+  NO el kind de la memoria; `memory_kind` es `memories.kind` para memories y
+  `null` para events. `sources` es la procedencia `memory_sources`
+  (`[{event_id, role, quote}]`) para memories y siempre `[]` para events.
+  `score` es higher-is-better: `-bm25` de la tabla FTS5 del item en banks solo
+  léxicos, o el score RRF fusionado (`sum 1/(60+rank)`) cuando el bank tiene un
+  modelo de embeddings activo. Orden: score desc, memory antes que event en
+  empate, luego id. `items` es siempre un array (posible vacío).
+- `memory_get_context`: si se envía `tokens`, sobreescribe
+  `retrieval.context_tokens` del bank y no tiene tope máximo (solo debe ser
+  >0); el default del bank es 800. `used_ids` es siempre un array.
+- `memory_read`: envelope plano discriminado; `record_type` es `"memory"` o
+  `"event"`. Para memory devuelve todos los campos de `memories` + `tags`
+  (mapa key/value) + `sources` con detalle del evento fuente (`event_id`,
+  `role`, `quote`, `event_type`, `event_content`, `event_occurred_at`). Para
+  event devuelve todos los campos de `events` + `tags`. Exactamente una de las
+  dos formas según `record_type`.
+- `kb_search`: `title` y `heading_path` son nullable (`null` si no existen).
 
 Errores: respuesta MCP con `isError: true` y mensaje corto legible.
 
@@ -119,17 +151,27 @@ una transacción. Sin OCR, PDFs ni conectores en V1.
 
 ## 9. Skill / protocolo de uso (borrador)
 
-- Antes de responder algo que dependa de historial/preferencias: `memory_get_context`.
+- Antes de responder algo que dependa de historial/preferencias: `memory_get_context` (`tokens?` sobreescribe el default del bank, sin tope máximo).
 - Para buscar puntual: `memory_search`; para el detalle de un resultado: `memory_read`.
 - Para consultar conocimiento curado: `kb_search`.
 - Después de un hecho/decisión/preferencia relevante: `memory_remember` con `kind`.
   Contenido crudo (mensajes, resultados) va sin `kind`. No guardar secretos.
 - Si el usuario corrige o confirma algo: `memory_record_feedback`.
 
-## 10. Abierto (a cerrar con evals / benchmark)
+## 10. Estado de decisiones abiertas
 
-- Modelo de embeddings ONNX concreto para hugot pure-Go (multilingüe/español):
-  se elige midiendo latencia y calidad; el umbral de abstención se calibra con el
-  corpus propio (no se hereda de Beauty).
-- Dataset y métricas de evals (secciones finales del design).
-- Formato exacto de `ontology`/`extractor` (V1.5).
+Resuelto en V1:
+
+- Modelo de embeddings: `intfloat/multilingual-e5-small` (dim 384) pure-Go con
+  hugot/GoMLX; único id aceptado en V1 (ver §3).
+- Dataset y métricas de evals: dataset v1.1 actual
+  (`evals/datasets/v1.1/cases.jsonl`) con pools expandidos; Recall@1/3/10, MRR
+  y nDCG@10; baseline v1.1 en `evals/reports/v1.1-baseline.{json,md}`; v1 queda
+  como archivo histórico congelado. Ver `evals/README.md`.
+- El umbral de abstención no se calibra en V1: el benchmark es retrieval-only y
+  no define métrica de rechazo (out-of-corpus no tiene pass/fail).
+
+Pendiente para V1.5:
+
+- Formato exacto de `ontology`/`extractor` y extracción automática con LLM.
+- Calibración de abstención con corpus propio si se incorpora más adelante.
