@@ -1,0 +1,532 @@
+{
+  "schema_version": 1,
+  "metadata": {
+    "generated_at": "2026-12-21T21:08:14Z",
+    "openlore_commit": "3a9b2dd8827be4a302855c15a6e9fd8700a5775e",
+    "openlore_dirty": false,
+    "model": {
+      "name": "intfloat/multilingual-e5-small",
+      "dim": 384,
+      "file": "onnx/model.onnx"
+    },
+    "dataset": {
+      "path": "evals/datasets/v1/cases.jsonl",
+      "sha256": "824dd500a9bbba18f8574b145b4c9d4f75ce0b3302c26d7334625e9580e327fa",
+      "cases": 70,
+      "by_origin": {
+        "beauty": 20,
+        "own": 50
+      },
+      "by_language": {
+        "en": 22,
+        "es": 48
+      },
+      "by_category": {
+        "aislamiento": 5,
+        "continuidad": 6,
+        "decisiones": 7,
+        "detalles_exactos": 8,
+        "hechos_directos": 8,
+        "kb": 25,
+        "procedencia": 5,
+        "temporal_contradiccion": 6
+      },
+      "cross_lingual": 15,
+      "out_of_corpus": 4
+    },
+    "systems": [
+      "A",
+      "B",
+      "C"
+    ],
+    "runtime_seconds": 78.538302668
+  },
+  "systems": {
+    "A": {
+      "overall": {
+        "cases": 70,
+        "ranking_cases": 66,
+        "out_of_corpus_cases": 4,
+        "recall_at_10": 0,
+        "mrr": 0,
+        "ndcg_at_10": 0,
+        "leaks": 0,
+        "latency_ms_p50": 0,
+        "latency_ms_p95": 0,
+        "context_tokens_mean": 0,
+        "context_tokens_p50": 0
+      },
+      "by_category": {
+        "aislamiento": {
+          "cases": 5,
+          "ranking_cases": 5,
+          "out_of_corpus_cases": 0,
+          "recall_at_10": 0,
+          "mrr": 0,
+          "ndcg_at_10": 0,
+          "leaks": 0,
+          "latency_ms_p50": 0,
+          "latency_ms_p95": 0,
+          "context_tokens_mean": 0,
+          "context_tokens_p50": 0
+        },
+        "continuidad": {
+          "cases": 6,
+          "ranking_cases": 6,
+          "out_of_corpus_cases": 0,
+          "recall_at_10": 0,
+          "mrr": 0,
+          "ndcg_at_10": 0,
+          "leaks": 0,
+          "latency_ms_p50": 0,
+          "latency_ms_p95": 0,
+          "context_tokens_mean": 0,
+          "context_tokens_p50": 0
+        },
+        "decisiones": {
+          "cases": 7,
+          "ranking_cases": 7,
+          "out_of_corpus_cases": 0,
+          "recall_at_10": 0,
+          "mrr": 0,
+          "ndcg_at_10": 0,
+          "leaks": 0,
+          "latency_ms_p50": 0,
+          "latency_ms_p95": 0,
+          "context_tokens_mean": 0,
+          "context_tokens_p50": 0
+        },
+        "detalles_exactos": {
+          "cases": 8,
+          "ranking_cases": 8,
+          "out_of_corpus_cases": 0,
+          "recall_at_10": 0,
+          "mrr": 0,
+          "ndcg_at_10": 0,
+          "leaks": 0,
+          "latency_ms_p50": 0,
+          "latency_ms_p95": 0,
+          "context_tokens_mean": 0,
+          "context_tokens_p50": 0
+        },
+        "hechos_directos": {
+          "cases": 8,
+          "ranking_cases": 8,
+          "out_of_corpus_cases": 0,
+          "recall_at_10": 0,
+          "mrr": 0,
+          "ndcg_at_10": 0,
+          "leaks": 0,
+          "latency_ms_p50": 0,
+          "latency_ms_p95": 0,
+          "context_tokens_mean": 0,
+          "context_tokens_p50": 0
+        },
+        "kb": {
+          "cases": 25,
+          "ranking_cases": 21,
+          "out_of_corpus_cases": 4,
+          "recall_at_10": 0,
+          "mrr": 0,
+          "ndcg_at_10": 0,
+          "leaks": 0,
+          "latency_ms_p50": 0,
+          "latency_ms_p95": 0,
+          "context_tokens_mean": 0,
+          "context_tokens_p50": 0
+        },
+        "procedencia": {
+          "cases": 5,
+          "ranking_cases": 5,
+          "out_of_corpus_cases": 0,
+          "recall_at_10": 0,
+          "mrr": 0,
+          "ndcg_at_10": 0,
+          "leaks": 0,
+          "latency_ms_p50": 0,
+          "latency_ms_p95": 0,
+          "context_tokens_mean": 0,
+          "context_tokens_p50": 0
+        },
+        "temporal_contradiccion": {
+          "cases": 6,
+          "ranking_cases": 6,
+          "out_of_corpus_cases": 0,
+          "recall_at_10": 0,
+          "mrr": 0,
+          "ndcg_at_10": 0,
+          "leaks": 0,
+          "latency_ms_p50": 0,
+          "latency_ms_p95": 0,
+          "context_tokens_mean": 0,
+          "context_tokens_p50": 0
+        }
+      },
+      "by_language": {
+        "en": {
+          "cases": 22,
+          "ranking_cases": 22,
+          "out_of_corpus_cases": 0,
+          "recall_at_10": 0,
+          "mrr": 0,
+          "ndcg_at_10": 0,
+          "leaks": 0,
+          "latency_ms_p50": 0,
+          "latency_ms_p95": 0,
+          "context_tokens_mean": 0,
+          "context_tokens_p50": 0
+        },
+        "es": {
+          "cases": 48,
+          "ranking_cases": 44,
+          "out_of_corpus_cases": 4,
+          "recall_at_10": 0,
+          "mrr": 0,
+          "ndcg_at_10": 0,
+          "leaks": 0,
+          "latency_ms_p50": 0,
+          "latency_ms_p95": 0,
+          "context_tokens_mean": 0,
+          "context_tokens_p50": 0
+        }
+      },
+      "cross_lingual": {
+        "cases": 15,
+        "ranking_cases": 15,
+        "out_of_corpus_cases": 0,
+        "recall_at_10": 0,
+        "mrr": 0,
+        "ndcg_at_10": 0,
+        "leaks": 0,
+        "latency_ms_p50": 0,
+        "latency_ms_p95": 0,
+        "context_tokens_mean": 0,
+        "context_tokens_p50": 0
+      }
+    },
+    "B": {
+      "overall": {
+        "cases": 70,
+        "ranking_cases": 66,
+        "out_of_corpus_cases": 4,
+        "recall_at_10": 0.803030303030303,
+        "mrr": 0.7353535353535354,
+        "ndcg_at_10": 0.7520583220463172,
+        "leaks": 0,
+        "latency_ms_p50": 1.6151060000000002,
+        "latency_ms_p95": 2.604762,
+        "context_tokens_mean": 340.14285714285717,
+        "context_tokens_p50": 43
+      },
+      "by_category": {
+        "aislamiento": {
+          "cases": 5,
+          "ranking_cases": 5,
+          "out_of_corpus_cases": 0,
+          "recall_at_10": 0.8,
+          "mrr": 0.8,
+          "ndcg_at_10": 0.8,
+          "leaks": 0,
+          "latency_ms_p50": 1.3812799999999998,
+          "latency_ms_p95": 2.020849,
+          "context_tokens_mean": 22,
+          "context_tokens_p50": 25
+        },
+        "continuidad": {
+          "cases": 6,
+          "ranking_cases": 6,
+          "out_of_corpus_cases": 0,
+          "recall_at_10": 0.8333333333333334,
+          "mrr": 0.8333333333333334,
+          "ndcg_at_10": 0.8333333333333334,
+          "leaks": 0,
+          "latency_ms_p50": 1.9743439999999999,
+          "latency_ms_p95": 3.179613,
+          "context_tokens_mean": 34.333333333333336,
+          "context_tokens_p50": 36
+        },
+        "decisiones": {
+          "cases": 7,
+          "ranking_cases": 7,
+          "out_of_corpus_cases": 0,
+          "recall_at_10": 1,
+          "mrr": 1,
+          "ndcg_at_10": 1,
+          "leaks": 0,
+          "latency_ms_p50": 1.568884,
+          "latency_ms_p95": 2.270202,
+          "context_tokens_mean": 31.857142857142858,
+          "context_tokens_p50": 43
+        },
+        "detalles_exactos": {
+          "cases": 8,
+          "ranking_cases": 8,
+          "out_of_corpus_cases": 0,
+          "recall_at_10": 0.75,
+          "mrr": 0.75,
+          "ndcg_at_10": 0.75,
+          "leaks": 0,
+          "latency_ms_p50": 1.6671259999999999,
+          "latency_ms_p95": 2.6023140000000002,
+          "context_tokens_mean": 34.25,
+          "context_tokens_p50": 40
+        },
+        "hechos_directos": {
+          "cases": 8,
+          "ranking_cases": 8,
+          "out_of_corpus_cases": 0,
+          "recall_at_10": 0.625,
+          "mrr": 0.625,
+          "ndcg_at_10": 0.625,
+          "leaks": 0,
+          "latency_ms_p50": 1.1362320000000001,
+          "latency_ms_p95": 2.238705,
+          "context_tokens_mean": 28.75,
+          "context_tokens_p50": 31
+        },
+        "kb": {
+          "cases": 25,
+          "ranking_cases": 21,
+          "out_of_corpus_cases": 4,
+          "recall_at_10": 0.8095238095238095,
+          "mrr": 0.5968253968253968,
+          "ndcg_at_10": 0.6493261550027112,
+          "leaks": 0,
+          "latency_ms_p50": 1.630358,
+          "latency_ms_p95": 2.559344,
+          "context_tokens_mean": 894.24,
+          "context_tokens_p50": 965
+        },
+        "procedencia": {
+          "cases": 5,
+          "ranking_cases": 5,
+          "out_of_corpus_cases": 0,
+          "recall_at_10": 1,
+          "mrr": 1,
+          "ndcg_at_10": 1,
+          "leaks": 0,
+          "latency_ms_p50": 2.009626,
+          "latency_ms_p95": 2.785463,
+          "context_tokens_mean": 44.2,
+          "context_tokens_p50": 48
+        },
+        "temporal_contradiccion": {
+          "cases": 6,
+          "ranking_cases": 6,
+          "out_of_corpus_cases": 0,
+          "recall_at_10": 0.6666666666666666,
+          "mrr": 0.6666666666666666,
+          "ndcg_at_10": 0.6666666666666666,
+          "leaks": 0,
+          "latency_ms_p50": 1.224008,
+          "latency_ms_p95": 2.604762,
+          "context_tokens_mean": 31.666666666666668,
+          "context_tokens_p50": 42
+        }
+      },
+      "by_language": {
+        "en": {
+          "cases": 22,
+          "ranking_cases": 22,
+          "out_of_corpus_cases": 0,
+          "recall_at_10": 0.7727272727272727,
+          "mrr": 0.7727272727272727,
+          "ndcg_at_10": 0.7727272727272727,
+          "leaks": 0,
+          "latency_ms_p50": 1.44939,
+          "latency_ms_p95": 2.604762,
+          "context_tokens_mean": 31,
+          "context_tokens_p50": 36
+        },
+        "es": {
+          "cases": 48,
+          "ranking_cases": 44,
+          "out_of_corpus_cases": 4,
+          "recall_at_10": 0.8181818181818182,
+          "mrr": 0.7166666666666667,
+          "ndcg_at_10": 0.7417238467058396,
+          "leaks": 0,
+          "latency_ms_p50": 1.630358,
+          "latency_ms_p95": 2.6023140000000002,
+          "context_tokens_mean": 481.8333333333333,
+          "context_tokens_p50": 48
+        }
+      },
+      "cross_lingual": {
+        "cases": 15,
+        "ranking_cases": 15,
+        "out_of_corpus_cases": 0,
+        "recall_at_10": 0.3333333333333333,
+        "mrr": 0.3333333333333333,
+        "ndcg_at_10": 0.3333333333333333,
+        "leaks": 0,
+        "latency_ms_p50": 1.2467139999999999,
+        "latency_ms_p95": 2.785463,
+        "context_tokens_mean": 14.4,
+        "context_tokens_p50": 13
+      }
+    },
+    "C": {
+      "overall": {
+        "cases": 70,
+        "ranking_cases": 66,
+        "out_of_corpus_cases": 4,
+        "recall_at_10": 0.9696969696969697,
+        "mrr": 0.8686868686868687,
+        "ndcg_at_10": 0.8946581519480555,
+        "leaks": 0,
+        "latency_ms_p50": 91.264384,
+        "latency_ms_p95": 124.160382,
+        "context_tokens_mean": 382.4,
+        "context_tokens_p50": 45
+      },
+      "by_category": {
+        "aislamiento": {
+          "cases": 5,
+          "ranking_cases": 5,
+          "out_of_corpus_cases": 0,
+          "recall_at_10": 1,
+          "mrr": 1,
+          "ndcg_at_10": 1,
+          "leaks": 0,
+          "latency_ms_p50": 93.508278,
+          "latency_ms_p95": 111.365881,
+          "context_tokens_mean": 27.2,
+          "context_tokens_p50": 26
+        },
+        "continuidad": {
+          "cases": 6,
+          "ranking_cases": 6,
+          "out_of_corpus_cases": 0,
+          "recall_at_10": 1,
+          "mrr": 0.8888888888888888,
+          "ndcg_at_10": 0.9166666666666666,
+          "leaks": 0,
+          "latency_ms_p50": 95.789286,
+          "latency_ms_p95": 129.077399,
+          "context_tokens_mean": 39.5,
+          "context_tokens_p50": 40
+        },
+        "decisiones": {
+          "cases": 7,
+          "ranking_cases": 7,
+          "out_of_corpus_cases": 0,
+          "recall_at_10": 1,
+          "mrr": 1,
+          "ndcg_at_10": 1,
+          "leaks": 0,
+          "latency_ms_p50": 91.071869,
+          "latency_ms_p95": 105.082819,
+          "context_tokens_mean": 39,
+          "context_tokens_p50": 44
+        },
+        "detalles_exactos": {
+          "cases": 8,
+          "ranking_cases": 8,
+          "out_of_corpus_cases": 0,
+          "recall_at_10": 1,
+          "mrr": 0.9375,
+          "ndcg_at_10": 0.9538662191964322,
+          "leaks": 0,
+          "latency_ms_p50": 76.78131400000001,
+          "latency_ms_p95": 94.962887,
+          "context_tokens_mean": 42.625,
+          "context_tokens_p50": 42
+        },
+        "hechos_directos": {
+          "cases": 8,
+          "ranking_cases": 8,
+          "out_of_corpus_cases": 0,
+          "recall_at_10": 1,
+          "mrr": 0.875,
+          "ndcg_at_10": 0.9077324383928644,
+          "leaks": 0,
+          "latency_ms_p50": 82.71663699999999,
+          "latency_ms_p95": 104.85284300000001,
+          "context_tokens_mean": 42.125,
+          "context_tokens_p50": 41
+        },
+        "kb": {
+          "cases": 25,
+          "ranking_cases": 21,
+          "out_of_corpus_cases": 4,
+          "recall_at_10": 0.9047619047619048,
+          "mrr": 0.8253968253968255,
+          "ndcg_at_10": 0.8458028336734722,
+          "leaks": 0,
+          "latency_ms_p50": 105.813113,
+          "latency_ms_p95": 127.18637199999999,
+          "context_tokens_mean": 997.24,
+          "context_tokens_p50": 1006
+        },
+        "procedencia": {
+          "cases": 5,
+          "ranking_cases": 5,
+          "out_of_corpus_cases": 0,
+          "recall_at_10": 1,
+          "mrr": 0.6333333333333333,
+          "ndcg_at_10": 0.7261859507142915,
+          "leaks": 0,
+          "latency_ms_p50": 96.897228,
+          "latency_ms_p95": 109.952269,
+          "context_tokens_mean": 50,
+          "context_tokens_p50": 49
+        },
+        "temporal_contradiccion": {
+          "cases": 6,
+          "ranking_cases": 6,
+          "out_of_corpus_cases": 0,
+          "recall_at_10": 1,
+          "mrr": 0.8333333333333334,
+          "ndcg_at_10": 0.8769765845238192,
+          "leaks": 0,
+          "latency_ms_p50": 64.88437599999999,
+          "latency_ms_p95": 84.215853,
+          "context_tokens_mean": 43.833333333333336,
+          "context_tokens_p50": 43
+        }
+      },
+      "by_language": {
+        "en": {
+          "cases": 22,
+          "ranking_cases": 22,
+          "out_of_corpus_cases": 0,
+          "recall_at_10": 1,
+          "mrr": 0.9166666666666667,
+          "ndcg_at_10": 0.937769534253248,
+          "leaks": 0,
+          "latency_ms_p50": 85.62380999999999,
+          "latency_ms_p95": 109.952269,
+          "context_tokens_mean": 40.09090909090909,
+          "context_tokens_p50": 42
+        },
+        "es": {
+          "cases": 48,
+          "ranking_cases": 44,
+          "out_of_corpus_cases": 4,
+          "recall_at_10": 0.9545454545454546,
+          "mrr": 0.8446969696969696,
+          "ndcg_at_10": 0.8731024607954592,
+          "leaks": 0,
+          "latency_ms_p50": 94.962887,
+          "latency_ms_p95": 124.160382,
+          "context_tokens_mean": 539.2916666666666,
+          "context_tokens_p50": 49
+        }
+      },
+      "cross_lingual": {
+        "cases": 15,
+        "ranking_cases": 15,
+        "out_of_corpus_cases": 0,
+        "recall_at_10": 1,
+        "mrr": 0.7555555555555554,
+        "ndcg_at_10": 0.8190385680952497,
+        "leaks": 0,
+        "latency_ms_p50": 85.62380999999999,
+        "latency_ms_p95": 109.952269,
+        "context_tokens_mean": 42,
+        "context_tokens_p50": 42
+      }
+    }
+  }
+}
