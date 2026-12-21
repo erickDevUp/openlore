@@ -195,6 +195,21 @@ type SearchResult struct {
 	Items []SearchItem `json:"items"`
 }
 
+// ContextInput is memory_get_context's contract. Tokens nil uses the bank's
+// retrieval.context_tokens; explicit values <= 0 are invalid.
+type ContextInput struct {
+	Query  string `json:"query"`
+	Tokens *int   `json:"tokens,omitempty"`
+}
+
+// ContextResult is memory_get_context's payload: newline-joined lines of the
+// form "- <content> (fuente: <id>)" and the ids included in order. UsedIDs is
+// always a non-nil array.
+type ContextResult struct {
+	Context string   `json:"context"`
+	UsedIDs []string `json:"used_ids"`
+}
+
 // Rating is a feedback rating stored as text. JSON input may be a non-empty
 // string or a JSON number (stored using its JSON numeric text); null, booleans,
 // objects, arrays and empty/whitespace-only strings are rejected.
@@ -268,5 +283,10 @@ type Service interface {
 	Read(ctx context.Context, bankID, recordID string) (ReadResult, error)
 	ReadMemory(ctx context.Context, bankID, memoryID string) (MemoryDetail, error)
 	SearchLexical(ctx context.Context, bankID string, input SearchInput) (SearchResult, error)
+	// Search is the MCP-facing hybrid search: lexical-only when the bank has no
+	// active embedding model, lexical+semantic RRF fusion otherwise.
+	Search(ctx context.Context, bankID string, input SearchInput) (SearchResult, error)
+	// GetContext returns packed context lines for a query within a token budget.
+	GetContext(ctx context.Context, bankID string, input ContextInput) (ContextResult, error)
 	RecordFeedback(ctx context.Context, bankID string, input FeedbackInput) (FeedbackResult, error)
 }

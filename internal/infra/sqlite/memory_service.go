@@ -8,8 +8,11 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
+	"openlore/internal/features/banks"
 	"openlore/internal/features/events"
+	featureembeddings "openlore/internal/features/embeddings"
 	"openlore/internal/features/memory"
 	"openlore/internal/features/tags"
 )
@@ -140,9 +143,20 @@ func (s *Store) SearchLexical(ctx context.Context, bankID string, input memory.S
 		return empty, nil
 	}
 
-	memoryItems, sourcesByID, err := s.searchMemoryItems(ctx, bankID, input.Query, keys, input.Tags)
+	items, err := s.lexicalCandidates(ctx, bankID, input.Query, keys, input.Tags)
 	if err != nil {
 		return empty, err
+	}
+	if len(items) > limit {
+		items = items[:limit]
+	}
+	return memory.SearchResult{Items: items}, nil
+}
+
+func (s *Store) lexicalCandidates(ctx context.Context, bankID, queryText string, keys []string, filter map[string]string) ([]memory.SearchItem, error) {
+	memoryItems, sourcesByID, err := s.searchMemoryItems(ctx, bankID, queryText, keys, filter)
+	if err != nil {
+		return nil, err
 	}
 	for i := range memoryItems {
 		memoryItems[i].Sources = sourcesByID[memoryItems[i].ID]
@@ -150,9 +164,9 @@ func (s *Store) SearchLexical(ctx context.Context, bankID string, input memory.S
 			memoryItems[i].Sources = []memory.Source{}
 		}
 	}
-	eventItems, err := s.searchEventItems(ctx, bankID, input.Query, keys, input.Tags)
+	eventItems, err := s.searchEventItems(ctx, bankID, queryText, keys, filter)
 	if err != nil {
-		return empty, err
+		return nil, err
 	}
 
 	// Deduplicate a matched source event against its matched memory when the
@@ -188,10 +202,318 @@ func (s *Store) SearchLexical(ctx context.Context, bankID string, input memory.S
 		}
 		return items[i].ID < items[j].ID
 	})
+	return items, nil
+}
+
+// Search is the MCP-facing memory search. With no active embedding model it
+// returns the lexical results unchanged (-bm25 scores and order). With an
+// active model it RRF-fuses the lexical branch (memories and events) with the
+// semantic branch (active memories with embeddings and matching tags).
+func (s *Store) Search(ctx context.Context, bankID string, input memory.SearchInput) (memory.SearchResult, error) {
+	empty := memory.SearchResult{Items: []memory.SearchItem{}}
+	bank, err := s.GetBank(ctx, bankID)
+	if err != nil {
+		return empty, err
+	}
+	limit := bank.Config.Retrieval.TopK
+	if input.Limit != nil {
+		if *input.Limit <= 0 {
+			return empty, fmt.Errorf("%w: limit must be positive", memory.ErrInvalidInput)
+		}
+		limit = *input.Limit
+	}
+	keys := make([]string, 0, len(input.Tags))
+	for key, value := range input.Tags {
+		if err := tags.ValidateKeyValue(key, value); err != nil {
+			return empty, fmt.Errorf("%w: %w", memory.ErrInvalidInput, err)
+		}
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	if strings.TrimSpace(input.Query) == "" {
+		return empty, nil
+	}
+
+	lexical, err := s.lexicalCandidates(ctx, bankID, input.Query, keys, input.Tags)
+	if err != nil {
+		return empty, err
+	}
+	active := bank.Config.ActiveEmbedding()
+	if active == nil {
+		if len(lexical) > limit {
+			lexical = lexical[:limit]
+		}
+		return memory.SearchResult{Items: lexical}, nil
+	}
+
+	embedder, err := s.embedderFor(active)
+	if err != nil {
+		return empty, err
+	}
+	queryVec, err := embedder.EmbedQuery(ctx, input.Query)
+	if err != nil {
+		return empty, fmt.Errorf("embeddings: embed query: %w", err)
+	}
+	if err := featureembeddings.ValidateVector(queryVec, active.Dim); err != nil {
+		return empty, fmt.Errorf("embeddings: query vector: %w", err)
+	}
+	semantic, err := s.semanticMemoryItems(ctx, bankID, active, queryVec, keys, input.Tags)
+	if err != nil {
+		return empty, err
+	}
+
+	type fusedEntry struct {
+		item memory.SearchItem
+		rrf  float64
+	}
+	byID := make(map[string]*fusedEntry, len(lexical)+len(semantic))
+	ensure := func(item memory.SearchItem) *fusedEntry {
+		if entry, ok := byID[item.ID]; ok {
+			return entry
+		}
+		entry := &fusedEntry{item: item}
+		byID[item.ID] = entry
+		return entry
+	}
+	for i, item := range lexical {
+		ensure(item).rrf += 1.0 / (60.0 + float64(i+1))
+	}
+	for i, item := range semantic {
+		ensure(item).rrf += 1.0 / (60.0 + float64(i+1))
+	}
+
+	fused := make([]*fusedEntry, 0, len(byID))
+	eventByID := make(map[string]*fusedEntry)
+	for _, entry := range byID {
+		entry.item.Score = entry.rrf
+		fused = append(fused, entry)
+		if entry.item.Kind == memory.RecordEvent {
+			eventByID[entry.item.ID] = entry
+		}
+	}
+	dropEvent := make(map[string]bool)
+	for _, entry := range fused {
+		if entry.item.Kind != memory.RecordMemory {
+			continue
+		}
+		for _, src := range entry.item.Sources {
+			if ev, ok := eventByID[src.EventID]; ok && ev.item.Content == entry.item.Content {
+				dropEvent[src.EventID] = true
+			}
+		}
+	}
+	items := make([]memory.SearchItem, 0, len(fused))
+	for _, entry := range fused {
+		if entry.item.Kind == memory.RecordEvent && dropEvent[entry.item.ID] {
+			continue
+		}
+		items = append(items, entry.item)
+	}
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].Score != items[j].Score {
+			return items[i].Score > items[j].Score
+		}
+		if items[i].Kind != items[j].Kind {
+			return items[i].Kind == memory.RecordMemory
+		}
+		return items[i].ID < items[j].ID
+	})
 	if len(items) > limit {
 		items = items[:limit]
 	}
 	return memory.SearchResult{Items: items}, nil
+}
+
+func (s *Store) semanticMemoryItems(ctx context.Context, bankID string, active *banks.EmbeddingConfig, queryVec []float32, keys []string, filter map[string]string) ([]memory.SearchItem, error) {
+	query := `
+		SELECT m.id, m.kind, m.content, e.vector
+		FROM memories m
+		JOIN embeddings e
+		  ON e.owner_type = 'memory' AND e.owner_id = m.id AND e.bank_id = m.bank_id
+		WHERE m.bank_id = ?
+		  AND m.status = 'active'
+		  AND e.model = ?
+		  AND e.dim = ?`
+	args := []any{bankID, active.Model, active.Dim}
+	for _, key := range keys {
+		query += `
+		  AND EXISTS (
+			SELECT 1 FROM record_tags t
+			WHERE t.bank_id = m.bank_id AND t.record_type = 'memory'
+			  AND t.record_id = m.id AND t.key = ? AND t.value = ?
+		  )`
+		args = append(args, key, filter[key])
+	}
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: semantic memory search: %w", err)
+	}
+	type scoredMemory struct {
+		item  memory.SearchItem
+		score float64
+	}
+	scored := make([]scoredMemory, 0)
+	ids := make([]string, 0)
+	for rows.Next() {
+		var item memory.SearchItem
+		var memoryKind sql.NullString
+		var blob []byte
+		if err := rows.Scan(&item.ID, &memoryKind, &item.Content, &blob); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("sqlite: scan semantic memory row: %w", err)
+		}
+		vec, err := decodeVector(blob, active.Dim)
+		if err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("sqlite: memory %q embedding: %w", item.ID, err)
+		}
+		item.Kind = memory.RecordMemory
+		item.MemoryKind = stringFromNull(memoryKind)
+		item.Sources = []memory.Source{}
+		scored = append(scored, scoredMemory{item: item, score: featureembeddings.Dot(queryVec, vec)})
+		ids = append(ids, item.ID)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, fmt.Errorf("sqlite: iterate semantic memory rows: %w", err)
+	}
+	rows.Close()
+
+	sourcesByID, err := s.sourcesByMemoryIDs(ctx, bankID, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range scored {
+		scored[i].item.Sources = sourcesByID[scored[i].item.ID]
+		if scored[i].item.Sources == nil {
+			scored[i].item.Sources = []memory.Source{}
+		}
+		scored[i].item.Score = scored[i].score
+	}
+	sort.Slice(scored, func(i, j int) bool {
+		if scored[i].score != scored[j].score {
+			return scored[i].score > scored[j].score
+		}
+		return scored[i].item.ID < scored[j].item.ID
+	})
+	items := make([]memory.SearchItem, len(scored))
+	for i := range scored {
+		items[i] = scored[i].item
+	}
+	return items, nil
+}
+
+// GetContext searches memories and events with the hybrid search and packs
+// ordered lines "- <content> (fuente: <id>)" into the bank's token budget.
+// Items are ordered by score desc, recency desc (memory updated_at or event
+// occurred_at), memory before event, then id asc; packing stops before the
+// first line that would exceed the budget.
+func (s *Store) GetContext(ctx context.Context, bankID string, input memory.ContextInput) (memory.ContextResult, error) {
+	result := memory.ContextResult{UsedIDs: []string{}}
+	bank, err := s.GetBank(ctx, bankID)
+	if err != nil {
+		return result, err
+	}
+	budget := bank.Config.Retrieval.ContextTokens
+	if input.Tokens != nil {
+		if *input.Tokens <= 0 {
+			return result, fmt.Errorf("%w: tokens must be positive", memory.ErrInvalidInput)
+		}
+		budget = *input.Tokens
+	}
+	search, err := s.Search(ctx, bankID, memory.SearchInput{Query: input.Query})
+	if err != nil {
+		return result, err
+	}
+	if len(search.Items) == 0 {
+		return result, nil
+	}
+	recency, err := s.recencyByItem(ctx, bankID, search.Items)
+	if err != nil {
+		return result, err
+	}
+	items := append([]memory.SearchItem(nil), search.Items...)
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].Score != items[j].Score {
+			return items[i].Score > items[j].Score
+		}
+		ti := recency[items[i].Kind+":"+items[i].ID]
+		tj := recency[items[j].Kind+":"+items[j].ID]
+		if !ti.Equal(tj) {
+			return ti.After(tj)
+		}
+		if items[i].Kind != items[j].Kind {
+			return items[i].Kind == memory.RecordMemory
+		}
+		return items[i].ID < items[j].ID
+	})
+
+	lines := make([]string, 0, len(items))
+	used := 0
+	for _, item := range items {
+		line := fmt.Sprintf("- %s (fuente: %s)", item.Content, item.ID)
+		cost := (utf8.RuneCountInString(line) + 3) / 4
+		if used+cost > budget {
+			break
+		}
+		used += cost
+		lines = append(lines, line)
+		result.UsedIDs = append(result.UsedIDs, item.ID)
+	}
+	result.Context = strings.Join(lines, "\n")
+	return result, nil
+}
+
+func (s *Store) recencyByItem(ctx context.Context, bankID string, items []memory.SearchItem) (map[string]time.Time, error) {
+	out := make(map[string]time.Time, len(items))
+	var memoryIDs, eventIDs []string
+	for _, item := range items {
+		switch item.Kind {
+		case memory.RecordMemory:
+			memoryIDs = append(memoryIDs, item.ID)
+		case memory.RecordEvent:
+			eventIDs = append(eventIDs, item.ID)
+		}
+	}
+	load := func(table, column, kind string, ids []string) error {
+		if len(ids) == 0 {
+			return nil
+		}
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+		args := make([]any, 0, len(ids)+1)
+		args = append(args, bankID)
+		for _, id := range ids {
+			args = append(args, id)
+		}
+		rows, err := s.db.QueryContext(ctx,
+			`SELECT id, `+column+` FROM `+table+` WHERE bank_id = ? AND id IN (`+placeholders+`)`, args...)
+		if err != nil {
+			return fmt.Errorf("sqlite: load %s recency: %w", kind, err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, ts string
+			if err := rows.Scan(&id, &ts); err != nil {
+				return fmt.Errorf("sqlite: scan %s recency: %w", kind, err)
+			}
+			t, err := parseTime(ts)
+			if err != nil {
+				return fmt.Errorf("sqlite: %s %q recency: %w", kind, id, err)
+			}
+			out[kind+":"+id] = t
+		}
+		if err := rows.Err(); err != nil {
+			return fmt.Errorf("sqlite: iterate %s recency: %w", kind, err)
+		}
+		return nil
+	}
+	if err := load("memories", "updated_at", memory.RecordMemory, memoryIDs); err != nil {
+		return nil, err
+	}
+	if err := load("events", "occurred_at", memory.RecordEvent, eventIDs); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (s *Store) searchMemoryItems(ctx context.Context, bankID, queryText string, keys []string, filter map[string]string) ([]memory.SearchItem, map[string][]memory.Source, error) {
