@@ -39,9 +39,11 @@ func TestKBImportCommand(t *testing.T) {
 		t.Fatalf("top-level help = %q, %v", topHelp, err)
 	}
 
-	// Single-file import into a lexical-only bank: never touches the model cache.
+	// Single-file import into an explicitly lexical-only bank: never touches
+	// the model cache.
 	work := t.TempDir()
 	dbPath := filepath.Join(work, "flag.db")
+	createLexicalBank(t, dbPath, "mybank")
 	modelCache := filepath.Join(work, "model-cache-should-not-exist")
 	single := filepath.Join(work, "notes.md")
 	if err := os.WriteFile(single, []byte("# Heading\nBody unique token\n"), 0o600); err != nil {
@@ -146,6 +148,7 @@ func TestKBImportCommand(t *testing.T) {
 	// OPENLORE_DB and OPENLORE_BANK env vars are honored.
 	envDir := t.TempDir()
 	envDB := filepath.Join(envDir, "env.db")
+	createLexicalBank(t, envDB, "envbank")
 	envFile := filepath.Join(envDir, "envfile.txt")
 	if err := os.WriteFile(envFile, []byte("plain env paragraph"), 0o600); err != nil {
 		t.Fatalf("write env file: %v", err)
@@ -173,6 +176,7 @@ func TestKBImportCommand(t *testing.T) {
 
 	// Defaults: ./openlore.db and bank "default".
 	defDir := t.TempDir()
+	createLexicalBank(t, filepath.Join(defDir, "openlore.db"), "default")
 	defFile := filepath.Join(defDir, "def.md")
 	if err := os.WriteFile(defFile, []byte("# Def\ndefault import"), 0o600); err != nil {
 		t.Fatalf("write def file: %v", err)
@@ -210,6 +214,37 @@ func TestKBImportCommand(t *testing.T) {
 	if out, err := runCLI(t, bin, work, nil, "kb", "import", "--db", dbPath); err == nil {
 		t.Fatalf("missing path succeeded: %q", out)
 	}
+
+	// New banks default to hybrid: a model load failure mentions the opt-out
+	// and never downloads in tests (model cache path is a regular file).
+	hybridDB := filepath.Join(work, "hybrid.db")
+	notADir := filepath.Join(work, "cache-is-a-file")
+	if err := os.WriteFile(notADir, []byte("x"), 0o600); err != nil {
+		t.Fatalf("write cache file: %v", err)
+	}
+	out, err = runCLI(t, bin, work, []string{"OPENLORE_MODEL_CACHE=" + notADir},
+		"kb", "import", "--db", hybridDB, "--bank", "hybridbank", single)
+	if err == nil {
+		t.Fatalf("hybrid bank import without model succeeded: %q", out)
+	}
+	for _, want := range []string{"load embeddings model", "openlore bank set-embedding --clear"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("hybrid import failure missing %q:\n%s", want, out)
+		}
+	}
+	hybridHandle, err := sqlite.Open(hybridDB)
+	if err != nil {
+		t.Fatalf("open hybrid db: %v", err)
+	}
+	hybridStore := sqlite.NewStore(hybridHandle)
+	hybridBank, err := hybridStore.GetBank(context.Background(), mustBankID(t, hybridStore, "hybridbank"))
+	if err != nil {
+		t.Fatalf("get hybrid bank: %v", err)
+	}
+	if active := hybridBank.Config.ActiveEmbedding(); active == nil || active.Model != "intfloat/multilingual-e5-small" || active.Dim != 384 {
+		t.Fatalf("new bank default embedding = %+v, want intfloat/multilingual-e5-small/384", active)
+	}
+	hybridHandle.Close()
 
 	// Active embedding config with an unsupported model fails before downloading.
 	embDB := filepath.Join(work, "emb.db")

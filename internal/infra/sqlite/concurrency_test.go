@@ -73,6 +73,12 @@ func TestConcurrentEnsureBankCreatesOneBankAndAllWritesLandThere(t *testing.T) {
 			}
 		}
 
+		// New banks default to hybrid; clear the config once so these lexical
+		// writes do not require an embedder.
+		if err := stores[0].SetEmbeddingConfig(ctx, ids[0], "", 0); err != nil {
+			t.Fatalf("iteration %d clear embedding config: %v", iter, err)
+		}
+
 		// Each worker writes through its own connection using the returned bank id.
 		wg = sync.WaitGroup{}
 		for i := 0; i < workers; i++ {

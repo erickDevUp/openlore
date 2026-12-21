@@ -74,14 +74,15 @@ func TestEnsureBankCreatesWithDefaultsAndGetBank(t *testing.T) {
 	if bank.Config.Retrieval.TopK != 10 || bank.Config.Retrieval.ContextTokens != 800 {
 		t.Fatalf("default retrieval config = %+v, want top_k=10 context_tokens=800", bank.Config.Retrieval)
 	}
-	if bank.Config.Embedding != nil {
-		t.Fatalf("default embedding config = %+v, want nil", bank.Config.Embedding)
+	if bank.Config.Embedding == nil || bank.Config.Embedding.Model != "intfloat/multilingual-e5-small" || bank.Config.Embedding.Dim != 384 {
+		t.Fatalf("default embedding config = %+v, want intfloat/multilingual-e5-small/384", bank.Config.Embedding)
 	}
 	if bank.CreatedAt.IsZero() || bank.CreatedAt.Location() != time.UTC {
 		t.Fatalf("CreatedAt = %v, want non-zero UTC", bank.CreatedAt)
 	}
 
-	// A bank row with empty/partial config still reports documented defaults.
+	// A bank row with empty/partial config still reports documented retrieval
+	// defaults and stays lexical-only (existing stored config is kept).
 	mustExec(t, db, `UPDATE banks SET config_json = '{}' WHERE id = ?`, id)
 	bank, err = store.GetBank(ctx, id)
 	if err != nil {
@@ -89,6 +90,9 @@ func TestEnsureBankCreatesWithDefaultsAndGetBank(t *testing.T) {
 	}
 	if bank.Config.Retrieval.TopK != 10 || bank.Config.Retrieval.ContextTokens != 800 {
 		t.Fatalf("empty config defaults = %+v, want top_k=10 context_tokens=800", bank.Config.Retrieval)
+	}
+	if bank.Config.Embedding != nil {
+		t.Fatalf("empty stored config embedding = %+v, want nil (lexical-only)", bank.Config.Embedding)
 	}
 
 	otherID, err := store.EnsureBank(ctx, "Beta")
@@ -110,8 +114,8 @@ func TestEnsureBankCreatesWithDefaultsAndGetBank(t *testing.T) {
 func TestTagsCRUDAndBankIsolation(t *testing.T) {
 	store, db := setupStore(t)
 	ctx := context.Background()
-	bankA, _ := store.EnsureBank(ctx, "A")
-	bankB, _ := store.EnsureBank(ctx, "B")
+	bankA, _ := lexicalBank(t, store, ctx, "A")
+	bankB, _ := lexicalBank(t, store, ctx, "B")
 
 	event, err := store.InsertEvent(ctx, bankA, events.InsertInput{EventType: "note", Content: "hello tags"})
 	if err != nil {
@@ -221,8 +225,8 @@ func TestTagsCRUDAndBankIsolation(t *testing.T) {
 func TestEventsInsertGetBankIsolationAndFTS(t *testing.T) {
 	store, db := setupStore(t)
 	ctx := context.Background()
-	bankA, _ := store.EnsureBank(ctx, "A")
-	bankB, _ := store.EnsureBank(ctx, "B")
+	bankA, _ := lexicalBank(t, store, ctx, "A")
+	bankB, _ := lexicalBank(t, store, ctx, "B")
 
 	occurred := time.Date(2026, 2, 3, 4, 5, 6, 7000, time.FixedZone("ART", -3*3600))
 	recorded := time.Date(2026, 2, 3, 5, 0, 0, 0, time.UTC)
@@ -324,7 +328,7 @@ func TestEventsInsertGetBankIsolationAndFTS(t *testing.T) {
 func TestDeleteEventCleansTagsSourcesFTSAndRetractsOrphans(t *testing.T) {
 	store, db := setupStore(t)
 	ctx := context.Background()
-	bankA, _ := store.EnsureBank(ctx, "A")
+	bankA, _ := lexicalBank(t, store, ctx, "A")
 
 	e1, err := store.InsertEvent(ctx, bankA, events.InsertInput{EventType: "note", Content: "secreto uno"})
 	if err != nil {
@@ -437,8 +441,8 @@ func TestDeleteEventCleansTagsSourcesFTSAndRetractsOrphans(t *testing.T) {
 func TestPurgeExpiredUsesDeletePathAndBankIsolation(t *testing.T) {
 	store, db := setupStore(t)
 	ctx := context.Background()
-	bankA, _ := store.EnsureBank(ctx, "A")
-	bankB, _ := store.EnsureBank(ctx, "B")
+	bankA, _ := lexicalBank(t, store, ctx, "A")
+	bankB, _ := lexicalBank(t, store, ctx, "B")
 	base := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	past := base.Add(-time.Hour)
 	future := base.Add(time.Hour)

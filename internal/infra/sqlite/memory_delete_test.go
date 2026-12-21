@@ -12,7 +12,7 @@ import (
 func TestDeleteMemoryReferencedBySupersedesSucceedsAndNullsReference(t *testing.T) {
 	store, _ := setupStore(t)
 	ctx := context.Background()
-	bankID, err := store.EnsureBank(ctx, "A")
+	bankID, err := lexicalBank(t, store, ctx, "A")
 	if err != nil {
 		t.Fatalf("EnsureBank: %v", err)
 	}

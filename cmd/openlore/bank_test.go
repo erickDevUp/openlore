@@ -65,6 +65,10 @@ func seedEmbeddingFixture(t *testing.T, dbPath, bankName string) string {
 	if err != nil {
 		t.Fatalf("EnsureBank: %v", err)
 	}
+	// Seed with an explicitly lexical bank, then exercise set-embedding.
+	if err := store.SetEmbeddingConfig(ctx, bankID, "", 0); err != nil {
+		t.Fatalf("clear embedding config: %v", err)
+	}
 	if _, err := store.Remember(ctx, bankID, memory.RememberInput{
 		Content: "prefiere cafe sin azucar", Kind: "preference",
 	}); err != nil {
@@ -157,7 +161,7 @@ func TestBankSetEmbeddingEnableReindexIdempotentClear(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("clear exit = %d:\n%s", code, out)
 	}
-	wantClear := `openlore: bank "mybank": embeddings disabled (lexical-only)`
+	wantClear := `openlore: bank "mybank": embeddings disabled; search is lexical-only (no model)`
 	if strings.TrimSpace(out) != wantClear {
 		t.Fatalf("clear output = %q, want %q", out, wantClear)
 	}
@@ -331,7 +335,8 @@ func TestBankSetEmbeddingHelpAndVersion(t *testing.T) {
 	}
 	for _, want := range []string{
 		"--db", "--bank", "--clear", "OPENLORE_DB", "OPENLORE_BANK", "OPENLORE_MODEL_CACHE",
-		"intfloat/multilingual-e5-small", "384", "lexical-only", "reindexes", "restored",
+		"intfloat/multilingual-e5-small", "384", "lexical-only (no model)", "reindexes", "restored",
+		"hybrid retrieval",
 	} {
 		if !strings.Contains(help, want) {
 			t.Errorf("bank set-embedding help missing %q:\n%s", want, help)
@@ -388,7 +393,7 @@ func TestBankSetEmbeddingRealModelSmoke(t *testing.T) {
 	if clearCode != 0 {
 		t.Fatalf("real clear exit = %d:\n%s", clearCode, clearOut)
 	}
-	if strings.TrimSpace(clearOut) != `openlore: bank "realbank": embeddings disabled (lexical-only)` {
+	if strings.TrimSpace(clearOut) != `openlore: bank "realbank": embeddings disabled; search is lexical-only (no model)` {
 		t.Fatalf("real clear output = %q", clearOut)
 	}
 	model, dim, total, _ = readBankEmbeddingState(t, dbPath, bankID)

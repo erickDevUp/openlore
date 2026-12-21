@@ -5,6 +5,23 @@ import (
 	"testing"
 )
 
+func TestDefaultConfigIsHybrid(t *testing.T) {
+	cfg := DefaultConfig()
+	if cfg.Embedding == nil || cfg.Embedding.Model != "intfloat/multilingual-e5-small" || cfg.Embedding.Dim != 384 {
+		t.Fatalf("DefaultConfig embedding = %+v, want intfloat/multilingual-e5-small/384", cfg.Embedding)
+	}
+	if cfg.Retrieval.TopK != DefaultTopK || cfg.Retrieval.ContextTokens != DefaultContextTokens {
+		t.Fatalf("DefaultConfig retrieval = %+v, want top_k=%d context_tokens=%d", cfg.Retrieval, DefaultTopK, DefaultContextTokens)
+	}
+	parsed, err := ParseConfig(DefaultConfigJSON())
+	if err != nil {
+		t.Fatalf("ParseConfig(DefaultConfigJSON()): %v", err)
+	}
+	if active := parsed.ActiveEmbedding(); active == nil || active.Model != "intfloat/multilingual-e5-small" || active.Dim != 384 {
+		t.Fatalf("DefaultConfigJSON embedding = %+v, want intfloat/multilingual-e5-small/384", active)
+	}
+}
+
 func TestParseConfigValidAndMalformedEmbedding(t *testing.T) {
 	valid := []struct {
 		name    string

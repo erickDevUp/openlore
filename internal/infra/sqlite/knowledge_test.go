@@ -17,8 +17,8 @@ import (
 func TestKBAddSearchReimportAndRemoveLexicalOnly(t *testing.T) {
 	store, db := setupStore(t)
 	ctx := context.Background()
-	bankA, _ := store.EnsureBank(ctx, "A")
-	bankB, _ := store.EnsureBank(ctx, "B")
+	bankA, _ := lexicalBank(t, store, ctx, "A")
+	bankB, _ := lexicalBank(t, store, ctx, "B")
 
 	content := "Preamble.\n\n# Uno\nsection one\n## Sub\nsection two\n"
 	title := "Guide"
@@ -260,7 +260,7 @@ func TestKBEmbeddingsHybridSearchReindexAndRemove(t *testing.T) {
 	ctx := context.Background()
 	fake := newFakeEmbedder(t, "fake-embedder", 4)
 	store := NewStore(db, WithEmbedder(fake))
-	bankA, err := store.EnsureBank(ctx, "A")
+	bankA, err := lexicalBank(t, store, ctx, "A")
 	if err != nil {
 		t.Fatalf("EnsureBank: %v", err)
 	}

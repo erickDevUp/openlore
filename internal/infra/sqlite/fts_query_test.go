@@ -45,7 +45,7 @@ func TestBuildFTSQuery(t *testing.T) {
 func TestSearchLexicalHandlesNaturalLanguageQueries(t *testing.T) {
 	store, _ := setupStore(t)
 	ctx := context.Background()
-	bankID, err := store.EnsureBank(ctx, "A")
+	bankID, err := lexicalBank(t, store, ctx, "A")
 	if err != nil {
 		t.Fatalf("EnsureBank: %v", err)
 	}
@@ -101,7 +101,7 @@ func TestSearchLexicalHandlesNaturalLanguageQueries(t *testing.T) {
 func TestSearchKBHandlesNaturalLanguageQueries(t *testing.T) {
 	store, _ := setupStore(t)
 	ctx := context.Background()
-	bankID, err := store.EnsureBank(ctx, "A")
+	bankID, err := lexicalBank(t, store, ctx, "A")
 	if err != nil {
 		t.Fatalf("EnsureBank: %v", err)
 	}

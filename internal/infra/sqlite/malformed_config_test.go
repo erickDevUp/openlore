@@ -13,7 +13,7 @@ import (
 func TestMalformedEmbeddingConfigFailsInsteadOfFallingBackToLexical(t *testing.T) {
 	store, db := setupStore(t)
 	ctx := context.Background()
-	bankID, err := store.EnsureBank(ctx, "A")
+	bankID, err := lexicalBank(t, store, ctx, "A")
 	if err != nil {
 		t.Fatalf("EnsureBank: %v", err)
 	}

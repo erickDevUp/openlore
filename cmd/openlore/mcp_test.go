@@ -207,6 +207,7 @@ func TestMCPStdioLexicalToolsEndToEnd(t *testing.T) {
 	bin := buildBinary(t)
 	work := t.TempDir()
 	dbPath := filepath.Join(work, "state.db")
+	createLexicalBank(t, dbPath, "testbank")
 	modelCache := filepath.Join(work, "model-cache-must-not-exist")
 	env := []string{"OPENLORE_MODEL_CACHE=" + modelCache}
 	args := []string{"--db", dbPath, "--bank", "testbank"}
@@ -525,6 +526,7 @@ func TestMCPProtocolAndToolErrorsKeepServing(t *testing.T) {
 	bin := buildBinary(t)
 	work := t.TempDir()
 	dbPath := filepath.Join(work, "errors.db")
+	createLexicalBank(t, dbPath, "errbank")
 	modelCache := filepath.Join(work, "model-cache-must-not-exist")
 	env := []string{"OPENLORE_MODEL_CACHE=" + modelCache}
 	args := []string{"--db", dbPath, "--bank", "errbank"}
@@ -626,6 +628,8 @@ func TestMCPBankIdentityIsolationAndIdResolution(t *testing.T) {
 	bin := buildBinary(t)
 	work := t.TempDir()
 	dbPath := filepath.Join(work, "isolation.db")
+	createLexicalBank(t, dbPath, "bank-a")
+	createLexicalBank(t, dbPath, "bank-b")
 	modelCache := filepath.Join(work, "model-cache-must-not-exist")
 
 	// Process A: bank by --bank flag.
@@ -739,6 +743,7 @@ func TestMCPBankIdentityIsolationAndIdResolution(t *testing.T) {
 
 	// Default DB/bank resolution.
 	defaultDir := t.TempDir()
+	createLexicalBank(t, filepath.Join(defaultDir, "openlore.db"), "default")
 	runDefault := runMCPProcess(t, bin, defaultDir,
 		[]string{"OPENLORE_MODEL_CACHE=" + modelCache},
 		nil,
@@ -803,7 +808,52 @@ func TestMCPUnsupportedEmbeddingModelFailsAtStartup(t *testing.T) {
 	if !strings.Contains(run.stderr, "unsupported embedding model") {
 		t.Fatalf("startup stderr = %q, want unsupported embedding model", run.stderr)
 	}
+	if !strings.Contains(run.stderr, "openlore bank set-embedding --clear") {
+		t.Fatalf("startup stderr = %q, want opt-out hint", run.stderr)
+	}
 	if _, err := os.Stat(modelCache); !os.IsNotExist(err) {
 		t.Fatalf("startup failure touched model cache: %v", err)
+	}
+}
+
+func TestMCPNewBankDefaultsHybridAndLoadFailureMentionsOptOut(t *testing.T) {
+	bin := buildBinary(t)
+	work := t.TempDir()
+	dbPath := filepath.Join(work, "hybrid.db")
+	// A regular file as the cache path makes the load fail deterministically
+	// without network access or a real model download.
+	notADir := filepath.Join(work, "model-cache-is-a-file")
+	if err := os.WriteFile(notADir, []byte("x"), 0o600); err != nil {
+		t.Fatalf("write cache file: %v", err)
+	}
+
+	run := runMCPProcess(t, bin, work,
+		[]string{"OPENLORE_MODEL_CACHE=" + notADir},
+		[]string{"--db", dbPath, "--bank", "hybridbank"},
+		[]string{})
+	if run.exitCode == 0 {
+		t.Fatalf("hybrid startup without model exited 0, stdout=%q stderr=%q", run.stdout, run.stderr)
+	}
+	if strings.TrimSpace(run.stdout) != "" {
+		t.Fatalf("startup failure wrote to stdout: %q", run.stdout)
+	}
+	for _, want := range []string{"load embeddings model", "openlore bank set-embedding --clear", "lexical-only (no model)"} {
+		if !strings.Contains(run.stderr, want) {
+			t.Errorf("startup stderr missing %q:\n%s", want, run.stderr)
+		}
+	}
+
+	db, err := sqlite.Open(dbPath)
+	if err != nil {
+		t.Fatalf("open hybrid db: %v", err)
+	}
+	defer db.Close()
+	store := sqlite.NewStore(db)
+	bank, err := store.GetBank(context.Background(), mustBankID(t, store, "hybridbank"))
+	if err != nil {
+		t.Fatalf("get hybrid bank: %v", err)
+	}
+	if active := bank.Config.ActiveEmbedding(); active == nil || active.Model != "intfloat/multilingual-e5-small" || active.Dim != 384 {
+		t.Fatalf("new bank default embedding = %+v, want intfloat/multilingual-e5-small/384", active)
 	}
 }

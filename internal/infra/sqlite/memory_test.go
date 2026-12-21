@@ -37,7 +37,7 @@ func countRows(t *testing.T, store *Store, ctx context.Context, query string, ar
 func TestRememberWithoutKindCreatesEventOnly(t *testing.T) {
 	store, _ := setupStore(t)
 	ctx := context.Background()
-	bankID, err := store.EnsureBank(ctx, "A")
+	bankID, err := lexicalBank(t, store, ctx, "A")
 	if err != nil {
 		t.Fatalf("EnsureBank: %v", err)
 	}
@@ -99,7 +99,7 @@ func TestRememberWithoutKindCreatesEventOnly(t *testing.T) {
 func TestRememberWithKindCreatesEventMemorySourceAndTags(t *testing.T) {
 	store, _ := setupStore(t)
 	ctx := context.Background()
-	bankID, err := store.EnsureBank(ctx, "A")
+	bankID, err := lexicalBank(t, store, ctx, "A")
 	if err != nil {
 		t.Fatalf("EnsureBank: %v", err)
 	}
@@ -185,8 +185,8 @@ func TestRememberWithKindCreatesEventMemorySourceAndTags(t *testing.T) {
 func TestReadMemoryFullObjectAndBankIsolation(t *testing.T) {
 	store, _ := setupStore(t)
 	ctx := context.Background()
-	bankA, _ := store.EnsureBank(ctx, "A")
-	bankB, _ := store.EnsureBank(ctx, "B")
+	bankA, _ := lexicalBank(t, store, ctx, "A")
+	bankB, _ := lexicalBank(t, store, ctx, "B")
 
 	e1, err := store.InsertEvent(ctx, bankA, events.InsertInput{
 		EventType:  "note",
@@ -296,8 +296,8 @@ func TestReadMemoryFullObjectAndBankIsolation(t *testing.T) {
 func TestInsertMemoryValidation(t *testing.T) {
 	store, _ := setupStore(t)
 	ctx := context.Background()
-	bankA, _ := store.EnsureBank(ctx, "A")
-	bankB, _ := store.EnsureBank(ctx, "B")
+	bankA, _ := lexicalBank(t, store, ctx, "A")
+	bankB, _ := lexicalBank(t, store, ctx, "B")
 	evA, _ := store.InsertEvent(ctx, bankA, events.InsertInput{EventType: "note", Content: "A event"})
 
 	if _, err := store.InsertMemory(ctx, bankA, memory.InsertInput{Content: "  "}); !errors.Is(err, memory.ErrInvalidInput) {
@@ -344,7 +344,7 @@ func evOK(t *testing.T, store *Store, ctx context.Context, bankID string) events
 func TestSearchLexicalBM25AccentsAndShape(t *testing.T) {
 	store, _ := setupStore(t)
 	ctx := context.Background()
-	bankID, _ := store.EnsureBank(ctx, "A")
+	bankID, _ := lexicalBank(t, store, ctx, "A")
 
 	create := func(content, kind string, tagValues map[string]string) string {
 		t.Helper()
@@ -426,7 +426,7 @@ func TestSearchLexicalBM25AccentsAndShape(t *testing.T) {
 func TestSearchLexicalLimitDefaultsAndValidation(t *testing.T) {
 	store, _ := setupStore(t)
 	ctx := context.Background()
-	bankID, _ := store.EnsureBank(ctx, "A")
+	bankID, _ := lexicalBank(t, store, ctx, "A")
 	for i := 0; i < 12; i++ {
 		if _, err := store.Remember(ctx, bankID, memory.RememberInput{
 			Content: fmt.Sprintf("common token item %02d", i),
@@ -485,8 +485,8 @@ func TestSearchLexicalLimitDefaultsAndValidation(t *testing.T) {
 func TestSearchLexicalTagsStatusAndBankIsolation(t *testing.T) {
 	store, _ := setupStore(t)
 	ctx := context.Background()
-	bankA, _ := store.EnsureBank(ctx, "A")
-	bankB, _ := store.EnsureBank(ctx, "B")
+	bankA, _ := lexicalBank(t, store, ctx, "A")
+	bankB, _ := lexicalBank(t, store, ctx, "B")
 
 	makeMemory := func(bankID, content, status string, tagValues map[string]string) string {
 		t.Helper()
@@ -589,8 +589,8 @@ func TestSearchLexicalTagsStatusAndBankIsolation(t *testing.T) {
 func TestDeleteMemoryCascadesTagsEmbeddingsSourcesFTSAndIsolation(t *testing.T) {
 	store, _ := setupStore(t)
 	ctx := context.Background()
-	bankA, _ := store.EnsureBank(ctx, "A")
-	bankB, _ := store.EnsureBank(ctx, "B")
+	bankA, _ := lexicalBank(t, store, ctx, "A")
+	bankB, _ := lexicalBank(t, store, ctx, "B")
 
 	if _, err := store.Remember(ctx, bankA, memory.RememberInput{
 		Content: "borrar memoria unica",
@@ -741,7 +741,7 @@ func TestDeleteMemoryCascadesTagsEmbeddingsSourcesFTSAndIsolation(t *testing.T) 
 func TestDeleteEventRetractsOrphansWithRealMemoryRepos(t *testing.T) {
 	store, _ := setupStore(t)
 	ctx := context.Background()
-	bankID, _ := store.EnsureBank(ctx, "A")
+	bankID, _ := lexicalBank(t, store, ctx, "A")
 
 	e1, err := store.InsertEvent(ctx, bankID, events.InsertInput{EventType: "note", Content: "event one"})
 	if err != nil {
@@ -842,7 +842,7 @@ func TestDeleteEventRetractsOrphansWithRealMemoryRepos(t *testing.T) {
 func TestPurgeExpiredRetractsMemoryThroughService(t *testing.T) {
 	store, _ := setupStore(t)
 	ctx := context.Background()
-	bankID, _ := store.EnsureBank(ctx, "A")
+	bankID, _ := lexicalBank(t, store, ctx, "A")
 	past := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	ev, err := store.InsertEvent(ctx, bankID, events.InsertInput{EventType: "note", Content: "expiring", RetentionUntil: &past})
 	if err != nil {
@@ -879,8 +879,8 @@ func TestPurgeExpiredRetractsMemoryThroughService(t *testing.T) {
 func TestRecordFeedback(t *testing.T) {
 	store, _ := setupStore(t)
 	ctx := context.Background()
-	bankA, _ := store.EnsureBank(ctx, "A")
-	bankB, _ := store.EnsureBank(ctx, "B")
+	bankA, _ := lexicalBank(t, store, ctx, "A")
+	bankB, _ := lexicalBank(t, store, ctx, "B")
 
 	if _, err := store.Remember(ctx, bankA, memory.RememberInput{Content: "feedback target memory", Kind: "fact"}); err != nil {
 		t.Fatalf("Remember: %v", err)
@@ -1006,7 +1006,7 @@ func TestRecordFeedback(t *testing.T) {
 func TestMemoryJSONContracts(t *testing.T) {
 	store, _ := setupStore(t)
 	ctx := context.Background()
-	bankID, _ := store.EnsureBank(ctx, "A")
+	bankID, _ := lexicalBank(t, store, ctx, "A")
 	rememberRes, err := store.Remember(ctx, bankID, memory.RememberInput{
 		Content: "contrato json café",
 		Kind:    "fact",
@@ -1179,8 +1179,8 @@ func TestMemoryJSONContracts(t *testing.T) {
 func TestSearchLexicalFindsRawEventsAndTagFiltersBothBranches(t *testing.T) {
 	store, _ := setupStore(t)
 	ctx := context.Background()
-	bankA, _ := store.EnsureBank(ctx, "A")
-	bankB, _ := store.EnsureBank(ctx, "B")
+	bankA, _ := lexicalBank(t, store, ctx, "A")
+	bankB, _ := lexicalBank(t, store, ctx, "B")
 
 	eventARes, err := store.Remember(ctx, bankA, memory.RememberInput{
 		Content: "señal evento crudo",
@@ -1304,7 +1304,7 @@ func TestSearchLexicalFindsRawEventsAndTagFiltersBothBranches(t *testing.T) {
 func TestSearchLexicalDedupesMemoryAndSourceEvent(t *testing.T) {
 	store, _ := setupStore(t)
 	ctx := context.Background()
-	bankID, _ := store.EnsureBank(ctx, "A")
+	bankID, _ := lexicalBank(t, store, ctx, "A")
 
 	res, err := store.Remember(ctx, bankID, memory.RememberInput{
 		Content: "dato deduplicado unico",
@@ -1353,7 +1353,7 @@ func TestSearchLexicalDedupesMemoryAndSourceEvent(t *testing.T) {
 func TestSearchLexicalGlobalLimitAcrossBranches(t *testing.T) {
 	store, _ := setupStore(t)
 	ctx := context.Background()
-	bankID, _ := store.EnsureBank(ctx, "A")
+	bankID, _ := lexicalBank(t, store, ctx, "A")
 
 	for i := 0; i < 5; i++ {
 		if _, err := store.Remember(ctx, bankID, memory.RememberInput{
@@ -1405,8 +1405,8 @@ func TestSearchLexicalGlobalLimitAcrossBranches(t *testing.T) {
 func TestReadResolvesMemoryOrEventBankScoped(t *testing.T) {
 	store, _ := setupStore(t)
 	ctx := context.Background()
-	bankA, _ := store.EnsureBank(ctx, "A")
-	bankB, _ := store.EnsureBank(ctx, "B")
+	bankA, _ := lexicalBank(t, store, ctx, "A")
+	bankB, _ := lexicalBank(t, store, ctx, "B")
 
 	memRes, err := store.Remember(ctx, bankA, memory.RememberInput{
 		Content: "leer memoria completa",

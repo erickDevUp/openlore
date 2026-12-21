@@ -34,8 +34,8 @@ func TestBankEmbeddingConfigUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetBank: %v", err)
 	}
-	if bank.Config.ActiveEmbedding() != nil {
-		t.Fatalf("ActiveEmbedding = %+v, want nil", bank.Config.ActiveEmbedding())
+	if active := bank.Config.ActiveEmbedding(); active == nil || active.Model != featureembeddings.E5SmallModel || active.Dim != featureembeddings.E5SmallDim {
+		t.Fatalf("default ActiveEmbedding = %+v, want %s/%d", active, featureembeddings.E5SmallModel, featureembeddings.E5SmallDim)
 	}
 
 	if err := store.SetEmbeddingConfig(ctx, bankID, "fake-embedder", 4); err != nil {
@@ -104,7 +104,7 @@ func TestRememberEmbedsMemoriesOnlyWhenConfigured(t *testing.T) {
 	ctx := context.Background()
 	fake := newFakeEmbedder(t, "fake-embedder", 4)
 	store := NewStore(db, WithEmbedder(fake))
-	bankID, _ := store.EnsureBank(ctx, "A")
+	bankID, _ := lexicalBank(t, store, ctx, "A")
 
 	// No active embedding config: neither remember path touches the embedder.
 	if _, err := store.Remember(ctx, bankID, memoryRememberInput("evento sin modelo", "")); err != nil {

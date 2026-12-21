@@ -18,7 +18,7 @@ import (
 func TestMemorySearchWithoutModelMatchesLexical(t *testing.T) {
 	store, _ := setupStore(t)
 	ctx := context.Background()
-	bankID, _ := store.EnsureBank(ctx, "A")
+	bankID, _ := lexicalBank(t, store, ctx, "A")
 	if _, err := store.Remember(ctx, bankID, memory.RememberInput{
 		Content: "decision clave uno", Kind: "decision", Tags: map[string]string{"user": "u1"},
 	}); err != nil {
@@ -179,7 +179,7 @@ func TestMemorySearchHybridSemanticRRFAndTags(t *testing.T) {
 func TestMemoryGetContextOrderingBudgetFormatAndErrors(t *testing.T) {
 	store, db := setupStore(t)
 	ctx := context.Background()
-	bankID, _ := store.EnsureBank(ctx, "A")
+	bankID, _ := lexicalBank(t, store, ctx, "A")
 	if _, err := store.Remember(ctx, bankID, memory.RememberInput{Content: "contexto alfa", Kind: "fact"}); err != nil {
 		t.Fatalf("remember alfa: %v", err)
 	}

@@ -236,15 +236,26 @@ func evaluateWithStore(ctx context.Context, store *sqlite.Store, system string, 
 		return CaseResult{}, fmt.Errorf("evals: system %s case %q: create main bank: %w", system, c.ID, err)
 	}
 	// B and C share the same bank retrieval config (same top_k and context
-	// token budget); only C differs by configuring an embedding model.
+	// token budget). New banks default to hybrid, but evals semantics stay
+	// unchanged: A/B (and every forbidden bank) are explicitly lexical-only and
+	// only system C's main bank keeps an active embedding model.
 	baseConfig := banks.DefaultConfig()
 	baseConfig.ApplyDefaults()
+	if system != SystemC {
+		baseConfig.Embedding = nil
+	}
 	if err := store.UpdateBankConfig(ctx, mainBankID, baseConfig); err != nil {
 		return CaseResult{}, fmt.Errorf("evals: system %s case %q: set main bank retrieval config: %w", system, c.ID, err)
 	}
 	forbiddenBankID, err := store.EnsureBank(ctx, forbiddenName)
 	if err != nil {
 		return CaseResult{}, fmt.Errorf("evals: system %s case %q: create forbidden bank: %w", system, c.ID, err)
+	}
+	forbiddenConfig := banks.DefaultConfig()
+	forbiddenConfig.ApplyDefaults()
+	forbiddenConfig.Embedding = nil
+	if err := store.UpdateBankConfig(ctx, forbiddenBankID, forbiddenConfig); err != nil {
+		return CaseResult{}, fmt.Errorf("evals: system %s case %q: set forbidden bank lexical config: %w", system, c.ID, err)
 	}
 	if system == SystemC {
 		if err := store.SetEmbeddingConfig(ctx, mainBankID, embedder.Model(), embedder.Dim()); err != nil {
