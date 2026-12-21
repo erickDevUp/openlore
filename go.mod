@@ -2,7 +2,10 @@ module openlore
 
 go 1.27.5
 
-require modernc.org/sqlite v1.64.0
+require (
+	github.com/oklog/ulid/v2 v2.1.2
+	modernc.org/sqlite v1.64.0
+)
 
 require (
 	github.com/dustin/go-humanize v1.1.0 // indirect
