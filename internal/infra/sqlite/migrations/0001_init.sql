@@ -41,7 +41,7 @@ CREATE TABLE memories (
     confidence REAL,
     valid_from TEXT,
     valid_until TEXT,
-    supersedes_id TEXT REFERENCES memories(id),
+    supersedes_id TEXT REFERENCES memories(id) ON DELETE SET NULL,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     metadata_json TEXT
