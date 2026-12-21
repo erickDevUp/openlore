@@ -39,10 +39,11 @@ type Config struct {
 	Retrieval RetrievalConfig  `json:"retrieval"`
 }
 
-// ActiveEmbedding returns the configured embedding model only when it is
-// non-nil, has a non-empty model and a positive dimension.
+// ActiveEmbedding returns a copy of the configured embedding model, or nil
+// when no embedding config is present. Malformed present configs are rejected
+// by Validate and ParseConfig rather than hidden as lexical-only.
 func (c Config) ActiveEmbedding() *EmbeddingConfig {
-	if c.Embedding == nil || strings.TrimSpace(c.Embedding.Model) == "" || c.Embedding.Dim <= 0 {
+	if c.Embedding == nil {
 		return nil
 	}
 	active := *c.Embedding
@@ -93,6 +94,9 @@ func ParseConfig(raw string) (Config, error) {
 		}
 	}
 	cfg.ApplyDefaults()
+	if err := cfg.Validate(); err != nil {
+		return Config{}, err
+	}
 	return cfg, nil
 }
 
