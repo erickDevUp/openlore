@@ -193,6 +193,9 @@ func TestRunnerSmokeABCWithFakeEmbedder(t *testing.T) {
 	if len(meta.Systems) != 3 || meta.Systems[0] != SystemA || meta.Systems[1] != SystemB || meta.Systems[2] != SystemC {
 		t.Fatalf("metadata systems = %v, want [A B C]", meta.Systems)
 	}
+	if meta.Retrieval.TopK != 10 || meta.Retrieval.ContextTokens != 800 {
+		t.Fatalf("metadata retrieval config = %+v, want top_k 10 context_tokens 800", meta.Retrieval)
+	}
 	if meta.RuntimeSeconds < 0 {
 		t.Fatalf("runtime_seconds = %v", meta.RuntimeSeconds)
 	}
@@ -286,6 +289,10 @@ func TestRunnerSmokeABCWithFakeEmbedder(t *testing.T) {
 		"| es |",
 		"## Cross-lingual (B vs C)",
 		"`fake-embedder` (dim 8",
+		"## Per-system language x category",
+		"### System C",
+		"| cross-lingual | decisiones |",
+		"top_k=10, context_tokens=800",
 	} {
 		if !strings.Contains(md, want) {
 			t.Errorf("markdown missing %q:\n%s", want, md)

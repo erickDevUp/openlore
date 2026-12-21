@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 
+	"openlore/internal/features/banks"
 	"openlore/internal/features/tags"
 )
 
@@ -28,7 +29,7 @@ const (
 	SeedTypeDocument          = "document"
 	OriginOwn                 = "own"
 	OriginBeauty              = "beauty"
-	TopK                      = 10
+	TopK                      = banks.DefaultTopK
 	defaultScannerBufferBytes = 16 * 1024 * 1024
 )
 

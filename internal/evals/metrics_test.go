@@ -239,6 +239,33 @@ func TestAggregateSystem(t *testing.T) {
 	approx(t, "en latency p50", en.LatencyMsP50, 20)
 	approx(t, "en context mean", en.ContextTokensMean, 200)
 
+	esHechos := report.ByLanguageCategory["es"][CategoryHechosDirectos]
+	if esHechos.Cases != 1 || esHechos.RankingCases != 1 || esHechos.OutOfCorpusCases != 0 ||
+		esHechos.Leaks != 0 || esHechos.ContextTokensMean != 100 {
+		t.Fatalf("es/hechos_directos metrics = %+v", esHechos)
+	}
+	approx(t, "es/hechos recall", esHechos.RecallAt10, 1)
+	esKB := report.ByLanguageCategory["es"][CategoryKB]
+	if esKB.Cases != 1 || esKB.RankingCases != 0 || esKB.OutOfCorpusCases != 1 || esKB.Leaks != 1 {
+		t.Fatalf("es/kb metrics = %+v", esKB)
+	}
+	enHechos := report.ByLanguageCategory["en"][CategoryHechosDirectos]
+	if enHechos.Cases != 1 || enHechos.RankingCases != 1 || enHechos.Leaks != 1 {
+		t.Fatalf("en/hechos_directos metrics = %+v", enHechos)
+	}
+	approx(t, "en/hechos recall", enHechos.RecallAt10, 0.5)
+	crossHechos := report.CrossLingualByCategory[CategoryHechosDirectos]
+	if crossHechos.Cases != 1 || crossHechos.RankingCases != 1 || crossHechos.Leaks != 0 {
+		t.Fatalf("cross_lingual_by_category hechos = %+v", crossHechos)
+	}
+	approx(t, "cross/hechos recall", crossHechos.RecallAt10, 1)
+	if _, ok := report.CrossLingualByCategory[CategoryKB]; ok {
+		t.Fatalf("cross_lingual_by_category unexpectedly has kb: %+v", report.CrossLingualByCategory)
+	}
+	if len(report.ByCategory) != 2 || len(report.ByLanguage) != 2 {
+		t.Fatalf("group map sizes = category:%d language:%d, want 2/2", len(report.ByCategory), len(report.ByLanguage))
+	}
+
 	cross := report.CrossLingual
 	if cross.Cases != 1 || cross.RankingCases != 1 {
 		t.Fatalf("cross counts = %+v", cross)

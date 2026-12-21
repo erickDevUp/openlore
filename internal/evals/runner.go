@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"openlore/internal/features/banks"
 	featureembeddings "openlore/internal/features/embeddings"
 	"openlore/internal/features/knowledge"
 	"openlore/internal/features/memory"
@@ -129,6 +130,7 @@ func Run(ctx context.Context, cfg Config) (*Report, error) {
 			Model:       modelInfo,
 			Dataset:     datasetInfo,
 			Systems:     append([]string(nil), systems...),
+			Retrieval:   RetrievalConfig{TopK: banks.DefaultTopK, ContextTokens: banks.DefaultContextTokens},
 		},
 		Systems: make(map[string]SystemReport, len(systems)),
 	}
@@ -232,6 +234,13 @@ func evaluateWithStore(ctx context.Context, store *sqlite.Store, system string, 
 	mainBankID, err := store.EnsureBank(ctx, mainName)
 	if err != nil {
 		return CaseResult{}, fmt.Errorf("evals: system %s case %q: create main bank: %w", system, c.ID, err)
+	}
+	// B and C share the same bank retrieval config (same top_k and context
+	// token budget); only C differs by configuring an embedding model.
+	baseConfig := banks.DefaultConfig()
+	baseConfig.ApplyDefaults()
+	if err := store.UpdateBankConfig(ctx, mainBankID, baseConfig); err != nil {
+		return CaseResult{}, fmt.Errorf("evals: system %s case %q: set main bank retrieval config: %w", system, c.ID, err)
 	}
 	forbiddenBankID, err := store.EnsureBank(ctx, forbiddenName)
 	if err != nil {

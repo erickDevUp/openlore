@@ -39,10 +39,15 @@ func sampleReport() *Report {
 	sys := func(recall, mrr, ndcg float64, latency, context float64) SystemReport {
 		overall := m(recall, mrr, ndcg, 0, latency, context)
 		return SystemReport{
-			Overall:      overall,
-			ByCategory:   byCategory(overall),
-			ByLanguage:   byLanguage(overall),
-			CrossLingual: overall,
+			Overall:    overall,
+			ByCategory: byCategory(overall),
+			ByLanguage: byLanguage(overall),
+			ByLanguageCategory: map[string]map[string]Metrics{
+				"es": {CategoryHechosDirectos: overall, CategoryKB: overall},
+				"en": {CategoryHechosDirectos: overall},
+			},
+			CrossLingual:           overall,
+			CrossLingualByCategory: map[string]Metrics{CategoryHechosDirectos: overall},
 		}
 	}
 	return &Report{
@@ -67,6 +72,7 @@ func sampleReport() *Report {
 				OutOfCorpus:  1,
 			},
 			Systems:        []string{SystemA, SystemB, SystemC},
+			Retrieval:      RetrievalConfig{TopK: 10, ContextTokens: 800},
 			RuntimeSeconds: 12.345,
 		},
 		Systems: map[string]SystemReport{
@@ -89,6 +95,7 @@ func TestRenderMarkdownSectionsAndTables(t *testing.T) {
 		"language: en=1, es=1",
 		"cross-lingual: 1; out-of-corpus: 1",
 		"Runtime: 12.35 s",
+		"- Retrieval config (B/C main banks): top_k=10, context_tokens=800 (identical for B and C; only C configures embeddings)",
 		"Isolation leaks (must be 0): A=0, B=0, C=0.",
 		"## Overall",
 		"| System | Cases | Ranking cases | Out-of-corpus | Recall@10 | MRR | nDCG@10 | Leaks | Latency p50 (ms) | Latency p95 (ms) | Context tokens mean | Context tokens p50 |",
@@ -101,7 +108,16 @@ func TestRenderMarkdownSectionsAndTables(t *testing.T) {
 		"| es | 2 (1) | 0.500 | 1.000 |",
 		"## Cross-lingual (B vs C)",
 		"| cross-lingual | 2 (1) | 0.500 | 1.000 |",
+		"## Per-system language x category",
+		"### System A",
+		"### System B",
+		"### System C",
+		"| Language | Category | Cases (ranking) | Recall@10 | MRR | nDCG@10 | Leaks | Latency p50/p95 (ms) | Context mean/p50 |",
+		"| es | hechos_directos | 2 (1) | 0.500 | 0.500 | 0.500 | 0 | 2.000 / 3.000 | 50.0 / 50.0 |",
+		"| en | hechos_directos | 2 (1) | 0.500 | 0.500 | 0.500 | 0 | 2.000 / 3.000 | 50.0 / 50.0 |",
+		"| cross-lingual | hechos_directos | 2 (1) | 0.500 | 0.500 | 0.500 | 0 | 2.000 / 3.000 | 50.0 / 50.0 |",
 		"Out-of-corpus cases (`expected_ids` empty) are excluded from Recall@10, MRR and nDCG@10",
+		"B and C use identical bank retrieval config",
 		"Latency measures only the retrieval call",
 		"Context tokens estimate delivered top-k text as ceil(total runes / 4).",
 	}
@@ -164,6 +180,8 @@ func TestWriteReportsJSONAndMarkdown(t *testing.T) {
 		decoded.Metadata.Dataset.Cases != 2 ||
 		decoded.Metadata.Dataset.CrossLingual != 1 ||
 		decoded.Metadata.Dataset.OutOfCorpus != 1 ||
+		decoded.Metadata.Retrieval.TopK != 10 ||
+		decoded.Metadata.Retrieval.ContextTokens != 800 ||
 		decoded.Metadata.RuntimeSeconds != 12.345 {
 		t.Fatalf("decoded metadata mismatch: %+v", decoded.Metadata)
 	}
@@ -174,6 +192,12 @@ func TestWriteReportsJSONAndMarkdown(t *testing.T) {
 	}
 	if decoded.Systems[SystemB].ByLanguage["en"].RecallAt10 != 0.5 {
 		t.Fatalf("decoded B by_language mismatch: %+v", decoded.Systems[SystemB].ByLanguage)
+	}
+	if decoded.Systems[SystemB].ByLanguageCategory["en"][CategoryHechosDirectos].RecallAt10 != 0.5 {
+		t.Fatalf("decoded B by_language_category mismatch: %+v", decoded.Systems[SystemB].ByLanguageCategory)
+	}
+	if decoded.Systems[SystemB].CrossLingualByCategory[CategoryHechosDirectos].Cases != 2 {
+		t.Fatalf("decoded B cross_lingual_by_category mismatch: %+v", decoded.Systems[SystemB].CrossLingualByCategory)
 	}
 	mdData, err := os.ReadFile(mdPath)
 	if err != nil {

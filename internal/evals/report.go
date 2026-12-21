@@ -38,15 +38,22 @@ type DatasetInfo struct {
 	OutOfCorpus  int            `json:"out_of_corpus"`
 }
 
+// RetrievalConfig is the bank retrieval config shared by systems B and C.
+type RetrievalConfig struct {
+	TopK          int `json:"top_k"`
+	ContextTokens int `json:"context_tokens"`
+}
+
 // ReportMetadata is the reproducibility metadata attached to each report.
 type ReportMetadata struct {
-	GeneratedAt    string      `json:"generated_at"`
-	OpenLoreCommit string      `json:"openlore_commit"`
-	OpenLoreDirty  bool        `json:"openlore_dirty"`
-	Model          ModelInfo   `json:"model"`
-	Dataset        DatasetInfo `json:"dataset"`
-	Systems        []string    `json:"systems"`
-	RuntimeSeconds float64     `json:"runtime_seconds"`
+	GeneratedAt    string          `json:"generated_at"`
+	OpenLoreCommit string          `json:"openlore_commit"`
+	OpenLoreDirty  bool            `json:"openlore_dirty"`
+	Model          ModelInfo       `json:"model"`
+	Dataset        DatasetInfo     `json:"dataset"`
+	Systems        []string        `json:"systems"`
+	Retrieval      RetrievalConfig `json:"retrieval"`
+	RuntimeSeconds float64         `json:"runtime_seconds"`
 }
 
 // Report is the top-level JSON report payload.
@@ -133,6 +140,8 @@ func RenderMarkdown(report *Report) string {
 		formatCategoryCounts(ds.ByCategory),
 		ds.CrossLingual, ds.OutOfCorpus)
 	fmt.Fprintf(&b, "- Systems: %s\n", formatSystems(meta.Systems))
+	fmt.Fprintf(&b, "- Retrieval config (B/C main banks): top_k=%d, context_tokens=%d (identical for B and C; only C configures embeddings)\n",
+		meta.Retrieval.TopK, meta.Retrieval.ContextTokens)
 	fmt.Fprintf(&b, "- Runtime: %.2f s\n\n", meta.RuntimeSeconds)
 
 	b.WriteString("## Overall\n\n")
@@ -185,6 +194,42 @@ func RenderMarkdown(report *Report) string {
 		b.WriteString("_B vs C comparison tables require systems B and C in the same run._\n\n")
 	}
 
+	b.WriteString("## Per-system language x category\n\n")
+	for _, sys := range meta.Systems {
+		sr, ok := report.Systems[sys]
+		if !ok {
+			continue
+		}
+		fmt.Fprintf(&b, "### System %s\n\n", sys)
+		b.WriteString("| Language | Category | Cases (ranking) | Recall@10 | MRR | nDCG@10 | Leaks | Latency p50/p95 (ms) | Context mean/p50 |\n")
+		b.WriteString("| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+		rows := 0
+		languages := sortedMetricMapKeys(sr.ByLanguageCategory)
+		for _, lang := range languages {
+			categories := sr.ByLanguageCategory[lang]
+			for _, category := range Categories {
+				m, ok := categories[category]
+				if !ok {
+					continue
+				}
+				writePerSystemRow(&b, lang, category, m)
+				rows++
+			}
+		}
+		for _, category := range Categories {
+			m, ok := sr.CrossLingualByCategory[category]
+			if !ok {
+				continue
+			}
+			writePerSystemRow(&b, "cross-lingual", category, m)
+			rows++
+		}
+		if rows == 0 {
+			b.WriteString("| — | — | 0 (0) | — | — | — | 0 | — | — |\n")
+		}
+		b.WriteString("\n")
+	}
+
 	b.WriteString("## Notes\n\n")
 	b.WriteString("- Recall@10 = matched expected refs / expected refs within the top 10 returned items.\n")
 	b.WriteString("- MRR uses the rank of the first returned item matching any expected ref (0 when none match).\n")
@@ -194,6 +239,7 @@ func RenderMarkdown(report *Report) string {
 	b.WriteString("- Context tokens estimate delivered top-k text as ceil(total runes / 4).\n")
 	b.WriteString("- Leaks count cases where at least one returned identity (memory ID/source event ID or KB document/chunk ID) belongs to the forbidden bank; leaks must be 0.\n")
 	b.WriteString("- Systems: A = no memory (empty results); B = FTS5-only lexical; C = hybrid FTS5 + multilingual-e5-small + RRF.\n")
+	b.WriteString("- B and C use identical bank retrieval config (same top_k and context_tokens); only C configures an embedding model.\n")
 	b.WriteString("- Out-of-corpus rule: ranking metrics ignore these cases; no pass/fail score is invented for them.\n")
 	return b.String()
 }
@@ -257,6 +303,22 @@ func unionKeys(a, b map[string]Metrics) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+func sortedMetricMapKeys(values map[string]map[string]Metrics) []string {
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+func writePerSystemRow(b *strings.Builder, lang, category string, m Metrics) {
+	fmt.Fprintf(b, "| %s | %s | %d (%d) | %.3f | %.3f | %.3f | %d | %.3f / %.3f | %.1f / %.1f |\n",
+		lang, category, m.Cases, m.RankingCases,
+		m.RecallAt10, m.MRR, m.NDCGAt10, m.Leaks,
+		m.LatencyMsP50, m.LatencyMsP95, m.ContextTokensMean, m.ContextTokensP50)
 }
 
 func writeComparisonHeader(b *strings.Builder) {

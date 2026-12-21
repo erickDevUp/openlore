@@ -191,29 +191,41 @@ func Aggregate(results []CaseResult) Metrics {
 }
 
 // SystemReport splits one system's metrics overall, by category, by primary
-// language, and for cross-lingual cases.
+// language, by language x category, and for cross-lingual cases (overall and
+// by category).
 type SystemReport struct {
-	Overall      Metrics            `json:"overall"`
-	ByCategory   map[string]Metrics `json:"by_category"`
-	ByLanguage   map[string]Metrics `json:"by_language"`
-	CrossLingual Metrics            `json:"cross_lingual"`
+	Overall                Metrics                       `json:"overall"`
+	ByCategory             map[string]Metrics            `json:"by_category"`
+	ByLanguage             map[string]Metrics            `json:"by_language"`
+	ByLanguageCategory     map[string]map[string]Metrics `json:"by_language_category"`
+	CrossLingual           Metrics                       `json:"cross_lingual"`
+	CrossLingualByCategory map[string]Metrics            `json:"cross_lingual_by_category"`
 }
 
 // AggregateSystem builds a full SystemReport from per-case results.
 func AggregateSystem(results []CaseResult) SystemReport {
 	report := SystemReport{
-		Overall:    Aggregate(results),
-		ByCategory: make(map[string]Metrics),
-		ByLanguage: make(map[string]Metrics),
+		Overall:                Aggregate(results),
+		ByCategory:             make(map[string]Metrics),
+		ByLanguage:             make(map[string]Metrics),
+		ByLanguageCategory:     make(map[string]map[string]Metrics),
+		CrossLingualByCategory: make(map[string]Metrics),
 	}
 	byCategory := make(map[string][]CaseResult)
 	byLanguage := make(map[string][]CaseResult)
+	byLanguageCategory := make(map[string]map[string][]CaseResult)
+	crossByCategory := make(map[string][]CaseResult)
 	var cross []CaseResult
 	for _, r := range results {
 		byCategory[r.Category] = append(byCategory[r.Category], r)
 		byLanguage[r.Lang] = append(byLanguage[r.Lang], r)
+		if byLanguageCategory[r.Lang] == nil {
+			byLanguageCategory[r.Lang] = make(map[string][]CaseResult)
+		}
+		byLanguageCategory[r.Lang][r.Category] = append(byLanguageCategory[r.Lang][r.Category], r)
 		if r.CrossLingual {
 			cross = append(cross, r)
+			crossByCategory[r.Category] = append(crossByCategory[r.Category], r)
 		}
 	}
 	for category, group := range byCategory {
@@ -221,6 +233,15 @@ func AggregateSystem(results []CaseResult) SystemReport {
 	}
 	for lang, group := range byLanguage {
 		report.ByLanguage[lang] = Aggregate(group)
+	}
+	for lang, categories := range byLanguageCategory {
+		report.ByLanguageCategory[lang] = make(map[string]Metrics, len(categories))
+		for category, group := range categories {
+			report.ByLanguageCategory[lang][category] = Aggregate(group)
+		}
+	}
+	for category, group := range crossByCategory {
+		report.CrossLingualByCategory[category] = Aggregate(group)
 	}
 	report.CrossLingual = Aggregate(cross)
 	return report
