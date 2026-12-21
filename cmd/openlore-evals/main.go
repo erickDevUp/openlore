@@ -15,9 +15,9 @@ import (
 )
 
 const (
-	defaultCasesPath = "evals/datasets/v1/cases.jsonl"
+	defaultCasesPath = "evals/datasets/v1.1/cases.jsonl"
 	defaultOutDir    = "evals/reports"
-	defaultName      = "v1-baseline"
+	defaultName      = "v1.1-baseline"
 	defaultSystems   = "A,B,C"
 	defaultFormats   = "json,md"
 )
@@ -106,8 +106,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	for _, system := range report.Metadata.Systems {
 		m := report.Systems[system].Overall
 		leaks += m.Leaks
-		fmt.Fprintf(stdout, "  %s: recall@10=%.3f mrr=%.3f ndcg@10=%.3f leaks=%d latency_p50=%.3fms latency_p95=%.3fms context_mean=%.1f\n",
-			system, m.RecallAt10, m.MRR, m.NDCGAt10, m.Leaks, m.LatencyMsP50, m.LatencyMsP95, m.ContextTokensMean)
+		fmt.Fprintf(stdout, "  %s: recall@1=%.3f recall@3=%.3f recall@10=%.3f mrr=%.3f ndcg@10=%.3f leaks=%d latency_p50=%.3fms latency_p95=%.3fms context_mean=%.1f\n",
+			system, m.RecallAt1, m.RecallAt3, m.RecallAt10, m.MRR, m.NDCGAt10, m.Leaks, m.LatencyMsP50, m.LatencyMsP95, m.ContextTokensMean)
 	}
 	for _, path := range written {
 		fmt.Fprintf(stdout, "wrote %s\n", path)

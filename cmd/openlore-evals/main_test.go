@@ -52,7 +52,7 @@ func TestHelpListsFlagsAndDefaults(t *testing.T) {
 	for _, want := range []string{
 		"openlore-evals", "Systems:", "A  no memory", "B  FTS5-only", "C  hybrid",
 		"-cases", "-out", "-name", "-systems", "-model-cache", "-format",
-		"evals/datasets/v1/cases.jsonl", "evals/reports", "v1-baseline",
+		"evals/datasets/v1.1/cases.jsonl", "evals/reports", "v1.1-baseline",
 		"json,md", "OPENLORE_MODEL_CACHE",
 	} {
 		if !strings.Contains(help, want) {
@@ -78,7 +78,7 @@ func TestCLIRunsSystemBWithoutModelAndWritesReports(t *testing.T) {
 	}
 	for _, want := range []string{
 		"openlore-evals: 1 cases, systems B, runtime ",
-		"  B: recall@10=",
+		"  B: recall@1=",
 		"leaks=0",
 		"wrote " + filepath.Join(outDir, "cli-smoke.json"),
 		"wrote " + filepath.Join(outDir, "cli-smoke.md"),
@@ -102,7 +102,7 @@ func TestCLIRunsSystemBWithoutModelAndWritesReports(t *testing.T) {
 		t.Fatalf("report model metadata = %+v", report.Metadata.Model)
 	}
 	b := report.Systems[evals.SystemB].Overall
-	if b.Cases != 1 || b.RankingCases != 1 || b.Leaks != 0 || b.RecallAt10 != 1 {
+	if b.Cases != 1 || b.RankingCases != 1 || b.Leaks != 0 || b.RecallAt1 != 1 || b.RecallAt3 != 1 || b.RecallAt10 != 1 {
 		t.Fatalf("B overall = %+v", b)
 	}
 	md, err := os.ReadFile(filepath.Join(outDir, "cli-smoke.md"))
