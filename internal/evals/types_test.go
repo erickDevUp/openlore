@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -316,5 +317,175 @@ func TestLoadCasesErrors(t *testing.T) {
 	if _, err := LoadCases(writeLines("bad.jsonl", good, string(badData))); err == nil ||
 		!strings.Contains(err.Error(), "line 2") || !strings.Contains(err.Error(), "category") {
 		t.Fatalf("LoadCases(bad) error = %v, want line 2 category error", err)
+	}
+}
+
+func TestDatasetV11CompositionAndPools(t *testing.T) {
+	v1Path := filepath.Join("..", "..", "evals", "datasets", "v1", "cases.jsonl")
+	v11Path := filepath.Join("..", "..", "evals", "datasets", "v1.1", "cases.jsonl")
+	v1, err := LoadCases(v1Path)
+	if err != nil {
+		t.Fatalf("LoadCases(v1): %v", err)
+	}
+	v11, err := LoadCases(v11Path)
+	if err != nil {
+		t.Fatalf("LoadCases(v1.1): %v", err)
+	}
+	if len(v11) != 70 || len(v1) != len(v11) {
+		t.Fatalf("v1.1 cases = %d (v1 %d), want 70", len(v11), len(v1))
+	}
+	for i := range v1 {
+		a, b := v1[i], v11[i]
+		if a.ID != b.ID || a.Origin != b.Origin || a.Category != b.Category ||
+			a.Lang != b.Lang || a.QueryLang != b.QueryLang || a.EvidenceLang != b.EvidenceLang ||
+			a.Target != b.Target || a.Query != b.Query || a.OutOfCorpus != b.OutOfCorpus {
+			t.Fatalf("case %d metadata changed: v1=%+v v1.1=%+v", i, a, b)
+		}
+		if !reflect.DeepEqual(a.Tags, b.Tags) || !reflect.DeepEqual(a.ExpectedIDs, b.ExpectedIDs) ||
+			!reflect.DeepEqual(a.ForbiddenIDs, b.ForbiddenIDs) || !reflect.DeepEqual(a.Contains, b.Contains) ||
+			!reflect.DeepEqual(a.Equals, b.Equals) {
+			t.Fatalf("case %q non-seed fields changed", a.ID)
+		}
+	}
+	origins := map[string]int{}
+	langs := map[string]int{}
+	categories := map[string]int{}
+	targets := map[string]int{}
+	cross, outOfCorpus := 0, 0
+	seenIDs := map[string]bool{}
+	memoryRanking, kbRanking := 0, 0
+	for _, c := range v11 {
+		if seenIDs[c.ID] {
+			t.Errorf("duplicate case id %q", c.ID)
+		}
+		seenIDs[c.ID] = true
+		origins[c.Origin]++
+		langs[c.Lang]++
+		categories[c.Category]++
+		targets[c.Target]++
+		if c.IsCrossLingual() {
+			cross++
+		}
+		if c.OutOfCorpus {
+			outOfCorpus++
+		}
+		mainRefs := map[string]bool{}
+		for _, rec := range c.Seed.Main {
+			if mainRefs[rec.Ref] {
+				t.Errorf("case %q duplicate main ref %q", c.ID, rec.Ref)
+			}
+			mainRefs[rec.Ref] = true
+		}
+		forbiddenRefs := map[string]bool{}
+		for _, rec := range c.Seed.Forbidden {
+			if forbiddenRefs[rec.Ref] {
+				t.Errorf("case %q duplicate forbidden ref %q", c.ID, rec.Ref)
+			}
+			forbiddenRefs[rec.Ref] = true
+		}
+		for _, ref := range c.ExpectedIDs {
+			base, _, _, err := splitRef(ref)
+			if err != nil || !mainRefs[base] {
+				t.Errorf("case %q expected ref %q does not resolve", c.ID, ref)
+			}
+		}
+		for _, ref := range c.ForbiddenIDs {
+			base, _, _, err := splitRef(ref)
+			if err != nil || !forbiddenRefs[base] {
+				t.Errorf("case %q forbidden ref %q does not resolve", c.ID, ref)
+			}
+		}
+		if c.OutOfCorpus {
+			continue
+		}
+		pool := 0
+		switch c.Target {
+		case TargetMemory:
+			for _, rec := range c.Seed.Main {
+				if rec.Type == SeedTypeMemory && seedMatchesFilter(rec, c.Tags) {
+					pool++
+				}
+			}
+			if pool < 11 {
+				t.Errorf("case %q memory ranking pool = %d, want >= 11", c.ID, pool)
+			}
+			memoryRanking++
+		case TargetKB:
+			for _, rec := range c.Seed.Main {
+				if rec.Type == SeedTypeDocument && seedMatchesFilter(rec, c.Tags) {
+					pool += len(knowledge.ChunkContent(rec.Source, rec.Content))
+				}
+			}
+			if pool <= 10 {
+				t.Errorf("case %q KB ranking chunk pool = %d, want > 10", c.ID, pool)
+			}
+			kbRanking++
+		}
+	}
+	wantOrigins := map[string]int{OriginOwn: 50, OriginBeauty: 20}
+	wantLangs := map[string]int{"es": 48, "en": 22}
+	wantCategories := map[string]int{
+		CategoryHechosDirectos:  8,
+		CategoryDetallesExactos: 8,
+		CategoryDecisiones:      7,
+		CategoryTemporal:        6,
+		CategoryContinuidad:     6,
+		CategoryProcedencia:     5,
+		CategoryAislamiento:     5,
+		CategoryKB:              25,
+	}
+	wantTargets := map[string]int{TargetMemory: 44, TargetKB: 26}
+	assertCounts(t, "origins", origins, wantOrigins)
+	assertCounts(t, "langs", langs, wantLangs)
+	assertCounts(t, "categories", categories, wantCategories)
+	assertCounts(t, "targets", targets, wantTargets)
+	if cross != 15 || outOfCorpus != 4 {
+		t.Fatalf("cross-lingual = %d, out-of-corpus = %d; want 15/4", cross, outOfCorpus)
+	}
+	if memoryRanking != 44 || kbRanking != 22 {
+		t.Fatalf("ranking cases memory = %d, kb = %d; want 44/22", memoryRanking, kbRanking)
+	}
+}
+
+func seedMatchesFilter(rec SeedRecord, filter map[string]string) bool {
+	for k, want := range filter {
+		if rec.Tags[k] != want {
+			return false
+		}
+	}
+	return true
+}
+
+func TestDatasetV11ExpectedHeadingsResolve(t *testing.T) {
+	path := filepath.Join("..", "..", "evals", "datasets", "v1.1", "cases.jsonl")
+	cases, err := LoadCases(path)
+	if err != nil {
+		t.Fatalf("LoadCases: %v", err)
+	}
+	for _, c := range cases {
+		main := map[string]SeedRecord{}
+		for _, rec := range c.Seed.Main {
+			main[rec.Ref] = rec
+		}
+		for _, ref := range c.ExpectedIDs {
+			base, heading, hasHeading, err := splitRef(ref)
+			if err != nil {
+				t.Fatalf("case %q expected ref %q: %v", c.ID, ref, err)
+			}
+			if !hasHeading {
+				continue
+			}
+			rec := main[base]
+			found := false
+			for _, ch := range knowledge.ChunkContent(rec.Source, rec.Content) {
+				if ch.HeadingPath == heading {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Errorf("case %q expected ref %q: heading %q not found", c.ID, ref, heading)
+			}
+		}
 	}
 }
