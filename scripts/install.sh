@@ -11,7 +11,7 @@ fail() {
 
 usage() {
   cat <<'EOF'
-Usage: scripts/install.sh [--from-dist <dir>]
+Usage: scripts/install.sh [--from-dist <dir>] [--with-model|--without-model]
 
 Installs the openlore binary.
 
@@ -22,6 +22,15 @@ Modes:
                          requires curl.
   --from-dist <dir>      Install from a local dist/ directory produced by
                          scripts/build-release.sh (works offline/private).
+
+Model prefetch:
+  --with-model           After installing, run `<installed> model pull` to
+                         download and load the embedding model (~470 MB).
+  --without-model        Skip prefetch and print a hint to run
+                         `openlore model pull` later.
+  (no flag)              If a TTY is available (prompt via /dev/tty, since
+                         stdin may be the piped script), ask yes/no with
+                         default yes; otherwise skip and print the hint.
 
 Environment:
   OPENLORE_VERSION       Optional release version (for example 0.1.0 or v0.1.0).
@@ -36,6 +45,7 @@ EOF
 }
 
 from_dist=
+prefetch=auto
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --from-dist)
@@ -50,6 +60,20 @@ while [ "$#" -gt 0 ]; do
       if [ -z "$from_dist" ]; then
         fail "--from-dist requires a directory"
       fi
+      shift
+      ;;
+    --with-model)
+      if [ "$prefetch" = "without" ]; then
+        fail "use only one of --with-model and --without-model"
+      fi
+      prefetch=with
+      shift
+      ;;
+    --without-model)
+      if [ "$prefetch" = "with" ]; then
+        fail "use only one of --with-model and --without-model"
+      fi
+      prefetch=without
       shift
       ;;
     -h|--help)
@@ -175,6 +199,33 @@ mv "$install_dir/openlore.tmp" "$install_dir/openlore" || fail "could not move b
 
 echo "installed $install_dir/openlore"
 "$install_dir/openlore" --version || fail "installed binary failed: $install_dir/openlore --version"
+
+if [ "$prefetch" = "auto" ]; then
+  if (: </dev/tty) 2>/dev/null; then
+    printf 'Download and preload the embedding model (~470 MB) now? [Y/n] ' >/dev/tty
+    answer=
+    IFS= read -r answer </dev/tty || answer=
+    case "$answer" in
+      ""|y|Y|yes|YES|Yes) prefetch=with ;;
+      n|N|no|NO|No) prefetch=without ;;
+      *)
+        echo "install.sh: unrecognized answer \"$answer\"; skipping embedding model prefetch." >&2
+        prefetch=without
+        ;;
+    esac
+  else
+    echo "install.sh: no TTY available; skipping embedding model prefetch." >&2
+    prefetch=without
+  fi
+fi
+
+if [ "$prefetch" = "with" ]; then
+  echo "install.sh: prefetching embedding model with '$install_dir/openlore model pull'..."
+  "$install_dir/openlore" model pull || fail "model prefetch failed; run '$install_dir/openlore model pull' to retry"
+else
+  echo "install.sh: skipping embedding model prefetch; run 'openlore model pull' later to preload the model (~470 MB)." >&2
+fi
+
 case ":${PATH:-}:" in
   *":$install_dir:"*) ;;
   *) echo "install.sh: warning: $install_dir is not in PATH; add it to PATH to run openlore directly" >&2 ;;

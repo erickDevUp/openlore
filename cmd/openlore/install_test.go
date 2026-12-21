@@ -49,7 +49,15 @@ func writeStubDist(t *testing.T, distDir, version, osName, archName string, tamp
 	}
 	gz := gzip.NewWriter(f)
 	tw := tar.NewWriter(gz)
-	stub := []byte("#!/bin/sh\necho \"openlore " + version + "\"\n")
+	stub := []byte("#!/bin/sh\n" +
+		"if [ \"${1:-}\" = \"--version\" ]; then\n" +
+		"  echo \"openlore " + version + "\"\n" +
+		"elif [ \"${1:-}\" = \"model\" ] && [ \"${2:-}\" = \"pull\" ]; then\n" +
+		"  echo \"stub model pull invoked\"\n" +
+		"else\n" +
+		"  echo \"unexpected args: $*\" >&2\n" +
+		"  exit 2\n" +
+		"fi\n")
 	hdr := &tar.Header{
 		Name:     "openlore",
 		Mode:     0o755,
@@ -145,7 +153,7 @@ func TestInstallScriptFromDistHappyPath(t *testing.T) {
 	out, err := runInstallScript(t, scriptEnv(map[string]string{
 		"OPENLORE_INSTALL_DIR": installDir,
 		"OPENLORE_VERSION":     "",
-	}), "--from-dist", distDir)
+	}), "--from-dist", distDir, "--without-model")
 	if err != nil {
 		t.Fatalf("install --from-dist failed: %v\n%s", err, out)
 	}
@@ -178,9 +186,15 @@ func TestInstallScriptFromDistHappyPath(t *testing.T) {
 	out, err = runInstallScript(t, scriptEnv(map[string]string{
 		"OPENLORE_INSTALL_DIR": installDir,
 		"OPENLORE_VERSION":     "v0.1.0-test",
-	}), "--from-dist="+distDir)
+	}), "--from-dist="+distDir, "--without-model")
 	if err != nil || !strings.Contains(out, "installed "+installed) {
 		t.Fatalf("install with OPENLORE_VERSION failed: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "openlore model pull") {
+		t.Errorf("--without-model output missing hint:\n%s", out)
+	}
+	if strings.Contains(out, "stub model pull invoked") {
+		t.Errorf("--without-model invoked model pull:\n%s", out)
 	}
 	_ = archiveName
 }
@@ -194,7 +208,7 @@ func TestInstallScriptChecksumMismatchFailsClosed(t *testing.T) {
 	out, err := runInstallScript(t, scriptEnv(map[string]string{
 		"OPENLORE_INSTALL_DIR": installDir,
 		"OPENLORE_VERSION":     "",
-	}), "--from-dist", distDir)
+	}), "--from-dist", distDir, "--without-model")
 	if err == nil {
 		t.Fatalf("installer succeeded despite checksum mismatch:\n%s", out)
 	}
@@ -224,7 +238,7 @@ esac
 		"FAKE_UNAME_M":         "x86_64",
 		"OPENLORE_INSTALL_DIR": t.TempDir(),
 		"OPENLORE_VERSION":     "",
-	}), "--from-dist", distDir)
+	}), "--from-dist", distDir, "--without-model")
 	if err == nil {
 		t.Fatalf("unsupported OS succeeded:\n%s", out)
 	}
@@ -238,7 +252,7 @@ esac
 		"FAKE_UNAME_M":         "mips64",
 		"OPENLORE_INSTALL_DIR": t.TempDir(),
 		"OPENLORE_VERSION":     "",
-	}), "--from-dist", distDir)
+	}), "--from-dist", distDir, "--without-model")
 	if err == nil {
 		t.Fatalf("unsupported arch succeeded:\n%s", out)
 	}
@@ -264,11 +278,86 @@ exit 22
 		"PATH":                 fakeBin + ":" + os.Getenv("PATH"),
 		"OPENLORE_INSTALL_DIR": t.TempDir(),
 		"OPENLORE_VERSION":     "v0.1.0",
-	}))
+	}), "--without-model")
 	if err == nil {
 		t.Fatalf("release mode download failure succeeded:\n%s", out)
 	}
 	if !strings.Contains(out, "download failed: https://github.com/erickDevUp/openlore/releases/download/v0.1.0/openlore_0.1.0_linux_amd64.tar.gz") {
 		t.Fatalf("release failure output = %q", out)
+	}
+}
+
+func TestInstallScriptModelPrefetchSelection(t *testing.T) {
+	osName, archName := hostInstallTarget(t)
+	distDir := t.TempDir()
+	writeStubDist(t, distDir, "0.1.0-test", osName, archName, false)
+	script := filepath.Join(repoRootDir(t), "scripts", "install.sh")
+
+	run := func(installDir string, args ...string) (string, error) {
+		cmd := exec.Command("sh", append([]string{script}, args...)...)
+		cmd.Dir = t.TempDir()
+		cmd.Env = scriptEnv(map[string]string{
+			"OPENLORE_INSTALL_DIR": installDir,
+			"OPENLORE_VERSION":     "",
+		})
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+
+	// --with-model runs the installed binary's `model pull`.
+	withDir := filepath.Join(t.TempDir(), "bin")
+	out, err := run(withDir, "--from-dist", distDir, "--with-model")
+	if err != nil {
+		t.Fatalf("--with-model install failed: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "stub model pull invoked") {
+		t.Errorf("--with-model did not invoke stub model pull:\n%s", out)
+	}
+	if !strings.Contains(out, "prefetching embedding model") {
+		t.Errorf("--with-model output missing prefetch notice:\n%s", out)
+	}
+
+	// --without-model skips and prints the hint.
+	withoutDir := filepath.Join(t.TempDir(), "bin")
+	out, err = run(withoutDir, "--from-dist", distDir, "--without-model")
+	if err != nil {
+		t.Fatalf("--without-model install failed: %v\n%s", err, out)
+	}
+	if strings.Contains(out, "stub model pull invoked") {
+		t.Errorf("--without-model invoked stub model pull:\n%s", out)
+	}
+	if !strings.Contains(out, "openlore model pull") {
+		t.Errorf("--without-model output missing hint:\n%s", out)
+	}
+
+	// No flag without a TTY: non-interactive skip and hint.
+	setsidPath, err := exec.LookPath("setsid")
+	if err != nil {
+		t.Skip("setsid not available to detach TTY for non-interactive test")
+	}
+	nonInteractiveDir := filepath.Join(t.TempDir(), "bin")
+	cmd := exec.Command(setsidPath, "sh", script, "--from-dist", distDir)
+	cmd.Dir = t.TempDir()
+	cmd.Env = scriptEnv(map[string]string{
+		"OPENLORE_INSTALL_DIR": nonInteractiveDir,
+		"OPENLORE_VERSION":     "",
+	})
+	nonInteractiveOut, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("non-interactive install failed: %v\n%s", err, nonInteractiveOut)
+	}
+	out = string(nonInteractiveOut)
+	if strings.Contains(out, "stub model pull invoked") {
+		t.Errorf("non-interactive install invoked stub model pull:\n%s", out)
+	}
+	if !strings.Contains(out, "openlore model pull") || !strings.Contains(out, "no TTY available") {
+		t.Errorf("non-interactive output missing TTY skip/hint:\n%s", out)
+	}
+
+	// Both prefetch flags together are rejected.
+	if out, err := run(filepath.Join(t.TempDir(), "bin"), "--from-dist", distDir, "--with-model", "--without-model"); err == nil {
+		t.Fatalf("mutually exclusive prefetch flags succeeded:\n%s", out)
+	} else if !strings.Contains(out, "only one of --with-model and --without-model") {
+		t.Errorf("mutual exclusion error = %q", out)
 	}
 }
