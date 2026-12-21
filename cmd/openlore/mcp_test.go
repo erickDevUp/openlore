@@ -227,7 +227,7 @@ func TestMCPStdioLexicalToolsEndToEnd(t *testing.T) {
 			"content": "mensaje crudo evento",
 			"tags":    map[string]string{"user": "u1"},
 		}),
-		toolCallLine(t, 5, "memory_search", map[string]any{"query": "café"}),
+		toolCallLine(t, 5, "memory_search", map[string]any{"query": "café", "as_of": "2026-01-01T00:00:00Z"}),
 		toolCallLine(t, 6, "memory_get_context", map[string]any{"query": "café", "tokens": 120}),
 	}
 	run1 := runMCPProcess(t, bin, work, env, args, session1)
@@ -391,6 +391,17 @@ func TestMCPStdioLexicalToolsEndToEnd(t *testing.T) {
 	if !ok || len(usedIDs) == 0 || usedIDs[0] != memoryID {
 		t.Fatalf("used_ids = %v, want first %s", contextPayload["used_ids"], memoryID)
 	}
+	lineage, ok := contextPayload["lineage"].([]any)
+	if !ok || len(lineage) != 1 {
+		t.Fatalf("context lineage = %v, want 1 entry", contextPayload["lineage"])
+	}
+	lineageEntry := lineage[0].(map[string]any)
+	if lineageEntry["id"] != memoryID {
+		t.Fatalf("context lineage id = %v, want %s", lineageEntry["id"], memoryID)
+	}
+	if chain, ok := lineageEntry["supersedes_chain"].([]any); !ok || len(chain) != 0 {
+		t.Fatalf("context lineage supersedes_chain = %v, want []", lineageEntry["supersedes_chain"])
+	}
 
 	// Session 2: read, feedback, KB add/search/remove.
 	session2 := []string{
@@ -439,6 +450,9 @@ func TestMCPStdioLexicalToolsEndToEnd(t *testing.T) {
 	}
 	if sources, ok := memRead["sources"].([]any); !ok || len(sources) != 1 {
 		t.Fatalf("memory_read sources = %v", memRead["sources"])
+	}
+	if chain, ok := memRead["supersedes_chain"].([]any); !ok || len(chain) != 0 {
+		t.Fatalf("memory_read supersedes_chain = %v, want []", memRead["supersedes_chain"])
 	}
 
 	_, eventRead, errText := decodeToolResult(t, findByID(t, msgs2, 11))

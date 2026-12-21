@@ -172,3 +172,36 @@ Durante V1, cada funcionalidad debe responder a una de estas preguntas:
 -   ¿Permite especializar un agente de forma reproducible?
 
 Si no responde a ninguna, probablemente puede esperar.
+
+## Post-V1 relevance roadmap (2026-12-21)
+
+Verified context: V1 is merged to `main` (`a53a617`). The viable wedge is narrow:
+Go/SQLite local-first, a single binary, no LLM extraction in the write/read path,
+provenance derived from original events, and retrieval-only offline es/en evals
+that measure provenance, temporal validity, and bank isolation.
+
+Order of work:
+
+1. **Provenance and auditable temporal validity first.** This slice makes the
+   existing schema auditable at retrieval time: default search/context excludes
+   memories outside their validity window and memories with status
+   `superseded`, `retracted`, or `expired`; optional `as_of` retrieves memories
+   valid at an instant while excluding superseded chains replaced by then;
+   `memory_read` and context expose provenance sources (source events with
+   roles) and the supersedes chain.
+2. **Open reproducible evals second.** Scope: a benchmark adapter interface so
+   external engines can run retrieval-only, offline, on es/en datasets with
+   provenance, temporal, and isolation categories. Generic open leaderboards
+   are not the goal; reproducible local comparison is.
+3. **Portability as the entry door.** Scope: importers that preserve provenance
+   and validity windows, not just plain text, so migrated memories remain
+   auditable.
+
+Graph condition: add explicit `entities`/`relations` tables inside SQLite only
+when eval evidence shows entity multi-hop failures that the implicit graph
+(`memories.supersedes_id` + `memory_sources`, traversable with recursive CTEs)
+cannot answer. No external graph database and no new entity/relation tables in
+this slice.
+
+Non-goals: no LLM in the write or read path, no standalone graph service, and no
+distributed infrastructure.

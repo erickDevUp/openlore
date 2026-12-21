@@ -142,8 +142,8 @@ Todas las tools devuelven JSON.
 | Tool | Entrada | Salida |
 | --- | --- | --- |
 | `memory_remember` | `content`, `kind?`, `tags?` | `{ event_ids }` |
-| `memory_search` | `query`, `tags?`, `limit?` | `{ items: [{ id, kind: "memory"\|"event", memory_kind, content, sources, score }] }` |
-| `memory_get_context` | `query`, `tokens?` | `{ context, used_ids }` (`tokens` override del bank, sin tope máximo) |
+| `memory_search` | `query`, `tags?`, `limit?`, `as_of?` | `{ items: [{ id, kind: "memory"\|"event", memory_kind, content, sources, score }] }` |
+| `memory_get_context` | `query`, `tokens?`, `as_of?` | `{ context, used_ids, lineage? }` (`tokens` override del bank, sin tope máximo) |
 | `memory_read` | `id` | envelope plano discriminado `{ record_type: "memory"\|"event", ...objeto completo..., tags, sources }` |
 | `memory_record_feedback` | `target_type`, `target_id`, `rating`, `comment?` | `{ event_id }` |
 | `kb_search` | `query`, `tags?`, `limit?` | `{ items: [{ document_id, source, title, heading_path, text, score }] }` |
@@ -162,13 +162,17 @@ Notas de contrato:
   empate, luego id. `items` es siempre un array (posible vacío).
 - `memory_get_context`: si se envía `tokens`, sobreescribe
   `retrieval.context_tokens` del bank y no tiene tope máximo (solo debe ser
-  >0); el default del bank es 800. `used_ids` es siempre un array.
+  >0); el default del bank es 800. `used_ids` es siempre un array. `lineage`
+  aparece cuando se incluyen memorias y trae `sources` + `supersedes_chain`.
+- `memory_search`/`memory_get_context` filtran vigencia/estado por defecto y
+  aceptan `as_of` RFC3339 opcional (ver §11).
 - `memory_read`: envelope plano discriminado; `record_type` es `"memory"` o
   `"event"`. Para memory devuelve todos los campos de `memories` + `tags`
   (mapa key/value) + `sources` con detalle del evento fuente (`event_id`,
-  `role`, `quote`, `event_type`, `event_content`, `event_occurred_at`). Para
-  event devuelve todos los campos de `events` + `tags`. Exactamente una de las
-  dos formas según `record_type`.
+  `role`, `quote`, `event_type`, `event_content`, `event_occurred_at`) +
+  `supersedes_chain` (ancestros de viejo a nuevo, con sus propias `sources`).
+  Para event devuelve todos los campos de `events` + `tags`. Exactamente una de
+  las dos formas según `record_type`.
 - `kb_search`: `title` y `heading_path` son nullable (`null` si no existen).
 
 Errores: respuesta MCP con `isError: true` y mensaje corto legible.
@@ -206,3 +210,37 @@ Pendiente para V1.5:
 
 - Formato exacto de `ontology`/`extractor` y extracción automática con LLM.
 - Calibración de abstención con corpus propio si se incorpora más adelante.
+
+## 11. Auditoría de procedencia y vigencia temporal (post-V1)
+
+La recuperación por defecto (`memory_search`, `memory_get_context`) filtra
+memorias por vigencia y estado:
+
+- `status` debe ser `active`.
+- La ventana `[valid_from, valid_until)` debe cubrir `now` (UTC); `NULL` en
+  cualquiera de los dos extremos significa sin límite. `valid_from` es
+  inclusivo y `valid_until` exclusivo.
+
+`memory_search` y `memory_get_context` aceptan `as_of` opcional (timestamp
+RFC3339). Con `as_of`:
+
+- la ventana de vigencia debe cubrir ese instante;
+- una memoria `superseded` sigue siendo visible hasta que la memoria que la
+  supersede sea efectiva en `as_of` (su `valid_from`, o `created_at` si no tiene
+  `valid_from`); después queda excluida;
+- `retracted` y `expired` se excluyen siempre.
+
+Es un modelo simple de un solo eje temporal sobre la vigencia; el historial
+bitemporal completo de cambios de estado queda fuera de alcance.
+
+La procedencia es auditable:
+
+- `memory_read` (memoria) agrega `supersedes_chain`: memorias ancestro de la más
+  vieja a la más nueva (sin repetir la memoria leída), cada una con `id`, `kind`,
+  `content`, `status`, `valid_from`, `valid_until`, `supersedes_id` y `sources`
+  (eventos fuente con `role`, `quote`, tipo, contenido y fecha).
+- `memory_get_context` agrega `lineage` (se omite si no incluye memorias): una
+  entrada por memoria incluida en `used_ids`, en ese orden, con `id`, `sources`
+  y `supersedes_chain`.
+- `memory_read` por id no aplica el filtro de vigencia/estado; sirve para
+  auditar memorias históricas.

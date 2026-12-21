@@ -109,7 +109,156 @@ func (s *Store) ReadMemory(ctx context.Context, bankID, memoryID string) (memory
 	if err != nil {
 		return memory.MemoryDetail{}, err
 	}
-	return memory.MemoryDetail{Memory: m, Tags: tagMap, Sources: sources}, nil
+	chain, err := s.getSupersedesChain(ctx, bankID, memoryID)
+	if err != nil {
+		return memory.MemoryDetail{}, err
+	}
+	return memory.MemoryDetail{Memory: m, Tags: tagMap, Sources: sources, SupersedesChain: chain}, nil
+}
+
+// getSupersedesChain walks supersedes_id ancestors inside bankID and returns
+// them oldest-first, each with its provenance sources. The read memory itself
+// is excluded; missing/cyclic links stop the walk safely.
+func (s *Store) getSupersedesChain(ctx context.Context, bankID, memoryID string) ([]memory.SupersedesEntry, error) {
+	chain := make([]memory.SupersedesEntry, 0)
+	seen := map[string]bool{memoryID: true}
+	current, err := s.getMemory(ctx, s.db, bankID, memoryID)
+	if err != nil {
+		return nil, err
+	}
+	for current.SupersedesID != nil {
+		parentID := *current.SupersedesID
+		if seen[parentID] {
+			break
+		}
+		seen[parentID] = true
+		parent, err := s.getMemory(ctx, s.db, bankID, parentID)
+		if errors.Is(err, memory.ErrNotFound) {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		sources, err := s.getMemorySourceDetails(ctx, bankID, parent.ID)
+		if err != nil {
+			return nil, err
+		}
+		chain = append(chain, memory.SupersedesEntry{
+			ID:           parent.ID,
+			Kind:         parent.Kind,
+			Content:      parent.Content,
+			Status:       parent.Status,
+			ValidFrom:    parent.ValidFrom,
+			ValidUntil:   parent.ValidUntil,
+			SupersedesID: parent.SupersedesID,
+			Sources:      sources,
+		})
+		current = parent
+	}
+	for i, j := 0, len(chain)-1; i < j; i, j = i+1, j-1 {
+		chain[i], chain[j] = chain[j], chain[i]
+	}
+	return chain, nil
+}
+
+// resolveAsOf normalizes an optional as-of instant. A present zero timestamp
+// is rejected as invalid input.
+func resolveAsOf(asOf *time.Time) (*time.Time, error) {
+	if asOf == nil {
+		return nil, nil
+	}
+	if asOf.IsZero() {
+		return nil, fmt.Errorf("%w: as_of must be a non-zero RFC3339 timestamp", memory.ErrInvalidInput)
+	}
+	t := asOf.UTC()
+	return &t, nil
+}
+
+// memoryTimeFilter applies validity-window and lifecycle filtering. With
+// asOf == nil, only active memories whose validity window covers now are
+// visible. With asOf set, the window must cover asOf; superseded memories
+// remain visible until a direct successor is effective at asOf; retracted and
+// expired memories are always excluded. Validity windows are half-open:
+// valid_from <= at < valid_until, with null bounds unbounded.
+type memoryTimeFilter struct {
+	asOf         *time.Time
+	now          time.Time
+	supersededAt map[string]time.Time
+}
+
+func (s *Store) newMemoryTimeFilter(ctx context.Context, bankID string, asOf *time.Time) (*memoryTimeFilter, error) {
+	f := &memoryTimeFilter{asOf: asOf, now: time.Now().UTC(), supersededAt: map[string]time.Time{}}
+	if asOf == nil {
+		return f, nil
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT supersedes_id, valid_from, created_at
+		FROM memories
+		WHERE bank_id = ? AND supersedes_id IS NOT NULL`, bankID)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: load supersession times: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var oldID, createdAt string
+		var validFrom sql.NullString
+		if err := rows.Scan(&oldID, &validFrom, &createdAt); err != nil {
+			return nil, fmt.Errorf("sqlite: scan supersession time: %w", err)
+		}
+		effective, err := parseTime(createdAt)
+		if err != nil {
+			return nil, fmt.Errorf("sqlite: supersession created_at: %w", err)
+		}
+		if validFrom.Valid {
+			effective, err = parseTime(validFrom.String)
+			if err != nil {
+				return nil, fmt.Errorf("sqlite: supersession valid_from: %w", err)
+			}
+		}
+		if prev, ok := f.supersededAt[oldID]; !ok || effective.Before(prev) {
+			f.supersededAt[oldID] = effective
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("sqlite: iterate supersession times: %w", err)
+	}
+	return f, nil
+}
+
+func (f *memoryTimeFilter) allows(id, status string, validFromNS, validUntilNS sql.NullString) (bool, error) {
+	validFrom, err := timeFromNull(validFromNS)
+	if err != nil {
+		return false, err
+	}
+	validUntil, err := timeFromNull(validUntilNS)
+	if err != nil {
+		return false, err
+	}
+	var at time.Time
+	if f.asOf == nil {
+		if status != memory.StatusActive {
+			return false, nil
+		}
+		at = f.now
+	} else {
+		at = *f.asOf
+		switch status {
+		case memory.StatusActive:
+		case memory.StatusSuperseded:
+			if effective, ok := f.supersededAt[id]; ok && !effective.After(at) {
+				return false, nil
+			}
+		default:
+			return false, nil
+		}
+	}
+	if validFrom != nil && at.Before(*validFrom) {
+		return false, nil
+	}
+	if validUntil != nil && !at.Before(*validUntil) {
+		return false, nil
+	}
+	return true, nil
 }
 
 // SearchLexical searches active memories and raw events in bankID with FTS5
@@ -121,6 +270,10 @@ func (s *Store) ReadMemory(ctx context.Context, bankID, memoryID string) (memory
 func (s *Store) SearchLexical(ctx context.Context, bankID string, input memory.SearchInput) (memory.SearchResult, error) {
 	empty := memory.SearchResult{Items: []memory.SearchItem{}}
 	bank, err := s.GetBank(ctx, bankID)
+	if err != nil {
+		return empty, err
+	}
+	asOf, err := resolveAsOf(input.AsOf)
 	if err != nil {
 		return empty, err
 	}
@@ -142,8 +295,12 @@ func (s *Store) SearchLexical(ctx context.Context, bankID string, input memory.S
 	if strings.TrimSpace(input.Query) == "" {
 		return empty, nil
 	}
+	timeFilter, err := s.newMemoryTimeFilter(ctx, bankID, asOf)
+	if err != nil {
+		return empty, err
+	}
 
-	items, err := s.lexicalCandidates(ctx, bankID, input.Query, keys, input.Tags)
+	items, err := s.lexicalCandidates(ctx, bankID, input.Query, keys, input.Tags, timeFilter)
 	if err != nil {
 		return empty, err
 	}
@@ -153,12 +310,12 @@ func (s *Store) SearchLexical(ctx context.Context, bankID string, input memory.S
 	return memory.SearchResult{Items: items}, nil
 }
 
-func (s *Store) lexicalCandidates(ctx context.Context, bankID, queryText string, keys []string, filter map[string]string) ([]memory.SearchItem, error) {
+func (s *Store) lexicalCandidates(ctx context.Context, bankID, queryText string, keys []string, filter map[string]string, timeFilter *memoryTimeFilter) ([]memory.SearchItem, error) {
 	matchQuery, ok := buildFTSQuery(queryText)
 	if !ok {
 		return []memory.SearchItem{}, nil
 	}
-	memoryItems, sourcesByID, err := s.searchMemoryItems(ctx, bankID, matchQuery, keys, filter)
+	memoryItems, sourcesByID, err := s.searchMemoryItems(ctx, bankID, matchQuery, keys, filter, timeFilter)
 	if err != nil {
 		return nil, err
 	}
@@ -219,6 +376,10 @@ func (s *Store) Search(ctx context.Context, bankID string, input memory.SearchIn
 	if err != nil {
 		return empty, err
 	}
+	asOf, err := resolveAsOf(input.AsOf)
+	if err != nil {
+		return empty, err
+	}
 	limit := bank.Config.Retrieval.TopK
 	if input.Limit != nil {
 		if *input.Limit <= 0 {
@@ -237,8 +398,12 @@ func (s *Store) Search(ctx context.Context, bankID string, input memory.SearchIn
 	if strings.TrimSpace(input.Query) == "" {
 		return empty, nil
 	}
+	timeFilter, err := s.newMemoryTimeFilter(ctx, bankID, asOf)
+	if err != nil {
+		return empty, err
+	}
 
-	lexical, err := s.lexicalCandidates(ctx, bankID, input.Query, keys, input.Tags)
+	lexical, err := s.lexicalCandidates(ctx, bankID, input.Query, keys, input.Tags, timeFilter)
 	if err != nil {
 		return empty, err
 	}
@@ -261,7 +426,7 @@ func (s *Store) Search(ctx context.Context, bankID string, input memory.SearchIn
 	if err := featureembeddings.ValidateVector(queryVec, active.Dim); err != nil {
 		return empty, fmt.Errorf("embeddings: query vector: %w", err)
 	}
-	semantic, err := s.semanticMemoryItems(ctx, bankID, active, queryVec, keys, input.Tags)
+	semantic, err := s.semanticMemoryItems(ctx, bankID, active, queryVec, keys, input.Tags, timeFilter)
 	if err != nil {
 		return empty, err
 	}
@@ -328,14 +493,13 @@ func (s *Store) Search(ctx context.Context, bankID string, input memory.SearchIn
 	return memory.SearchResult{Items: items}, nil
 }
 
-func (s *Store) semanticMemoryItems(ctx context.Context, bankID string, active *banks.EmbeddingConfig, queryVec []float32, keys []string, filter map[string]string) ([]memory.SearchItem, error) {
+func (s *Store) semanticMemoryItems(ctx context.Context, bankID string, active *banks.EmbeddingConfig, queryVec []float32, keys []string, filter map[string]string, timeFilter *memoryTimeFilter) ([]memory.SearchItem, error) {
 	query := `
-		SELECT m.id, m.kind, m.content, e.vector
+		SELECT m.id, m.kind, m.content, e.vector, m.status, m.valid_from, m.valid_until
 		FROM memories m
 		JOIN embeddings e
 		  ON e.owner_type = 'memory' AND e.owner_id = m.id AND e.bank_id = m.bank_id
 		WHERE m.bank_id = ?
-		  AND m.status = 'active'
 		  AND e.model = ?
 		  AND e.dim = ?`
 	args := []any{bankID, active.Model, active.Dim}
@@ -362,9 +526,19 @@ func (s *Store) semanticMemoryItems(ctx context.Context, bankID string, active *
 		var item memory.SearchItem
 		var memoryKind sql.NullString
 		var blob []byte
-		if err := rows.Scan(&item.ID, &memoryKind, &item.Content, &blob); err != nil {
+		var status string
+		var validFrom, validUntil sql.NullString
+		if err := rows.Scan(&item.ID, &memoryKind, &item.Content, &blob, &status, &validFrom, &validUntil); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("sqlite: scan semantic memory row: %w", err)
+		}
+		allowed, err := timeFilter.allows(item.ID, status, validFrom, validUntil)
+		if err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("sqlite: memory %q visibility: %w", item.ID, err)
+		}
+		if !allowed {
+			continue
 		}
 		vec, err := decodeVector(blob, active.Dim)
 		if err != nil {
@@ -425,7 +599,10 @@ func (s *Store) GetContext(ctx context.Context, bankID string, input memory.Cont
 		}
 		budget = *input.Tokens
 	}
-	search, err := s.Search(ctx, bankID, memory.SearchInput{Query: input.Query})
+	if _, err := resolveAsOf(input.AsOf); err != nil {
+		return result, err
+	}
+	search, err := s.Search(ctx, bankID, memory.SearchInput{Query: input.Query, AsOf: input.AsOf})
 	if err != nil {
 		return result, err
 	}
@@ -453,6 +630,7 @@ func (s *Store) GetContext(ctx context.Context, bankID string, input memory.Cont
 	})
 
 	lines := make([]string, 0, len(items))
+	usedItems := make([]memory.SearchItem, 0, len(items))
 	used := 0
 	for _, item := range items {
 		line := fmt.Sprintf("- %s (fuente: %s)", item.Content, item.ID)
@@ -463,8 +641,27 @@ func (s *Store) GetContext(ctx context.Context, bankID string, input memory.Cont
 		used += cost
 		lines = append(lines, line)
 		result.UsedIDs = append(result.UsedIDs, item.ID)
+		usedItems = append(usedItems, item)
 	}
 	result.Context = strings.Join(lines, "\n")
+	for _, item := range usedItems {
+		if item.Kind != memory.RecordMemory {
+			continue
+		}
+		sources, err := s.getMemorySourceDetails(ctx, bankID, item.ID)
+		if err != nil {
+			return result, err
+		}
+		chain, err := s.getSupersedesChain(ctx, bankID, item.ID)
+		if err != nil {
+			return result, err
+		}
+		result.Lineage = append(result.Lineage, memory.ContextLineage{
+			ID:              item.ID,
+			Sources:         sources,
+			SupersedesChain: chain,
+		})
+	}
 	return result, nil
 }
 
@@ -520,14 +717,14 @@ func (s *Store) recencyByItem(ctx context.Context, bankID string, items []memory
 	return out, nil
 }
 
-func (s *Store) searchMemoryItems(ctx context.Context, bankID, queryText string, keys []string, filter map[string]string) ([]memory.SearchItem, map[string][]memory.Source, error) {
+func (s *Store) searchMemoryItems(ctx context.Context, bankID, queryText string, keys []string, filter map[string]string, timeFilter *memoryTimeFilter) ([]memory.SearchItem, map[string][]memory.Source, error) {
 	query := `
-		SELECT m.id, m.kind, m.content, -bm25(memories_fts) AS score
+		SELECT m.id, m.kind, m.content, -bm25(memories_fts) AS score,
+		       m.status, m.valid_from, m.valid_until
 		FROM memories_fts
 		JOIN memories m ON m.rowid = memories_fts.rowid
 		WHERE memories_fts MATCH ?
-		  AND m.bank_id = ?
-		  AND m.status = 'active'`
+		  AND m.bank_id = ?`
 	args := []any{queryText, bankID}
 	for _, key := range keys {
 		query += `
@@ -547,9 +744,19 @@ func (s *Store) searchMemoryItems(ctx context.Context, bankID, queryText string,
 	for rows.Next() {
 		var item memory.SearchItem
 		var memoryKind sql.NullString
-		if err := rows.Scan(&item.ID, &memoryKind, &item.Content, &item.Score); err != nil {
+		var status string
+		var validFrom, validUntil sql.NullString
+		if err := rows.Scan(&item.ID, &memoryKind, &item.Content, &item.Score, &status, &validFrom, &validUntil); err != nil {
 			rows.Close()
 			return nil, nil, fmt.Errorf("sqlite: scan memory search row: %w", err)
+		}
+		allowed, err := timeFilter.allows(item.ID, status, validFrom, validUntil)
+		if err != nil {
+			rows.Close()
+			return nil, nil, fmt.Errorf("sqlite: memory %q visibility: %w", item.ID, err)
+		}
+		if !allowed {
+			continue
 		}
 		item.Kind = memory.RecordMemory
 		item.MemoryKind = stringFromNull(memoryKind)
