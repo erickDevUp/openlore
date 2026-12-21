@@ -373,6 +373,9 @@ func TestSchemaForeignKeysAndUniqueConstraints(t *testing.T) {
 		return false
 	}
 
+	if !hasIndex("banks", []string{"name"}, true) {
+		t.Error("banks missing UNIQUE (name)")
+	}
 	if !hasIndex("record_tags", []string{"bank_id", "key", "value"}, false) {
 		t.Error("record_tags missing index (bank_id, key, value)")
 	}

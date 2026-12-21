@@ -2,7 +2,7 @@
 
 CREATE TABLE banks (
     id TEXT NOT NULL PRIMARY KEY,
-    name TEXT NOT NULL,
+    name TEXT NOT NULL UNIQUE,
     config_json TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL
 );

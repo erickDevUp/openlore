@@ -57,62 +57,61 @@ func loadMigrations() ([]migration, error) {
 // Migrate applies all pending embedded migrations in version order and returns
 // the number applied. Re-running it is idempotent.
 func Migrate(ctx context.Context, db *sql.DB) (int, error) {
-	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
-		version INTEGER PRIMARY KEY,
-		name TEXT NOT NULL,
-		applied_at TEXT NOT NULL
-	)`); err != nil {
-		return 0, fmt.Errorf("sqlite: create schema_migrations: %w", err)
-	}
-
-	rows, err := db.QueryContext(ctx, `SELECT version FROM schema_migrations`)
-	if err != nil {
-		return 0, fmt.Errorf("sqlite: read applied migrations: %w", err)
-	}
-	applied := map[int]bool{}
-	for rows.Next() {
-		var version int
-		if err := rows.Scan(&version); err != nil {
-			rows.Close()
-			return 0, fmt.Errorf("sqlite: scan applied migration: %w", err)
-		}
-		applied[version] = true
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return 0, fmt.Errorf("sqlite: iterate applied migrations: %w", err)
-	}
-	rows.Close()
-
 	migrations, err := loadMigrations()
 	if err != nil {
 		return 0, err
 	}
 
 	appliedCount := 0
-	for _, m := range migrations {
-		if applied[m.version] {
-			continue
+	if err := withImmediateTx(ctx, db, func(conn *sql.Conn) error {
+		appliedCount = 0
+		if _, err := conn.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
+			version INTEGER PRIMARY KEY,
+			name TEXT NOT NULL,
+			applied_at TEXT NOT NULL
+		)`); err != nil {
+			return fmt.Errorf("sqlite: create schema_migrations: %w", err)
 		}
-		tx, err := db.BeginTx(ctx, nil)
+
+		rows, err := conn.QueryContext(ctx, `SELECT version FROM schema_migrations`)
 		if err != nil {
-			return appliedCount, fmt.Errorf("sqlite: begin migration %s: %w", m.name, err)
+			return fmt.Errorf("sqlite: read applied migrations: %w", err)
 		}
-		if _, err := tx.ExecContext(ctx, m.sql); err != nil {
-			_ = tx.Rollback()
-			return appliedCount, fmt.Errorf("sqlite: apply migration %s: %w", m.name, err)
+		applied := map[int]bool{}
+		for rows.Next() {
+			var version int
+			if err := rows.Scan(&version); err != nil {
+				rows.Close()
+				return fmt.Errorf("sqlite: scan applied migration: %w", err)
+			}
+			applied[version] = true
 		}
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)`,
-			m.version, m.name, time.Now().UTC().Format(time.RFC3339Nano),
-		); err != nil {
-			_ = tx.Rollback()
-			return appliedCount, fmt.Errorf("sqlite: record migration %s: %w", m.name, err)
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return fmt.Errorf("sqlite: iterate applied migrations: %w", err)
 		}
-		if err := tx.Commit(); err != nil {
-			return appliedCount, fmt.Errorf("sqlite: commit migration %s: %w", m.name, err)
+		if err := rows.Close(); err != nil {
+			return fmt.Errorf("sqlite: close applied migrations: %w", err)
 		}
-		appliedCount++
+
+		for _, m := range migrations {
+			if applied[m.version] {
+				continue
+			}
+			if _, err := conn.ExecContext(ctx, m.sql); err != nil {
+				return fmt.Errorf("sqlite: apply migration %s: %w", m.name, err)
+			}
+			if _, err := conn.ExecContext(ctx,
+				`INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)`,
+				m.version, m.name, time.Now().UTC().Format(time.RFC3339Nano),
+			); err != nil {
+				return fmt.Errorf("sqlite: record migration %s: %w", m.name, err)
+			}
+			appliedCount++
+		}
+		return nil
+	}); err != nil {
+		return 0, err
 	}
 	return appliedCount, nil
 }

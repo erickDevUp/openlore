@@ -19,20 +19,24 @@ func (s *Store) EnsureBank(ctx context.Context, name string) (string, error) {
 		return "", fmt.Errorf("%w: name must be non-empty", banks.ErrInvalidName)
 	}
 	var id string
-	err := s.db.QueryRowContext(ctx, `SELECT id FROM banks WHERE name = ? ORDER BY created_at, id LIMIT 1`, name).Scan(&id)
-	if err == nil {
-		return id, nil
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return "", fmt.Errorf("sqlite: find bank by name: %w", err)
-	}
-
-	id = newID()
-	if _, err := s.db.ExecContext(ctx,
-		`INSERT INTO banks (id, name, config_json, created_at) VALUES (?, ?, ?, ?)`,
-		id, name, banks.DefaultConfigJSON(), formatTime(time.Now()),
-	); err != nil {
-		return "", fmt.Errorf("sqlite: insert bank: %w", err)
+	if err := withImmediateTx(ctx, s.db, func(conn *sql.Conn) error {
+		err := conn.QueryRowContext(ctx, `SELECT id FROM banks WHERE name = ? ORDER BY created_at, id LIMIT 1`, name).Scan(&id)
+		if err == nil {
+			return nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("sqlite: find bank by name: %w", err)
+		}
+		id = newID()
+		if _, err := conn.ExecContext(ctx,
+			`INSERT INTO banks (id, name, config_json, created_at) VALUES (?, ?, ?, ?)`,
+			id, name, banks.DefaultConfigJSON(), formatTime(time.Now()),
+		); err != nil {
+			return fmt.Errorf("sqlite: insert bank: %w", err)
+		}
+		return nil
+	}); err != nil {
+		return "", err
 	}
 	return id, nil
 }
