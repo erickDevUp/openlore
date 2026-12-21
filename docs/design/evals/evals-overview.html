@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenLore — Evals V1</title>
+<style>
+  html, body { margin: 0; padding: 0; background: var(--background, #fff); color: var(--foreground, #171717); font-family: var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif); }
+  * { box-sizing: border-box; }
+  .wrap { display: flex; flex-direction: column; gap: 20px; padding: 4px 0 8px; }
+  h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  p { margin: 0; line-height: 1.5; font-size: 14px; }
+  .sub { color: var(--muted-foreground, #6b7280); font-size: 14px; }
+  .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .card { background: var(--card, #fff); border: 1px solid var(--border, #e5e7eb); border-radius: var(--radius, 10px); padding: 16px; }
+  .card h3 { margin: 0 0 6px; font-size: 14px; }
+  .card p { font-size: 13px; color: var(--muted-foreground, #4b5563); }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: var(--muted, #f3f4f6); color: var(--muted-foreground, #374151); margin-bottom: 8px; }
+  .flow { border: 1px solid var(--border, #e5e7eb); border-radius: var(--radius, 10px); overflow: hidden; background: #fff; }
+  .flow img { display: block; width: 100%; height: auto; }
+  .section { background: var(--card, #fff); border: 1px solid var(--border, #e5e7eb); border-radius: var(--radius, 10px); padding: 16px; }
+  .cats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+  .cat { font-size: 13px; padding: 8px 10px; background: var(--muted, #f8f9fa); border-radius: 8px; }
+  .cat b { font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border, #e5e7eb); vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted-foreground, #6b7280); }
+  tr:last-child td { border-bottom: none; }
+  .note { font-size: 13px; padding: 12px 14px; border-radius: var(--radius, 10px); background: var(--muted, #f8f9fa); color: var(--muted-foreground, #374151); }
+  code { font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>OpenLore — Evals V1</h1>
+    <p class="sub">Retrieval-only: medimos qué recupera el motor, si aislamos bien y cuánto tarda. Sin juez LLM.</p>
+  </header>
+
+  <div class="grid3">
+    <div class="card"><h3>1 · Evidencia correcta</h3><p>Para cada consulta, ¿la evidencia esperada aparece en el top-k?</p></div>
+    <div class="card"><h3>2 · Aislamiento</h3><p>¿Aparece algo de otro bank? Debe ser <b>0</b> fugas.</p></div>
+    <div class="card"><h3>3 · Costo</h3><p>Latencia p50/p95 por consulta y tamaño del contexto entregado.</p></div>
+  </div>
+
+  <section class="section">
+    <h2>El flujo</h2>
+    <div class="flow"><img src="evals.png" alt="Flujo de evals: Dataset JSONL → Runner Go → Sistemas A/B/C → Métricas → Reporte"></div>
+  </section>
+
+  <div class="grid3">
+    <div class="card"><span class="pill">A</span><h3>Sin memoria</h3><p>Línea base: no recupera nada. Sirve para leer la métrica absoluta.</p></div>
+    <div class="card"><span class="pill">B</span><h3>Solo FTS5</h3><p>Búsqueda lexical BM25, sin vectores.</p></div>
+    <div class="card"><span class="pill">C</span><h3>Híbrido</h3><p>FTS5 + vector <code>multilingual-e5-small</code> + fusión RRF.</p></div>
+  </div>
+
+  <section class="section">
+    <h2>Qué significa cada métrica</h2>
+    <table>
+      <tr><th>Métrica</th><th>Pregunta en criollo</th></tr>
+      <tr><td><b>Recall@10</b></td><td>¿La evidencia correcta aparece entre los 10 primeros resultados?</td></tr>
+      <tr><td><b>MRR</b></td><td>¿Qué tan arriba aparece la primera evidencia correcta?</td></tr>
+      <tr><td><b>nDCG@10</b></td><td>Qué tan bien ordenados quedan los resultados correctos.</td></tr>
+      <tr><td><b>Fugas entre banks</b></td><td>Resultados de otro bank. Debe ser 0 (aislamiento).</td></tr>
+      <tr><td><b>Latencia</b></td><td>p50 y p95 por consulta; además tamaño del contexto.</td></tr>
+    </table>
+  </section>
+
+  <section class="section">
+    <h2>Dataset inicial</h2>
+    <p class="sub" style="margin-bottom:10px">~50 casos sintéticos propios (español + inglés, incluye cross-lingual) + ~20 casos de Beauty adaptados. Reporte separado por idioma. Cada caso es un JSONL versionado con seed, query, filtros, <code>expected_ids</code> y <code>forbidden_ids</code>.</p>
+    <div class="cats">
+      <div class="cat"><b>Hechos directos</b> — recuperar un dato que se dijo</div>
+      <div class="cat"><b>Detalles exactos</b> — comando, nombre o número</div>
+      <div class="cat"><b>Decisiones</b> — qué se decidió y por qué</div>
+      <div class="cat"><b>Temporal / contradicción</b> — viejo vs vigente</div>
+      <div class="cat"><b>Continuidad</b> — retomar tras varias sesiones</div>
+      <div class="cat"><b>Procedencia</b> — fuente correcta enlazada</div>
+      <div class="cat"><b>Aislamiento</b> — nada de otro bank (fuga = 0)</div>
+      <div class="cat"><b>KB</b> — conocimiento curado + su documento</div>
+    </div>
+  </section>
+
+  <div class="note">
+    <b>Alcance V1:</b> evaluación de recuperación, aislamiento y latencia. La calidad de la respuesta redactada (juez LLM) y la comparación con reranker quedan para la etapa siguiente.
+  </div>
+</div>
+</body>
+</html>
