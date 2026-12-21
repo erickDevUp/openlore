@@ -1,7 +1,7 @@
 # OpenLore V1 evals — retrieval-only
 
 This directory contains the reproducible OpenLore V1 retrieval benchmark: the
-versioned dataset, the adapted Beauty knowledge corpus, the Go eval runner
+versioned datasets, the adapted Beauty knowledge corpus, the Go eval runner
 (`cmd/openlore-evals` + `internal/evals`) and the committed baseline reports.
 
 V1 measures **retrieval only** using the real engine feature/service contracts
@@ -10,17 +10,25 @@ server in the loop.
 
 ## Contents
 
-- `evals/datasets/v1/cases.jsonl` — 70 JSONL cases:
+- `evals/datasets/v1.1/cases.jsonl` — **current** 70-case JSONL dataset (v1.1):
   - 50 own synthetic cases (Spanish, English and cross-lingual)
   - 20 Beauty-adapted KB cases: 16 with an expected document chunk and 4
     documented out-of-corpus cases (`expected_ids: []`, `out_of_corpus: true`)
+  - same 70 case IDs, categories, languages, queries, expected/forbidden refs
+    and composition as v1; only `seed.main` expands to give every ranking case a
+    candidate pool larger than top_k=10 (see "Dataset v1.1 expansion" below).
+- `evals/datasets/v1/cases.jsonl` — **historical archive** of the original v1
+  dataset (frozen, untouched). Its small memory/own-KB candidate pools made
+  Recall@10 nearly trivial; keep it only for reproducing the v1 baseline.
 - `evals/datasets/beauty-kb/` — 10 Beauty knowledge documents adapted from
   `beauty-chat-agent`, with attribution in `ATTRIBUTION.md`.
-- `evals/reports/v1-baseline.json` and `evals/reports/v1-baseline.md` — real
-  baseline run of systems A/B/C on this host with the cached
+- `evals/reports/v1.1-baseline.json` and `evals/reports/v1.1-baseline.md` —
+  **current** real baseline run of systems A/B/C on v1.1 with the cached
   `intfloat/multilingual-e5-small` model.
+- `evals/reports/v1-baseline.json` and `evals/reports/v1-baseline.md` —
+  **historical archive** of the v1 baseline (frozen, untouched).
 
-Dataset composition (validated by tests):
+Dataset composition (identical in v1 and v1.1, validated by tests):
 
 | Dimension | Counts |
 | --- | --- |
@@ -120,12 +128,52 @@ Ref resolution after seeding:
 Beauty cases seed all 10 Beauty documents into the main bank. Beauty-adapted
 cases map `expected_title` to the document ref and `expected_heading` to the
 chunk heading path (`d10#Embarazo y lactancia`). The four out-of-corpus queries
-have `expected_ids: []` and `out_of_corpus: true`.
+have `expected_ids: []` and `out_of_corpus: true`. Beauty cases are unchanged
+between v1 and v1.1 (10 docs, 90 chunks per case, already >10 chunks).
+
+## Dataset v1.1 expansion (distractor policy and candidate pools)
+
+In v1, memory cases had only 2–3 memory seeds and the 6 own KB cases had only
+2–3 chunks (2 for the tag-filtered `own-kb-es-02`), so `top_k=10` returned the
+entire candidate pool and Recall@10 could not measure ranking discrimination.
+Dataset v1.1 keeps the same 70 cases (same IDs, metadata, queries, tags,
+expected/forbidden refs and composition) and only expands `seed.main`:
+
+- **Memory ranking cases (44):** 12 plausible distractors per case with unique
+  refs `d1..d12`, added to `seed.main` (total 528 new memory seeds). Distractor
+  content is in the same domain/context and the same language as the case
+  evidence (`evidence_lang` for cross-lingual cases, otherwise `lang`), uses
+  the same `tags` map as the case filter when the case filters by tags (so it
+  survives filtering), uses varied memory kinds (`fact`, `decision`,
+  `preference`, `episode`; 220/132/88/88 across all distractors), and is
+  written as real plausible hard negatives that do not answer the query and
+  contain no secrets or personal data. Existing refs and expected/forbidden
+  refs are untouched. After tag filtering, each memory ranking case has 13–15
+  memory candidates (33 cases with 15, 10 with 14, 1 with 13; mean 14.7) —
+  always >10, and post-dedupe because memory source events with identical
+  content are deduped in favor of the memory item.
+- **Own KB ranking cases (6):** each had <=3 chunks (`own-kb-es-02` had 2
+  chunks after its `topic=rrhh` filter). Four distractor documents per case
+  with refs `d3..d6`, each with three heading sections (12 new chunks), in the
+  evidence language, with the case filter tags when present, and written as
+  plausible hard negatives that do not answer the query. Resulting chunk pools
+  after tag filtering: `own-aislamiento-en-04`=14, `own-kb-es-01`=15,
+  `own-kb-es-02`=14, `own-kb-es-03`=15, `own-kb-en-04`=15,
+  `own-kb-cross-05`=14 — all >10. `own-kb-cross-05` (evidence `en`, query `es`)
+  follows the cross-lingual evidence-language rule. Beauty KB cases remain
+  unchanged (90 chunks each).
+
+Tests enforce the unchanged composition, no duplicate case/ref IDs,
+expected/forbidden resolution (including document headings), memory ranking
+pool >=11 memory seeds and KB ranking pool >10 chunks (for all 22 ranking KB
+cases, including Beauty). The expanded dataset is the current default; v1 stays
+frozen as an archive.
 
 ## Systems
 
 - **A — no memory**: baseline that runs no seeding/retrieval and returns empty
-  results. Recall@10, MRR, nDCG@10, latency, context and leaks are all zero.
+  results. Recall@1/Recall@3/Recall@10, MRR, nDCG@10, latency, context and
+  leaks are all zero.
 - **B — FTS5 only**: fresh main and forbidden banks with **no embedding config**
   and a Store without an embedder. Retrieval uses only the engine lexical
   FTS5/BM25 path; no model is instantiated or loaded.
@@ -152,7 +200,9 @@ commits caches or DBs. In tests a deterministic fake embedder is injected.
 The engine tokenizes natural-language query text into quoted FTS5 tokens joined
 with `OR` (`internal/infra/sqlite/fts_query.go`) so punctuation such as
 `¿...?`, dashes and underscores cannot produce FTS5 syntax errors. This is
-shared by memory and KB lexical search (systems B and C).
+shared by memory and KB lexical search (systems B and C). In V1, `kb_chunks`
+FTS indexes chunk text only; document `title` and `heading_path` are not
+FTS-indexed.
 
 ## Runner flow and commands
 
@@ -175,7 +225,7 @@ For every selected system and every case:
 6. Delivered context size is estimated as `ceil(total returned top-k text
    runes / 4)` across the returned memory contents or KB chunk texts.
 
-Build and run:
+Build and run (current default dataset/name; v1 is archive):
 
 ```sh
 CGO_ENABLED=0 go build -o /tmp/opencode/openlore-evals ./cmd/openlore-evals
@@ -183,8 +233,8 @@ CGO_ENABLED=0 go build -o /tmp/opencode/openlore-evals ./cmd/openlore-evals
 OPENLORE_MODEL_CACHE=/tmp/opencode/openlore-models \
   GOMAXPROCS=2 TMPDIR=/tmp/opencode \
   /tmp/opencode/openlore-evals \
-  -cases evals/datasets/v1/cases.jsonl \
-  -out evals/reports -name v1-baseline \
+  -cases evals/datasets/v1.1/cases.jsonl \
+  -out evals/reports -name v1.1-baseline \
   -systems A,B,C -format json,md
 ```
 
@@ -192,9 +242,9 @@ Flags and defaults:
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `-cases` | `evals/datasets/v1/cases.jsonl` | Dataset JSONL path |
+| `-cases` | `evals/datasets/v1.1/cases.jsonl` | Dataset JSONL path (v1 is archive) |
 | `-out` | `evals/reports` | Output directory |
-| `-name` | `v1-baseline` | Report base filename (without extension) |
+| `-name` | `v1.1-baseline` | Report base filename (without extension) |
 | `-systems` | `A,B,C` | Comma-separated systems from `A`, `B`, `C` |
 | `-model-cache` | `OPENLORE_MODEL_CACHE`, else user cache | Real embedder model cache dir |
 | `-format` | `json,md` | Comma-separated report formats (`json`, `md`) |
@@ -203,9 +253,12 @@ Flags and defaults:
 Outputs are `<out>/<name>.json` and/or `<out>/<name>.md`. The CLI exits non-zero
 if any selected system reports leaks (reports are still written), or on
 configuration/runtime errors. Baseline command used (run from a clean tree and
-output copied to the committed paths):
+output copied verbatim to the committed paths):
 
-`OPENLORE_MODEL_CACHE=/tmp/opencode/openlore-models GOMAXPROCS=2 TMPDIR=/tmp/opencode CGO_ENABLED=0 /tmp/opencode/openlore-evals -cases evals/datasets/v1/cases.jsonl -out /tmp/opencode/baseline-out -name v1-baseline -systems A,B,C -format json,md`
+`TMPDIR=/tmp/opencode OPENLORE_MODEL_CACHE=/tmp/opencode/openlore-models GOMAXPROCS=2 CGO_ENABLED=0 go run ./cmd/openlore-evals -cases evals/datasets/v1.1/cases.jsonl -out /tmp/opencode/v11-baseline-out -name v1.1-baseline -systems A,B,C -format json,md`
+
+Historical v1 archive reproduction uses `-cases evals/datasets/v1/cases.jsonl
+-name v1-baseline`; do not overwrite the archived v1 reports.
 
 ## Metrics
 
@@ -213,9 +266,9 @@ For each ranking case, `expected` is the list of resolved expected refs and
 `returned` is the ordered top-10 list of returned items with their identity
 sets.
 
-- **Recall@10** — `matched expected refs / expected refs`, where an expected ref
-  is matched if any returned top-10 item identity intersects its resolved ID
-  set.
+- **Recall@1 / Recall@3 / Recall@10** — `matched expected refs / expected
+  refs`, where an expected ref is matched if any returned item within the first
+  1 / 3 / 10 positions intersects its resolved ID set.
 - **MRR** — reciprocal rank (`1/rank`) of the first returned item matching any
   expected ref; `0` when none matches (rank capped at top 10).
 - **nDCG@10** — standard binary-gain nDCG over top 10: a returned item gains `1`
@@ -231,18 +284,28 @@ sets.
   `ceil(total returned text runes / 4)` estimates.
 
 Aggregation is `overall`, `by_category` (fixed eight categories),
-`by_language` (primary `lang`), and `cross_lingual` (cases where `query_lang`
-and `evidence_lang` are both present and differ). Cross-lingual cases are also
-part of `overall` and `by_language`.
+`by_language` (primary `lang`), `by_language_category`, `cross_lingual` (cases
+where `query_lang` and `evidence_lang` are both present and differ) and
+`cross_lingual_by_category`. Cross-lingual cases are also part of `overall` and
+`by_language`.
+
+### Headline and claim rules
+
+For memory and cross-lingual results, support claims with **MRR and nDCG@10**
+and **Recall@1/Recall@3**, together with the expanded-pool **Recall@10**;
+do not cite the historically saturated v1 Recall@10 as headroom evidence.
+Recall@10 on v1.1 is measured over >10 memory/chunk candidates and reported for
+completeness.
 
 ### Out-of-corpus rule
 
 Cases with `expected_ids: []` and `out_of_corpus: true` have no relevant target.
-They are **excluded from Recall@10 / MRR / nDCG@10 aggregation** (the group
-`ranking_cases` count excludes them and no pass is invented). They remain
-included in `leaks`, latency p50/p95 and context size mean/p50 because
-isolation, cost and delivered context are still observable. The report records
-`out_of_corpus_cases` so the excluded count is explicit.
+They are **excluded from Recall@1 / Recall@3 / Recall@10 / MRR / nDCG@10
+aggregation** (the group `ranking_cases` count excludes them and no pass is
+invented). They remain included in `leaks`, latency p50/p95 and context size
+mean/p50 because isolation, cost and delivered context are still observable.
+The report records `out_of_corpus_cases` so the excluded count is explicit.
+Out-of-corpus cases contribute no rejection metric in V1.
 
 ## Report format
 
@@ -255,94 +318,145 @@ JSON (`schema_version: 1`):
   (`top_k`, `context_tokens` shared by B/C main banks), `runtime_seconds`.
   `openlore_dirty` checks tracked changes only (`git status --porcelain
   --untracked-files=no`), so unrelated untracked scratch files do not mark a run
-  dirty.
+  dirty. `model.file` is empty for runs without system C (A-only or B-only).
 - `systems.<A|B|C>`: `overall`, `by_category`, `by_language`,
   `by_language_category` (primary language -> category -> metrics),
   `cross_lingual`, and `cross_lingual_by_category`; every metrics object
-  contains `cases`, `ranking_cases`, `out_of_corpus_cases`, `recall_at_10`,
-  `mrr`, `ndcg_at_10`, `leaks`, `latency_ms_p50`, `latency_ms_p95`,
-  `context_tokens_mean`, `context_tokens_p50`.
+  contains `cases`, `ranking_cases`, `out_of_corpus_cases`, `recall_at_1`,
+  `recall_at_3`, `recall_at_10`, `mrr`, `ndcg_at_10`, `leaks`,
+  `latency_ms_p50`, `latency_ms_p95`, `context_tokens_mean`,
+  `context_tokens_p50`.
 
 Markdown renders metadata (including the shared retrieval config), an overall
-A/B/C table, isolation leak totals, B vs C tables by category and by language,
-cross-lingual B vs C, **per-system language x category tables** (including
-cross-lingual by category), and metric notes. The baseline reports were
-generated by the runner, not hand-edited.
+A/B/C table with Recall@1/3/10, isolation leak totals, B vs C tables with
+Recall@1/3/10 by category, by language, cross-lingual, **per-system language x
+category tables** (including cross-lingual by category), and metric notes. The
+baseline reports were generated by the runner, not hand-edited.
 
-## Baseline results
+## Baseline results (v1.1)
 
-Committed reports: `evals/reports/v1-baseline.json` and
-`evals/reports/v1-baseline.md`, generated by the runner (not hand-edited).
+Committed reports: `evals/reports/v1.1-baseline.json` and
+`evals/reports/v1.1-baseline.md`, generated by the runner (not hand-edited).
+The v1 files (`v1-baseline.{json,md}`, `evals/datasets/v1/cases.jsonl`) are
+frozen historical archives.
 
 Run metadata:
 
-- Date (UTC): `2026-12-21T21:13:16Z`
-- OpenLore commit: `d1d36d8fd056b64fcd43f1e9062ab4f7b41acf85` (`dirty: false`;
+- Date (UTC): `2026-12-21T22:20:28Z`
+- OpenLore commit: `0cebdc6eed039eefcc99b995619606372266a365` (`dirty: false`;
   reports committed right after this code commit)
 - Model: `intfloat/multilingual-e5-small`, dim 384, loaded file
   `onnx/model.onnx` (fp32 pure-Go Hugot/GoMLX)
-- Dataset: `evals/datasets/v1/cases.jsonl` sha256
-  `824dd500a9bbba18f8574b145b4c9d4f75ce0b3302c26d7334625e9580e327fa` (70 cases,
+- Dataset: `evals/datasets/v1.1/cases.jsonl` sha256
+  `5e708f82942c333db978e46d419dfaffa1389875274a837294f111012ddcbaf5` (70 cases,
   66 ranking + 4 out-of-corpus)
 - Shared B/C retrieval config: `top_k=10`, `context_tokens=800` (recorded in
   report metadata `retrieval`)
-- Runtime: 89.05 s wall clock on the baseline host with `GOMAXPROCS=2`, model
+- Runtime: 310.68 s wall clock on the baseline host with `GOMAXPROCS=2`, model
   cache reused from `OPENLORE_MODEL_CACHE=/tmp/opencode/openlore-models`
   (no download). All systems: **isolation leaks = 0** (A=0, B=0, C=0).
 
 ### Overall
 
-| System | Cases | Ranking | Out-of-corpus | Recall@10 | MRR | nDCG@10 | Leaks | Latency p50 (ms) | Latency p95 (ms) | Context mean | Context p50 |
+| System | Cases | Ranking | Out-of-corpus | Recall@1 | Recall@3 | Recall@10 | MRR | nDCG@10 | Leaks | Latency p50 (ms) | Latency p95 (ms) | Context mean | Context p50 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A | 70 | 66 | 4 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0 | 0.000 | 0.000 | 0.0 | 0.0 |
+| B | 70 | 66 | 4 | 0.659 | 0.758 | 0.803 | 0.716 | 0.737 | 0 | 2.896 | 8.531 | 399.8 | 166.0 |
+| C | 70 | 66 | 4 | 0.750 | 0.909 | 0.939 | 0.833 | 0.859 | 0 | 194.587 | 323.020 | 474.8 | 172.0 |
+
+### B vs C by language
+
+| Group | Cases (ranking) | R@1 B | R@1 C | R@3 B | R@3 C | R@10 B | R@10 C | MRR B | MRR C | nDCG@10 B | nDCG@10 C |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A — no memory | 70 | 66 | 4 | 0.000 | 0.000 | 0.000 | 0 | 0.000 | 0.000 | 0.0 | 0.0 |
-| B — FTS5 only | 70 | 66 | 4 | 0.803 | 0.735 | 0.752 | 0 | 1.575 | 3.161 | 340.1 | 43.0 |
-| C — hybrid | 70 | 66 | 4 | 0.970 | 0.869 | 0.895 | 0 | 94.866 | 132.094 | 382.4 | 45.0 |
+| en | 22 (22) | 0.773 | 0.864 | 0.773 | 0.909 | 0.773 | 0.955 | 0.773 | 0.895 | 0.773 | 0.910 |
+| es | 48 (44) | 0.602 | 0.693 | 0.750 | 0.909 | 0.818 | 0.932 | 0.687 | 0.802 | 0.719 | 0.834 |
 
-### B vs C by language and cross-lingual
+### Cross-lingual B vs C
 
-| Split | Cases (ranking) | Recall@10 B | Recall@10 C | MRR B | MRR C | nDCG@10 B | nDCG@10 C | Latency p50/p95 B (ms) | Latency p50/p95 C (ms) | Context mean/p50 B | Context mean/p50 C |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| es | 48 (44) | 0.818 | 0.955 | 0.717 | 0.845 | 0.742 | 0.873 | 1.635 / 2.902 | 98.341 / 129.914 | 481.8 / 48.0 | 539.3 / 49.0 |
-| en | 22 (22) | 0.773 | 1.000 | 0.773 | 0.917 | 0.773 | 0.938 | 1.497 / 3.312 | 84.240 / 132.094 | 31.0 / 36.0 | 40.1 / 42.0 |
-| cross-lingual | 15 (15) | 0.333 | 1.000 | 0.333 | 0.756 | 0.333 | 0.819 | 1.408 / 3.983 | 98.341 / 164.627 | 14.4 / 13.0 | 42.0 / 42.0 |
-
-All splits: leaks B=0, C=0. The English split has no out-of-corpus cases; the
-Spanish split contains all 4 Beauty out-of-corpus cases (excluded from ranking,
-included in latency/context/leaks). The committed Markdown report also has the
-complete per-system x language x category breakdown (including cross-lingual
-by category); JSON carries the same data under `by_language_category` and
-`cross_lingual_by_category` for every system.
+| Group | Cases (ranking) | R@1 B | R@1 C | R@3 B | R@3 C | R@10 B | R@10 C | MRR B | MRR C | nDCG@10 B | nDCG@10 C | Leaks B | Leaks C | p50/p95 B (ms) | p50/p95 C (ms) | Ctx mean/p50 B | Ctx mean/p50 C |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| cross-lingual | 15 (15) | 0.267 | 0.467 | 0.267 | 0.933 | 0.333 | 1.000 | 0.280 | 0.702 | 0.292 | 0.778 | 0 | 0 | 3.550 / 6.770 | 172.498 / 1836.860 | 33.9 / 13.0 | 164.1 / 161.0 |
 
 ### B vs C by category
 
-| Category | Cases (ranking) | Recall@10 B | Recall@10 C | MRR B | MRR C | nDCG@10 B | nDCG@10 C |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| hechos_directos | 8 (8) | 0.625 | 1.000 | 0.625 | 0.875 | 0.625 | 0.908 |
-| detalles_exactos | 8 (8) | 0.750 | 1.000 | 0.750 | 0.938 | 0.750 | 0.954 |
-| decisiones | 7 (7) | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
-| temporal_contradiccion | 6 (6) | 0.667 | 1.000 | 0.667 | 0.833 | 0.667 | 0.877 |
-| continuidad | 6 (6) | 0.833 | 1.000 | 0.833 | 0.889 | 0.833 | 0.917 |
-| procedencia | 5 (5) | 1.000 | 1.000 | 1.000 | 0.633 | 1.000 | 0.726 |
-| aislamiento | 5 (5) | 0.800 | 1.000 | 0.800 | 1.000 | 0.800 | 1.000 |
-| kb | 25 (21) | 0.810 | 0.905 | 0.597 | 0.825 | 0.649 | 0.846 |
+| Group | Cases (ranking) | R@1 B | R@1 C | R@3 B | R@3 C | R@10 B | R@10 C | MRR B | MRR C | nDCG@10 B | nDCG@10 C |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| hechos_directos | 8 (8) | 0.500 | 0.750 | 0.625 | 1.000 | 0.625 | 1.000 | 0.562 | 0.854 | 0.579 | 0.891 |
+| detalles_exactos | 8 (8) | 0.750 | 0.875 | 0.750 | 1.000 | 0.750 | 1.000 | 0.750 | 0.938 | 0.750 | 0.954 |
+| decisiones | 7 (7) | 0.857 | 0.857 | 0.857 | 1.000 | 1.000 | 1.000 | 0.886 | 0.929 | 0.912 | 0.947 |
+| temporal_contradiccion | 6 (6) | 0.667 | 0.667 | 0.667 | 1.000 | 0.667 | 1.000 | 0.667 | 0.833 | 0.667 | 0.877 |
+| continuidad | 6 (6) | 0.833 | 0.833 | 0.833 | 0.833 | 0.833 | 1.000 | 0.833 | 0.867 | 0.833 | 0.898 |
+| procedencia | 5 (5) | 1.000 | 0.400 | 1.000 | 0.600 | 1.000 | 0.600 | 1.000 | 0.500 | 1.000 | 0.526 |
+| aislamiento | 5 (5) | 0.800 | 1.000 | 0.800 | 1.000 | 0.800 | 1.000 | 0.800 | 1.000 | 0.800 | 1.000 |
+| kb | 25 (21) | 0.452 | 0.690 | 0.714 | 0.857 | 0.810 | 0.905 | 0.597 | 0.783 | 0.649 | 0.812 |
 
-Every category has leaks B=0, C=0. Hybrid C raises Recall@10 overall from
-0.803 to 0.970 (cross-lingual from 0.333 to 1.000; KB from 0.810 to 0.905),
-at the cost of ~95 ms p50 query latency versus ~1.6 ms for lexical B in this
-single-host pure-Go CPU run. Category `procedencia` is a useful counterexample:
-C keeps recall 1.000 but its MRR/nDCG drop versus B (0.633/0.726 vs
-1.000/1.000), likely because RRF includes semantically near distractors; it is
-also visible in the full JSON report. These numbers are a reproducible
-directional baseline, not a production latency/quality guarantee.
+All splits have leaks B=0 and C=0.
 
-### Harness note: passage memoization
+Hybrid C improves overall Recall@1/3/10 from 0.659/0.758/0.803 (B) to
+0.750/0.909/0.939 (C), MRR from 0.716 to 0.833 and nDCG@10 from 0.737 to 0.859.
+The honest headline for memory and cross-lingual retrieval is carried by
+MRR/nDCG@10 and Recall@1/3: in cross-lingual cases C reaches Recall@1=0.467,
+Recall@3=0.933, Recall@10=1.000, MRR=0.702 and nDCG@10=0.778 versus B's
+0.267/0.267/0.333, MRR=0.280, nDCG@10=0.292. Recall@10 alone is close to
+saturated in cross-lingual (1.000) and should not be used as the sole quality
+claim; the expanded v1.1 pool makes Recall@10 non-trivial overall (0.939 for C,
+0.803 for B). Category `procedencia` is a useful counterexample: with hard
+negatives B keeps 1.000 across recall cutoffs while C drops to
+Recall@1/3/10=0.400/0.600/0.600 and MRR/nDCG 0.500/0.526, showing that RRF and
+semantic neighbors can pull plausible distractors ahead of the target. These
+numbers are a reproducible directional baseline on one host, not a powered or
+production guarantee.
 
-Repeated identical passage texts within a run (the same Beauty document chunks
-are seeded into 20 isolated cases) are embedded once by an exact-text memo
-wrapper around the real embedder; queries always call the real model, retrieval
-scores are identical to uncached E5 outputs, and query latency remains measured
-on the real embedder. This keeps the full run in CPU budget on this host. See
-`internal/evals/cache.go`.
+### Caveats and methodology notes
+
+- **Latency is host/load dependent.** Latency numbers are single-host CPU
+  observations (`GOMAXPROCS=2`, cold DB per run, no warmup, model loading
+  excluded) and vary with host load, disk and cache state; compare B vs C only
+  as relative / order-of-magnitude guidance, not production latency targets.
+- **Context size is delivered top-10 estimated text, not the bank cap.**
+  `context_tokens_mean`/`p50` estimate the returned top-10 text as
+  `ceil(total runes / 4)`. They are **not** the bank `retrieval.context_tokens`
+  cap used by `memory_get_context` (the `context_tokens=800` config only caps
+  context packing); KB top-10 chunks can therefore exceed 800 estimated tokens.
+  `memory_get_context`'s explicit `tokens` argument overrides the bank default
+  and has no hard ceiling (only positive validation).
+- **Synthetic lexical overlap.** Own queries and evidence are handcrafted and
+  often share vocabulary; the dataset is directional and not statistically
+  powered. Beauty is 20 adapted queries (4 out-of-corpus).
+- **Leaks are a regression check, not a rejection metric.** `leaks=0` verifies
+  that returned identities never belong to the separate forbidden bank; the
+  forbidden bank is never queried during retrieval. Out-of-corpus cases have
+  `expected_ids: []` and no rejection metric/pass-fail in V1.
+- **Passage memoization.** Identical passage texts within a run (for example
+  the same Beauty chunks seeded in 20 isolated cases) are embedded once by an
+  exact-text memo wrapper; queries are never cached and always call the real
+  model. Because batching/floating-point grouping could differ in theory if
+  identical passages were embedded separately in different batches, the memo
+  fixes one batch grouping for the run; retrieval scores remain E5 outputs and
+  query latency is still measured on the real embedder. See
+  `internal/evals/cache.go`.
+- **Combined A,B,C runs load the model once.** When C is selected in a combined
+  A,B,C run, the model is initialized once at run start (before the A/B/C
+  loops, i.e. before system B runs); B's retrieval path never touches the
+  embedder (it uses a Store without an embedder) and A uses no store. For runs
+  without C, `metadata.model.file` is empty (default name/dim only).
+- **KB lexical indexing scope.** `kb_chunks` FTS5 indexes chunk `text` only;
+  document `title` and `heading_path` are not FTS-indexed in V1.
+- **Beauty attribution.** `evals/datasets/beauty-kb/` records only minimal
+  provenance (`beauty-chat-agent`, `knowledge/activos/*.md`); no source URL or
+  commit hash was preserved with the original adaptation. If that provenance
+  becomes available it should be added to `ATTRIBUTION.md` and this README.
+
+### Historical v1 note
+
+`evals/datasets/v1/cases.jsonl`, `evals/reports/v1-baseline.json` and
+`evals/reports/v1-baseline.md` are frozen archives and must not be modified.
+In v1, memory cases had 2–3 seeds and the 6 own KB cases had 2–3 chunks, so
+top-10 results covered the candidate pool and Recall@10 was saturated/trivial
+(e.g. B 0.803, C 0.970 overall). v1.1 keeps the same cases and expands pools
+>10; its reports are the current baseline and include Recall@1/3/10. The
+archived v1 reports do not have `recall_at_1`/`recall_at_3`; schema_version 1
+remains backward-compatible because the fields are additive for new reports.
 
 ## Tests
 
@@ -350,16 +464,20 @@ on the real embedder. This keeps the full run in CPU budget on this host. See
 or network is used. Tests cover:
 
 - dataset validation (schema, unique IDs, refs/headings, categories, languages,
-  cross-lingual pairs, out-of-corpus rules) plus the committed 70-case dataset
-  and Beauty docs/attribution;
-- metric functions (`ComputeRanking` Recall/MRR/nDCG, nearest-rank percentiles,
-  context token estimation, aggregation by category/language/cross-lingual,
-  out-of-corpus exclusion);
+  cross-lingual pairs, out-of-corpus rules), the committed 70-case v1.1 dataset
+  composition vs v1, memory pool >=11 seeds and KB pool >10 chunks after tag
+  filtering, no duplicate case/ref IDs, expected/forbidden resolution including
+  headings, plus Beauty docs/attribution;
+- metric functions (ComputeRanking Recall@1/3/10/MRR/nDCG, cutoffs at rank
+  boundaries, nearest-rank percentiles, context token estimation, aggregation
+  by category/language/cross-lingual, out-of-corpus exclusion);
 - leak detection helper and aggregation leak counting;
 - runner smoke on a tiny fixture for A/B/C with a fake embedder, B never
   calling the model loader, A never loading/storing, ref resolution and clear
-  missing-ref/missing-heading errors, JSON + Markdown report writing;
-- CLI flag/help/error handling and a B-only CLI run.
+  missing-ref/missing-heading errors, JSON + Markdown report writing with
+  Recall@1/3/10 fields and columns;
+- CLI flag/help/defaults (v1.1 dataset and `v1.1-baseline` name) and a B-only
+  CLI run.
 
 ## Known limits
 
@@ -370,10 +488,11 @@ or network is used. Tests cover:
   directional baseline, not statistically powered.
 - Baseline latency/context are single-host, single-run observations with
   `GOMAXPROCS=2`, cold DB per run, no warmup, and all 10 Beauty docs seeded per
-  Beauty case; they are not production latency targets.
+  Beauty case; they are not production latency targets. See caveats above.
 - Lexical search splits natural-language queries into quoted tokens with `OR`
   and relies on FTS5 BM25; no stemming/stopword removal beyond SQLite unicode61
   and no semantic query expansion outside E5 embeddings.
+- KB lexical search indexes chunk text only (not title/heading_path) in V1.
 - Isolation checks cover bank separation via forbidden identities only; they do
   not exercise malicious prompts, concurrency, HTTP adapters or multi-tenant
   authorization.
