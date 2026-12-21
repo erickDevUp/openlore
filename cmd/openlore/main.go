@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
@@ -11,10 +12,12 @@ import (
 	"path/filepath"
 	"strings"
 
+	"openlore/internal/features/banks"
 	featureembeddings "openlore/internal/features/embeddings"
 	"openlore/internal/features/knowledge"
 	infraembeddings "openlore/internal/infra/embeddings"
 	"openlore/internal/infra/sqlite"
+	"openlore/internal/mcp"
 )
 
 const defaultDBName = "openlore.db"
@@ -34,10 +37,14 @@ func defaultBankName() string {
 }
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(runWithIO(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
+	return runWithIO(args, os.Stdin, stdout, stderr)
+}
+
+func runWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		printUsage(stderr)
 		return 2
@@ -50,6 +57,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runMigrate(args[1:], stdout, stderr)
 	case "kb":
 		return runKB(args[1:], stdout, stderr)
+	case "mcp":
+		return runMCP(args[1:], stdin, stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "openlore: unknown command %q\n", args[0])
 		printUsage(stderr)
@@ -63,8 +72,9 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Commands:")
 	fmt.Fprintf(w, "  migrate   Apply embedded SQLite migrations (--db <path>, env OPENLORE_DB, default ./%s)\n", defaultDBName)
 	fmt.Fprintf(w, "  kb        Import knowledge-base documents (kb import --db <path> --bank <name> <file|dir>, env OPENLORE_DB, OPENLORE_BANK)\n")
+	fmt.Fprintf(w, "  mcp       Start the MCP server over stdio (--db <path> --bank <name|id>, env OPENLORE_DB, OPENLORE_BANK)\n")
 	fmt.Fprintln(w)
-	fmt.Fprintln(w, "Run 'openlore migrate --help' or 'openlore kb import --help' for flags.")
+	fmt.Fprintln(w, "Run 'openlore migrate --help', 'openlore kb import --help' or 'openlore mcp --help' for flags.")
 }
 
 func migrateUsage(w io.Writer) {
@@ -217,20 +227,12 @@ func runKBImport(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "openlore kb import: %v\n", err)
 		return 1
 	}
-	if active := bank.Config.ActiveEmbedding(); active != nil {
-		if active.Model != featureembeddings.E5SmallModel || active.Dim != featureembeddings.E5SmallDim {
-			fmt.Fprintf(stderr, "openlore kb import: bank %q requires unsupported embedding model %q (dim %d)\n",
-				bankName, active.Model, active.Dim)
-			return 1
-		}
-		embedder, err := infraembeddings.NewHugotEmbedder(ctx, infraembeddings.HugotConfig{})
-		if err != nil {
-			fmt.Fprintf(stderr, "openlore kb import: load embeddings model: %v\n", err)
-			return 1
-		}
-		defer embedder.Close()
-		store = sqlite.NewStore(db, sqlite.WithEmbedder(embedder))
+	store, closeEmbedder, err := storeForBank(ctx, db, bank, bankName)
+	if err != nil {
+		fmt.Fprintf(stderr, "openlore kb import: %v\n", err)
+		return 1
 	}
+	defer func() { _ = closeEmbedder() }()
 
 	documents, chunks := 0, 0
 	for _, file := range files {
@@ -252,6 +254,112 @@ func runKBImport(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "openlore: imported %d document(s), %d chunk(s) into bank %q\n", documents, chunks, bankName)
 	return 0
+}
+
+func mcpUsage(w io.Writer) {
+	fmt.Fprintln(w, "Usage: openlore mcp [--db <path>] [--bank <name|id>]")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Starts the MCP server over stdio: JSON-RPC 2.0, one JSON object per line.")
+	fmt.Fprintln(w, "Applies migrations and resolves or creates the bank bound to all tools.")
+	fmt.Fprintln(w, "A bank with an active embedding config other than intfloat/multilingual-e5-small (384) fails at startup.")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Flags:")
+	fmt.Fprintf(w, "  --db <path>        SQLite database path (env OPENLORE_DB; default ./%s)\n", defaultDBName)
+	fmt.Fprintln(w, "  --bank <name|id>   Bank name or id (env OPENLORE_BANK; default \"default\")")
+}
+
+func runMCP(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	for _, arg := range args {
+		if arg == "-h" || arg == "--help" || arg == "-help" {
+			mcpUsage(stdout)
+			return 0
+		}
+	}
+
+	fs := flag.NewFlagSet("mcp", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() { mcpUsage(fs.Output()) }
+
+	dbPath := defaultDBPath()
+	bankRef := defaultBankName()
+	fs.StringVar(&dbPath, "db", dbPath, "SQLite database path (env OPENLORE_DB)")
+	fs.StringVar(&bankRef, "bank", bankRef, "Bank name or id (env OPENLORE_BANK)")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "openlore mcp: unexpected argument %q\n", fs.Arg(0))
+		return 2
+	}
+
+	ctx := context.Background()
+	db, err := sqlite.Open(dbPath)
+	if err != nil {
+		fmt.Fprintf(stderr, "openlore mcp: %v\n", err)
+		return 1
+	}
+	defer db.Close()
+	if _, err := sqlite.Migrate(ctx, db); err != nil {
+		fmt.Fprintf(stderr, "openlore mcp: %v\n", err)
+		return 1
+	}
+	baseStore := sqlite.NewStore(db)
+	bank, err := resolveBank(ctx, baseStore, bankRef)
+	if err != nil {
+		fmt.Fprintf(stderr, "openlore mcp: %v\n", err)
+		return 1
+	}
+	store, closeEmbedder, err := storeForBank(ctx, db, bank, bankRef)
+	if err != nil {
+		fmt.Fprintf(stderr, "openlore mcp: %v\n", err)
+		return 1
+	}
+	defer func() { _ = closeEmbedder() }()
+
+	handler := mcp.NewServiceHandler(bank.ID, store)
+	server := mcp.NewServer(handler)
+	if err := server.Serve(ctx, stdin, stdout); err != nil {
+		fmt.Fprintf(stderr, "openlore mcp: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+// resolveBank resolves ref as an existing bank id, then as an existing or new
+// bank name.
+func resolveBank(ctx context.Context, store *sqlite.Store, ref string) (banks.Bank, error) {
+	if bank, err := store.GetBank(ctx, ref); err == nil {
+		return bank, nil
+	} else if !errors.Is(err, banks.ErrNotFound) {
+		return banks.Bank{}, err
+	}
+	id, err := store.EnsureBank(ctx, ref)
+	if err != nil {
+		return banks.Bank{}, err
+	}
+	return store.GetBank(ctx, id)
+}
+
+// storeForBank constructs the store and, only when the bank has an active
+// embedding config, loads the hugot embedder. Without an active config it
+// never touches the model cache or hugot.
+func storeForBank(ctx context.Context, db *sql.DB, bank banks.Bank, bankLabel string) (*sqlite.Store, func() error, error) {
+	noop := func() error { return nil }
+	active := bank.Config.ActiveEmbedding()
+	if active == nil {
+		return sqlite.NewStore(db), noop, nil
+	}
+	if active.Model != featureembeddings.E5SmallModel || active.Dim != featureembeddings.E5SmallDim {
+		return nil, nil, fmt.Errorf("bank %q requires unsupported embedding model %q (dim %d)", bankLabel, active.Model, active.Dim)
+	}
+	embedder, err := infraembeddings.NewHugotEmbedder(ctx, infraembeddings.HugotConfig{})
+	if err != nil {
+		return nil, nil, fmt.Errorf("load embeddings model: %w", err)
+	}
+	return sqlite.NewStore(db, sqlite.WithEmbedder(embedder)), embedder.Close, nil
 }
 
 type importFile struct {
