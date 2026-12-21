@@ -83,8 +83,11 @@ startup, the error mentions the opt-out `openlore bank set-embedding --clear`.
 Evals semantics are unchanged: the runner explicitly clears embedding config on
 lexical systems' main/forbidden banks (A/B) and forbidden banks, leaving only
 system C's main bank with embeddings; baseline reports stay identical.
-Build/install scripts (installer `--with-model`/`--without-model` or TTY
-prompt) and the quickstart are documented in the README "Build / installation"
+Build/install scripts (installer default/`--local-embedding` prefetches the
+recommended local embeddings model via `openlore model pull`; `--no-local-embedding`
+is not recommended, skips it and warns that the model downloads on first use;
+prefetch failure keeps the binary installed and exits non-zero; deterministic)
+and the quickstart are documented in the README "Build / installation"
 section.
 
 ## 4. Datos (resumen de decisiones cerradas)

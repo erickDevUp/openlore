@@ -78,12 +78,22 @@ openlore --version
 - Build/install: `scripts/build-release.sh <version>` and `scripts/install.sh`
   (`--from-dist dist` for local/offline, or the release mode that downloads
   from GitHub Releases; the `curl | sh` path assumes a public repo).
-  `--with-model` runs the installed `openlore model pull`; `--without-model`
-  skips and prints the hint; with no flag it prompts yes/no (default yes) via
-  `/dev/tty` when a TTY is available, otherwise skips and prints the hint.
-  Quickstart: install (optional model prefetch) -> `migrate` -> `kb import`
-  (hybrid by default) -> `mcp`. See the README "Build / installation" and
-  "Enable hybrid retrieval on a bank" sections.
+  Behavior is deterministic. By default, and with
+  `--local-embedding` (recommended), the installer runs the installed
+  `openlore model pull` and prints before the pull that local embeddings are
+  the recommended install: the model (~470 MB, one-time download to the cache)
+  enables hybrid semantic + lexical retrieval, and `--no-local-embedding`
+  skips it. `--no-local-embedding` (not recommended) installs the binary only
+  and prints a clear notice that skipping the recommended local embeddings
+  means the model will download on first use (unless a bank is opted out with
+  `openlore bank set-embedding --clear`) and that `openlore model pull` can be
+  run anytime. If the prefetch pull fails (e.g. offline), the binary stays
+  installed, the installer prints a clear error with the retry hint
+  `openlore model pull` and mentions `--no-local-embedding` skips the download,
+  and exits non-zero. Quickstart: install (recommended local embeddings
+  prefetched by default; `--no-local-embedding` skips it) -> `migrate` ->
+  `kb import` (hybrid by default) -> `mcp`. See the README "Build /
+  installation" and "Enable hybrid retrieval on a bank" sections.
 
 ## Herramientas V1 (8)
 

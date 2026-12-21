@@ -115,9 +115,10 @@ scripts/build-release.sh 0.1.0
 # Install from a local dist/ directory (offline/private repo)
 OPENLORE_INSTALL_DIR="$HOME/.local/bin" scripts/install.sh --from-dist dist
 
-# Model prefetch selection (works in both --from-dist and release modes)
-scripts/install.sh --from-dist dist --with-model     # runs `openlore model pull`
-scripts/install.sh --from-dist dist --without-model  # skips + prints hint
+# Local embeddings prefetch selection (works in both --from-dist and release modes)
+scripts/install.sh --from-dist dist                      # default: install + `openlore model pull`
+scripts/install.sh --from-dist dist --local-embedding    # explicit same as default (recommended)
+scripts/install.sh --from-dist dist --no-local-embedding # not recommended: binary only
 
 # Release mode (default): downloads the latest release archive + checksums.txt
 # from GitHub Releases for erickDevUp/openlore. This curl | sh path assumes a
@@ -137,12 +138,19 @@ with a clear error), verifies the archive sha256 against `checksums.txt` (fail
 closed), extracts `openlore`, sets mode 755, prints the installed path and runs
 `openlore --version`. `OPENLORE_INSTALL_DIR` defaults to `$HOME/.local/bin`;
 it warns when that directory is not in `PATH`. `OPENLORE_VERSION` accepts
-`0.1.0` or `v0.1.0`. Model prefetch selection (`--with-model` /
-`--without-model`) works in both modes: `--with-model` runs the installed
-`openlore model pull`; `--without-model` skips and prints the hint
-`openlore model pull`; with no flag, if a TTY is available it prompts via
-`/dev/tty` (yes/no, default yes; stdin may be the piped script), otherwise it
-skips and prints the hint.
+`0.1.0` or `v0.1.0`. Local embeddings prefetch selection works in both modes
+with deterministic behavior. By default (no flag), and with
+`--local-embedding`, the installer runs the installed `openlore model pull` and
+prints before the pull that local embeddings are the recommended install: the
+model (~470 MB, one-time download to the cache) enables hybrid semantic +
+lexical retrieval, and `--no-local-embedding` skips it. `--no-local-embedding`
+(not recommended) installs the binary only and prints a clear notice that
+skipping the recommended local embeddings means the model will download on
+first use (unless a bank is opted out with `openlore bank set-embedding
+--clear`) and that `openlore model pull` can be run anytime. If the prefetch
+pull fails (e.g. offline), the binary stays installed, the installer prints a
+clear error with the retry hint `openlore model pull` and mentions
+`--no-local-embedding` skips the download, and exits non-zero.
 
 ## Enable hybrid retrieval on a bank
 
@@ -190,7 +198,8 @@ openlore bank set-embedding --db ./openlore.db --bank default
 
 ### Quickstart from the binary
 
-Install (optionally prefetch the model) -> `migrate` -> `kb import` (hybrid by
+Install (the installer prefetches the recommended local embeddings model by
+default; `--no-local-embedding` skips it) -> `migrate` -> `kb import` (hybrid by
 default) -> `mcp`:
 
 ```sh
@@ -200,10 +209,10 @@ CGO_ENABLED=0 go build -o openlore ./cmd/openlore
 ./openlore --version
 ```
 
-`scripts/install.sh --from-dist dist --with-model` (or the release-mode
-installer) runs `openlore model pull` for you; wiring `openlore mcp` next
-creates/reuses the hybrid bank and loads the cached model. MCP client
-configuration (start `openlore mcp`; add `"OPENLORE_MODEL_CACHE":
+`scripts/install.sh --from-dist dist` (default) and `--local-embedding` run
+`openlore model pull` for you; `--no-local-embedding` skips it. Wiring
+`openlore mcp` next creates/reuses the hybrid bank and loads the cached model.
+MCP client configuration (start `openlore mcp`; add `"OPENLORE_MODEL_CACHE":
 "/path/to/model-cache"` to `env` if you do not use the default cache):
 
 ```json
