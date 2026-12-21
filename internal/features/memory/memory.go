@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"openlore/internal/features/events"
 )
 
 var (
@@ -26,8 +28,13 @@ const (
 	RoleEvidence    = "evidence"
 	RoleContradicts = "contradicts"
 
-	TargetMemory = "memory"
-	TargetEvent  = "event"
+	// RecordMemory and RecordEvent identify the record type of a
+	// memory_search item or memory_read result.
+	RecordMemory = "memory"
+	RecordEvent  = "event"
+
+	TargetMemory = RecordMemory
+	TargetEvent  = RecordEvent
 )
 
 func ValidStatus(status string) bool {
@@ -74,11 +81,57 @@ type SourceDetail struct {
 	EventOccurredAt time.Time `json:"event_occurred_at"`
 }
 
-// MemoryDetail is memory_read's output: full memory row plus tags and sources.
+// MemoryDetail is memory_read's memory payload: full memory row plus tags and
+// sources. Its JSON shape is the flattened Memory fields plus:
+//
+//	"tags": {"key": "value", ...},
+//	"sources": [{"event_id","role","quote","event_type","event_content","event_occurred_at"}]
 type MemoryDetail struct {
 	Memory
 	Tags    map[string]string `json:"tags"`
 	Sources []SourceDetail    `json:"sources"`
+}
+
+// EventDetail is memory_read's event payload: the full events row plus its
+// own record_tags.
+type EventDetail struct {
+	events.Event
+	Tags map[string]string `json:"tags"`
+}
+
+// ReadResult is memory_read's discriminated result. Exactly one of Memory or
+// Event is set, and RecordType is "memory" or "event". Exact JSON shapes
+// (flattened, with record_type added as discriminator):
+//
+//	{"record_type":"memory", ...MemoryDetail fields...}
+//	{"record_type":"event", ...event row fields..., "tags":{...}}
+type ReadResult struct {
+	RecordType string        `json:"record_type"`
+	Memory     *MemoryDetail `json:"memory,omitempty"`
+	Event      *EventDetail  `json:"event,omitempty"`
+}
+
+func (r ReadResult) MarshalJSON() ([]byte, error) {
+	switch r.RecordType {
+	case RecordMemory:
+		if r.Memory == nil {
+			return nil, fmt.Errorf("memory: memory read result has no memory payload")
+		}
+		return json.Marshal(struct {
+			RecordType string `json:"record_type"`
+			*MemoryDetail
+		}{RecordType: RecordMemory, MemoryDetail: r.Memory})
+	case RecordEvent:
+		if r.Event == nil {
+			return nil, fmt.Errorf("memory: event read result has no event payload")
+		}
+		return json.Marshal(struct {
+			RecordType string `json:"record_type"`
+			*EventDetail
+		}{RecordType: RecordEvent, EventDetail: r.Event})
+	default:
+		return nil, fmt.Errorf("memory: read result has invalid record type %q", r.RecordType)
+	}
 }
 
 type NewSource struct {
@@ -118,14 +171,26 @@ type SearchInput struct {
 	Limit *int
 }
 
+// SearchItem is one memory_search result. Kind is the record type ("memory"
+// or "event"), not the memory's own kind. MemoryKind carries memories.kind
+// only for kind="memory" and is null for events. Sources carries the
+// memory_sources provenance for memory items and is always [] for event items.
+// Score is higher-is-better (-bm25 from the item's FTS5 table). Exact JSON:
+//
+//	{"id":"...","kind":"memory"|"event","memory_kind":"fact"|null,
+//	 "content":"...","sources":[{"event_id":"...","role":"...","quote":null}],
+//	 "score":1.23}
 type SearchItem struct {
-	ID      string   `json:"id"`
-	Kind    *string  `json:"kind"`
-	Content string   `json:"content"`
-	Sources []Source `json:"sources"`
-	Score   float64  `json:"score"`
+	ID         string   `json:"id"`
+	Kind       string   `json:"kind"`
+	MemoryKind *string  `json:"memory_kind"`
+	Content    string   `json:"content"`
+	Sources    []Source `json:"sources"`
+	Score      float64  `json:"score"`
 }
 
+// SearchResult is memory_search's payload: {"items":[...]}. Items is always a
+// non-nil array ({"items":[]} for an empty query or no matches).
 type SearchResult struct {
 	Items []SearchItem `json:"items"`
 }
@@ -199,6 +264,8 @@ type Repository interface {
 
 type Service interface {
 	Remember(ctx context.Context, bankID string, input RememberInput) (RememberResult, error)
+	// Read resolves an id as a memory or a raw event in the bank.
+	Read(ctx context.Context, bankID, recordID string) (ReadResult, error)
 	ReadMemory(ctx context.Context, bankID, memoryID string) (MemoryDetail, error)
 	SearchLexical(ctx context.Context, bankID string, input SearchInput) (SearchResult, error)
 	RecordFeedback(ctx context.Context, bankID string, input FeedbackInput) (FeedbackResult, error)

@@ -23,13 +23,13 @@ type Event struct {
 	ID             string     `json:"id"`
 	BankID         string     `json:"bank_id"`
 	EventType      string     `json:"event_type"`
-	Actor          *string    `json:"actor,omitempty"`
+	Actor          *string    `json:"actor"`
 	Content        string     `json:"content"`
 	OccurredAt     time.Time  `json:"occurred_at"`
 	RecordedAt     time.Time  `json:"recorded_at"`
-	Source         *string    `json:"source,omitempty"`
-	MetadataJSON   *string    `json:"metadata_json,omitempty"`
-	RetentionUntil *time.Time `json:"retention_until,omitempty"`
+	Source         *string    `json:"source"`
+	MetadataJSON   *string    `json:"metadata_json"`
+	RetentionUntil *time.Time `json:"retention_until"`
 }
 
 type InsertInput struct {

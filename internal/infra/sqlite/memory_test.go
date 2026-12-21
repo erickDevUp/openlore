@@ -373,8 +373,8 @@ func TestSearchLexicalBM25AccentsAndShape(t *testing.T) {
 		t.Fatalf("bm25 scores = %v, %v; want higher score for dense first", res.Items[0].Score, res.Items[1].Score)
 	}
 	item := res.Items[0]
-	if item.Content != "alpha alpha alpha" || item.Kind == nil || *item.Kind != "fact" {
-		t.Fatalf("item = %+v", item)
+	if item.Content != "alpha alpha alpha" || item.Kind != memory.RecordMemory || item.MemoryKind == nil || *item.MemoryKind != "fact" {
+		t.Fatalf("item = %+v, want kind=memory memory_kind=fact", item)
 	}
 	if len(item.Sources) != 1 || item.Sources[0].Role != memory.RoleEvidence || item.Sources[0].EventID == "" {
 		t.Fatalf("item sources = %+v, want one evidence source", item.Sources)
@@ -490,7 +490,9 @@ func TestSearchLexicalTagsStatusAndBankIsolation(t *testing.T) {
 
 	makeMemory := func(bankID, content, status string, tagValues map[string]string) string {
 		t.Helper()
-		ev, err := store.InsertEvent(ctx, bankID, events.InsertInput{EventType: "note", Content: "source " + content})
+		// Source event content deliberately does not match the "needle" query
+		// so this test isolates memory-branch filters/status.
+		ev, err := store.InsertEvent(ctx, bankID, events.InsertInput{EventType: "note", Content: "evidence body unrelated"})
 		if err != nil {
 			t.Fatalf("InsertEvent: %v", err)
 		}
@@ -707,8 +709,29 @@ func TestDeleteMemoryCascadesTagsEmbeddingsSourcesFTSAndIsolation(t *testing.T) 
 	if _, err := store.ReadMemory(ctx, bankB, otherBankID); err != nil {
 		t.Fatalf("other-bank memory should survive: %v", err)
 	}
-	if res, err := store.SearchLexical(ctx, bankA, memory.SearchInput{Query: "unica"}); err != nil || len(res.Items) != 1 || res.Items[0].ID != keepID {
-		t.Fatalf("search after delete = %+v, %v; want only keep %q", res.Items, err, keepID)
+	// After deleting the memory, its source event remains searchable as a raw
+	// event item, the memory itself is gone, and the keep memory is still found.
+	after, err := store.SearchLexical(ctx, bankA, memory.SearchInput{Query: "unica"})
+	if err != nil {
+		t.Fatalf("search after delete: %v", err)
+	}
+	var sawKeepMemory, sawSourceEvent bool
+	for _, it := range after.Items {
+		if it.ID == targetID {
+			t.Fatalf("search after delete returned deleted memory item %+v", it)
+		}
+		if it.ID == keepID && it.Kind == memory.RecordMemory {
+			sawKeepMemory = true
+		}
+		if it.ID == sourceEventID && it.Kind == memory.RecordEvent {
+			sawSourceEvent = true
+			if len(it.Sources) != 0 {
+				t.Fatalf("event search item sources = %+v, want empty", it.Sources)
+			}
+		}
+	}
+	if !sawKeepMemory || !sawSourceEvent || len(after.Items) != 2 {
+		t.Fatalf("search after delete = %+v, want keep memory + source event", after.Items)
 	}
 	if err := store.DeleteMemory(ctx, bankA, "missing"); !errors.Is(err, memory.ErrNotFound) {
 		t.Fatalf("DeleteMemory missing error = %v, want memory.ErrNotFound", err)
@@ -984,47 +1007,90 @@ func TestMemoryJSONContracts(t *testing.T) {
 	store, _ := setupStore(t)
 	ctx := context.Background()
 	bankID, _ := store.EnsureBank(ctx, "A")
-	if _, err := store.Remember(ctx, bankID, memory.RememberInput{
+	rememberRes, err := store.Remember(ctx, bankID, memory.RememberInput{
 		Content: "contrato json café",
 		Kind:    "fact",
 		Tags:    map[string]string{"project": "openlore"},
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatalf("Remember: %v", err)
 	}
+	sourceEventID := rememberRes.EventIDs[0]
 	id := memoryIDForContent(t, store, ctx, bankID, "contrato json café")
 
-	detail, err := store.ReadMemory(ctx, bankID, id)
+	// memory_read on a memory id returns the discriminated memory envelope.
+	readResult, err := store.Read(ctx, bankID, id)
 	if err != nil {
-		t.Fatalf("ReadMemory: %v", err)
+		t.Fatalf("Read memory: %v", err)
 	}
-	raw, err := json.Marshal(detail)
+	readRaw, err := json.Marshal(readResult)
 	if err != nil {
-		t.Fatalf("marshal detail: %v", err)
+		t.Fatalf("marshal read: %v", err)
 	}
-	var detailObj map[string]any
-	if err := json.Unmarshal(raw, &detailObj); err != nil {
-		t.Fatalf("unmarshal detail map: %v", err)
+	var readObj map[string]any
+	if err := json.Unmarshal(readRaw, &readObj); err != nil {
+		t.Fatalf("unmarshal read map: %v", err)
+	}
+	if readObj["record_type"] != "memory" {
+		t.Fatalf("read record_type = %v, want memory", readObj["record_type"])
+	}
+	if _, ok := readObj["memory"]; ok {
+		t.Errorf("memory read JSON should be flattened without memory key: %s", readRaw)
 	}
 	for _, key := range []string{
 		"id", "bank_id", "kind", "content", "status", "confidence", "valid_from",
 		"valid_until", "supersedes_id", "created_at", "updated_at", "metadata_json", "tags", "sources",
 	} {
-		if _, ok := detailObj[key]; !ok {
-			t.Errorf("memory_read JSON missing %q: %s", key, raw)
+		if _, ok := readObj[key]; !ok {
+			t.Errorf("memory_read JSON missing %q: %s", key, readRaw)
 		}
 	}
-	sources, ok := detailObj["sources"].([]any)
+	sources, ok := readObj["sources"].([]any)
 	if !ok || len(sources) != 1 {
-		t.Fatalf("memory_read sources JSON = %v", detailObj["sources"])
+		t.Fatalf("memory_read sources JSON = %v", readObj["sources"])
 	}
 	srcObj := sources[0].(map[string]any)
 	for _, key := range []string{"event_id", "role", "quote", "event_type", "event_content", "event_occurred_at"} {
 		if _, ok := srcObj[key]; !ok {
-			t.Errorf("source detail JSON missing %q: %s", key, raw)
+			t.Errorf("source detail JSON missing %q: %s", key, readRaw)
 		}
 	}
 	if srcObj["quote"] != nil {
 		t.Errorf("source quote = %v, want null", srcObj["quote"])
+	}
+	if _, ok := readObj["event"]; ok {
+		t.Errorf("memory read JSON unexpectedly contains event: %s", readRaw)
+	}
+
+	// memory_read on an event id returns the discriminated event envelope.
+	eventRead, err := store.Read(ctx, bankID, sourceEventID)
+	if err != nil {
+		t.Fatalf("Read event: %v", err)
+	}
+	eventRaw, err := json.Marshal(eventRead)
+	if err != nil {
+		t.Fatalf("marshal event read: %v", err)
+	}
+	var eventReadObj map[string]any
+	if err := json.Unmarshal(eventRaw, &eventReadObj); err != nil {
+		t.Fatalf("unmarshal event read: %v", err)
+	}
+	if eventReadObj["record_type"] != "event" {
+		t.Fatalf("event read record_type = %v, want event", eventReadObj["record_type"])
+	}
+	if _, ok := eventReadObj["event"]; ok {
+		t.Errorf("event read JSON should be flattened without event key: %s", eventRaw)
+	}
+	for _, key := range []string{
+		"id", "bank_id", "event_type", "actor", "content", "occurred_at",
+		"recorded_at", "source", "metadata_json", "retention_until", "tags",
+	} {
+		if _, ok := eventReadObj[key]; !ok {
+			t.Errorf("memory_read event JSON missing %q: %s", key, eventRaw)
+		}
+	}
+	if eventReadObj["actor"] != nil || eventReadObj["source"] != nil || eventReadObj["metadata_json"] != nil || eventReadObj["retention_until"] != nil {
+		t.Errorf("event nullable fields = %v/%v/%v/%v, want null", eventReadObj["actor"], eventReadObj["source"], eventReadObj["metadata_json"], eventReadObj["retention_until"])
 	}
 
 	search, err := store.SearchLexical(ctx, bankID, memory.SearchInput{Query: "cafe"})
@@ -1044,10 +1110,13 @@ func TestMemoryJSONContracts(t *testing.T) {
 		t.Fatalf("search items JSON = %v", searchObj["items"])
 	}
 	itemObj := items[0].(map[string]any)
-	for _, key := range []string{"id", "kind", "content", "sources", "score"} {
+	for _, key := range []string{"id", "kind", "memory_kind", "content", "sources", "score"} {
 		if _, ok := itemObj[key]; !ok {
 			t.Errorf("search item JSON missing %q: %s", key, searchRaw)
 		}
+	}
+	if itemObj["kind"] != "memory" || itemObj["memory_kind"] != "fact" {
+		t.Errorf("search item kind/memory_kind = %v/%v, want memory/fact", itemObj["kind"], itemObj["memory_kind"])
 	}
 	itemSources := itemObj["sources"].([]any)
 	if len(itemSources) != 1 {
@@ -1057,6 +1126,41 @@ func TestMemoryJSONContracts(t *testing.T) {
 		if _, ok := itemSources[0].(map[string]any)[key]; !ok {
 			t.Errorf("search source JSON missing %q: %s", key, searchRaw)
 		}
+	}
+
+	// Raw event item JSON: kind=event, memory_kind=null, sources=[].
+	if _, err := store.Remember(ctx, bankID, memory.RememberInput{
+		Content: "evento json unico",
+		Tags:    map[string]string{"branch": "event"},
+	}); err != nil {
+		t.Fatalf("Remember raw event: %v", err)
+	}
+	eventSearch, err := store.SearchLexical(ctx, bankID, memory.SearchInput{Query: "evento"})
+	if err != nil {
+		t.Fatalf("SearchLexical raw event: %v", err)
+	}
+	eventSearchRaw, err := json.Marshal(eventSearch)
+	if err != nil {
+		t.Fatalf("marshal raw event search: %v", err)
+	}
+	var rawEventSearchObj map[string]any
+	if err := json.Unmarshal(eventSearchRaw, &rawEventSearchObj); err != nil {
+		t.Fatalf("unmarshal raw event search: %v", err)
+	}
+	rawEventItems := rawEventSearchObj["items"].([]any)
+	if len(rawEventItems) != 1 {
+		t.Fatalf("raw event search items = %s, want 1", eventSearchRaw)
+	}
+	rawEventItem := rawEventItems[0].(map[string]any)
+	if rawEventItem["kind"] != "event" {
+		t.Errorf("raw event item kind = %v, want event", rawEventItem["kind"])
+	}
+	if mk, ok := rawEventItem["memory_kind"]; !ok || mk != nil {
+		t.Errorf("raw event item memory_kind = %v (present=%v), want null", mk, ok)
+	}
+	rawEventSources, ok := rawEventItem["sources"].([]any)
+	if !ok || len(rawEventSources) != 0 {
+		t.Errorf("raw event item sources = %v, want []", rawEventItem["sources"])
 	}
 
 	empty, err := store.SearchLexical(ctx, bankID, memory.SearchInput{Query: ""})
@@ -1069,5 +1173,301 @@ func TestMemoryJSONContracts(t *testing.T) {
 	}
 	if string(emptyRaw) != `{"items":[]}` {
 		t.Errorf("empty search JSON = %s, want {\"items\":[]}", emptyRaw)
+	}
+}
+
+func TestSearchLexicalFindsRawEventsAndTagFiltersBothBranches(t *testing.T) {
+	store, _ := setupStore(t)
+	ctx := context.Background()
+	bankA, _ := store.EnsureBank(ctx, "A")
+	bankB, _ := store.EnsureBank(ctx, "B")
+
+	eventARes, err := store.Remember(ctx, bankA, memory.RememberInput{
+		Content: "señal evento crudo",
+		Tags:    map[string]string{"branch": "event", "project": "a"},
+	})
+	if err != nil {
+		t.Fatalf("Remember event A: %v", err)
+	}
+	eventA := eventARes.EventIDs[0]
+
+	memoryARes, err := store.Remember(ctx, bankA, memory.RememberInput{
+		Content: "señal memoria curada",
+		Kind:    "fact",
+		Tags:    map[string]string{"branch": "memory", "project": "a"},
+	})
+	if err != nil {
+		t.Fatalf("Remember memory A: %v", err)
+	}
+	memoryASourceEvent := memoryARes.EventIDs[0]
+	memoryA := memoryIDForContent(t, store, ctx, bankA, "señal memoria curada")
+
+	eventBRes, err := store.Remember(ctx, bankB, memory.RememberInput{
+		Content: "señal evento crudo",
+		Tags:    map[string]string{"branch": "event", "project": "a"},
+	})
+	if err != nil {
+		t.Fatalf("Remember event B: %v", err)
+	}
+	eventB := eventBRes.EventIDs[0]
+
+	if _, err := store.Remember(ctx, bankB, memory.RememberInput{
+		Content: "señal memoria curada",
+		Kind:    "fact",
+		Tags:    map[string]string{"branch": "memory", "project": "a"},
+	}); err != nil {
+		t.Fatalf("Remember memory B: %v", err)
+	}
+	memoryB := memoryIDForContent(t, store, ctx, bankB, "señal memoria curada")
+
+	// Bank A returns its raw event and its memory, never bank B's rows.
+	res, err := store.SearchLexical(ctx, bankA, memory.SearchInput{Query: "senal"})
+	if err != nil {
+		t.Fatalf("search A: %v", err)
+	}
+	if len(res.Items) != 2 {
+		t.Fatalf("search A items = %+v, want 2", res.Items)
+	}
+	byID := map[string]memory.SearchItem{}
+	for _, it := range res.Items {
+		byID[it.ID] = it
+	}
+	evItem, ok := byID[eventA]
+	if !ok || evItem.Kind != memory.RecordEvent || evItem.MemoryKind != nil || evItem.Content != "señal evento crudo" {
+		t.Fatalf("event A item = %+v, present=%v", evItem, ok)
+	}
+	if evItem.Sources == nil || len(evItem.Sources) != 0 {
+		t.Fatalf("event A item sources = %#v, want empty non-nil slice", evItem.Sources)
+	}
+	memItem, ok := byID[memoryA]
+	if !ok || memItem.Kind != memory.RecordMemory || memItem.MemoryKind == nil || *memItem.MemoryKind != "fact" || memItem.Content != "señal memoria curada" {
+		t.Fatalf("memory A item = %+v, present=%v", memItem, ok)
+	}
+	if len(memItem.Sources) != 1 || memItem.Sources[0].EventID != memoryASourceEvent || memItem.Sources[0].Role != memory.RoleEvidence {
+		t.Fatalf("memory A sources = %+v, want source %q", memItem.Sources, memoryASourceEvent)
+	}
+	if _, ok := byID[eventB]; ok {
+		t.Fatalf("bank A search leaked bank B event: %+v", res.Items)
+	}
+	if _, ok := byID[memoryB]; ok {
+		t.Fatalf("bank A search leaked bank B memory: %+v", res.Items)
+	}
+
+	// Tag filter applies to event tags, not memory tags.
+	res, err = store.SearchLexical(ctx, bankA, memory.SearchInput{Query: "senal", Tags: map[string]string{"branch": "event"}})
+	if err != nil {
+		t.Fatalf("search A branch=event: %v", err)
+	}
+	if len(res.Items) != 1 || res.Items[0].ID != eventA || res.Items[0].Kind != memory.RecordEvent {
+		t.Fatalf("branch=event items = %+v, want only event %q", res.Items, eventA)
+	}
+	// Tag filter applies to memory tags, not event tags.
+	res, err = store.SearchLexical(ctx, bankA, memory.SearchInput{Query: "senal", Tags: map[string]string{"branch": "memory"}})
+	if err != nil {
+		t.Fatalf("search A branch=memory: %v", err)
+	}
+	if len(res.Items) != 1 || res.Items[0].ID != memoryA || res.Items[0].Kind != memory.RecordMemory {
+		t.Fatalf("branch=memory items = %+v, want only memory %q", res.Items, memoryA)
+	}
+	// Shared project filter matches both branches.
+	res, err = store.SearchLexical(ctx, bankA, memory.SearchInput{Query: "senal", Tags: map[string]string{"project": "a"}})
+	if err != nil {
+		t.Fatalf("search A project=a: %v", err)
+	}
+	if len(res.Items) != 2 {
+		t.Fatalf("project=a items = %+v, want event+memory", res.Items)
+	}
+	// Event-only tag crossed with memory-only value yields nothing.
+	res, err = store.SearchLexical(ctx, bankA, memory.SearchInput{Query: "senal", Tags: map[string]string{"project": "a", "branch": "event"}})
+	if err != nil {
+		t.Fatalf("search A project+branch: %v", err)
+	}
+	if len(res.Items) != 1 || res.Items[0].ID != eventA {
+		t.Fatalf("project+branch items = %+v, want only event", res.Items)
+	}
+
+	// Bank B sees only its own event and memory.
+	resB, err := store.SearchLexical(ctx, bankB, memory.SearchInput{Query: "senal"})
+	if err != nil {
+		t.Fatalf("search B: %v", err)
+	}
+	if len(resB.Items) != 2 {
+		t.Fatalf("search B items = %+v, want 2", resB.Items)
+	}
+	for _, it := range resB.Items {
+		if it.ID == eventA || it.ID == memoryA || it.ID == memoryASourceEvent {
+			t.Fatalf("bank B search leaked bank A item: %+v", it)
+		}
+	}
+}
+
+func TestSearchLexicalDedupesMemoryAndSourceEvent(t *testing.T) {
+	store, _ := setupStore(t)
+	ctx := context.Background()
+	bankID, _ := store.EnsureBank(ctx, "A")
+
+	res, err := store.Remember(ctx, bankID, memory.RememberInput{
+		Content: "dato deduplicado unico",
+		Kind:    "decision",
+		Tags:    map[string]string{"project": "openlore"},
+	})
+	if err != nil {
+		t.Fatalf("Remember: %v", err)
+	}
+	eventID := res.EventIDs[0]
+	memoryID := memoryIDForContent(t, store, ctx, bankID, "dato deduplicado unico")
+
+	// Both the memory and its source event match the query, but only the memory is returned.
+	var eventMatches int
+	if err := store.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM events_fts WHERE events_fts MATCH 'deduplicado'`).Scan(&eventMatches); err != nil {
+		t.Fatalf("count events_fts matches: %v", err)
+	}
+	if eventMatches != 1 {
+		t.Fatalf("events_fts matches = %d, want 1 (source event is indexed)", eventMatches)
+	}
+
+	search, err := store.SearchLexical(ctx, bankID, memory.SearchInput{Query: "deduplicado"})
+	if err != nil {
+		t.Fatalf("SearchLexical: %v", err)
+	}
+	if len(search.Items) != 1 {
+		t.Fatalf("dedupe search items = %+v, want only memory %q", search.Items, memoryID)
+	}
+	item := search.Items[0]
+	if item.ID != memoryID || item.Kind != memory.RecordMemory {
+		t.Fatalf("dedupe item = %+v, want memory %q", item, memoryID)
+	}
+	if item.MemoryKind == nil || *item.MemoryKind != "decision" {
+		t.Fatalf("dedupe item memory_kind = %v, want decision", item.MemoryKind)
+	}
+	if len(item.Sources) != 1 || item.Sources[0].EventID != eventID || item.Sources[0].Role != memory.RoleEvidence {
+		t.Fatalf("dedupe item sources = %+v, want source event %q", item.Sources, eventID)
+	}
+	for _, it := range search.Items {
+		if it.ID == eventID {
+			t.Fatalf("source event was not deduped: %+v", search.Items)
+		}
+	}
+}
+
+func TestSearchLexicalGlobalLimitAcrossBranches(t *testing.T) {
+	store, _ := setupStore(t)
+	ctx := context.Background()
+	bankID, _ := store.EnsureBank(ctx, "A")
+
+	for i := 0; i < 5; i++ {
+		if _, err := store.Remember(ctx, bankID, memory.RememberInput{
+			Content: fmt.Sprintf("mixed global event %02d", i),
+		}); err != nil {
+			t.Fatalf("Remember event %d: %v", i, err)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		if _, err := store.Remember(ctx, bankID, memory.RememberInput{
+			Content: fmt.Sprintf("mixed global memory %02d", i),
+			Kind:    "fact",
+		}); err != nil {
+			t.Fatalf("Remember memory %d: %v", i, err)
+		}
+	}
+
+	all, err := store.SearchLexical(ctx, bankID, memory.SearchInput{Query: "mixed"})
+	if err != nil {
+		t.Fatalf("search all: %v", err)
+	}
+	// 5 raw events + 2 memories; the 2 source events of the memories are deduped.
+	if len(all.Items) != 7 {
+		t.Fatalf("all items = %d, want 7 (5 events + 2 memories after dedupe)", len(all.Items))
+	}
+	kinds := map[string]int{}
+	seenIDs := map[string]bool{}
+	for _, it := range all.Items {
+		kinds[it.Kind]++
+		if seenIDs[it.ID] {
+			t.Fatalf("duplicate item id %q in %+v", it.ID, all.Items)
+		}
+		seenIDs[it.ID] = true
+	}
+	if kinds[memory.RecordEvent] != 5 || kinds[memory.RecordMemory] != 2 {
+		t.Fatalf("all items kinds = %v, want 5 event + 2 memory", kinds)
+	}
+
+	limit := 3
+	capped, err := store.SearchLexical(ctx, bankID, memory.SearchInput{Query: "mixed", Limit: &limit})
+	if err != nil {
+		t.Fatalf("search limit 3: %v", err)
+	}
+	if len(capped.Items) != 3 {
+		t.Fatalf("global limit items = %d, want 3 (limit applies across both branches)", len(capped.Items))
+	}
+}
+
+func TestReadResolvesMemoryOrEventBankScoped(t *testing.T) {
+	store, _ := setupStore(t)
+	ctx := context.Background()
+	bankA, _ := store.EnsureBank(ctx, "A")
+	bankB, _ := store.EnsureBank(ctx, "B")
+
+	memRes, err := store.Remember(ctx, bankA, memory.RememberInput{
+		Content: "leer memoria completa",
+		Kind:    "fact",
+		Tags:    map[string]string{"k": "memory"},
+	})
+	if err != nil {
+		t.Fatalf("Remember memory: %v", err)
+	}
+	memoryID := memoryIDForContent(t, store, ctx, bankA, "leer memoria completa")
+
+	eventRes, err := store.Remember(ctx, bankA, memory.RememberInput{
+		Content: "leer evento crudo",
+		Tags:    map[string]string{"k": "event"},
+	})
+	if err != nil {
+		t.Fatalf("Remember event: %v", err)
+	}
+	eventID := eventRes.EventIDs[0]
+
+	memRead, err := store.Read(ctx, bankA, memoryID)
+	if err != nil {
+		t.Fatalf("Read memory: %v", err)
+	}
+	if memRead.RecordType != memory.RecordMemory || memRead.Memory == nil || memRead.Event != nil {
+		t.Fatalf("Read memory result = %+v", memRead)
+	}
+	if memRead.Memory.ID != memoryID || memRead.Memory.Kind == nil || *memRead.Memory.Kind != "fact" {
+		t.Fatalf("Read memory detail = %+v", memRead.Memory)
+	}
+	if memRead.Memory.Tags["k"] != "memory" || len(memRead.Memory.Sources) != 1 || memRead.Memory.Sources[0].EventID != memRes.EventIDs[0] {
+		t.Fatalf("Read memory tags/sources = %+v / %+v", memRead.Memory.Tags, memRead.Memory.Sources)
+	}
+
+	evRead, err := store.Read(ctx, bankA, eventID)
+	if err != nil {
+		t.Fatalf("Read event: %v", err)
+	}
+	if evRead.RecordType != memory.RecordEvent || evRead.Event == nil || evRead.Memory != nil {
+		t.Fatalf("Read event result = %+v", evRead)
+	}
+	if evRead.Event.ID != eventID || evRead.Event.BankID != bankA || evRead.Event.Content != "leer evento crudo" || evRead.Event.EventType != events.TypeRemember {
+		t.Fatalf("Read event detail = %+v", evRead.Event)
+	}
+	if evRead.Event.OccurredAt.IsZero() || evRead.Event.RecordedAt.IsZero() {
+		t.Fatalf("Read event timestamps = %v / %v", evRead.Event.OccurredAt, evRead.Event.RecordedAt)
+	}
+	if evRead.Event.Tags["k"] != "event" {
+		t.Fatalf("Read event tags = %v, want k=event", evRead.Event.Tags)
+	}
+
+	// Unknown ids and ids from another bank are not found for both record types.
+	for _, tc := range []struct {
+		name, bankID, id string
+	}{
+		{"unknown", bankA, "missing"},
+		{"memory other bank", bankB, memoryID},
+		{"event other bank", bankB, eventID},
+	} {
+		if _, err := store.Read(ctx, tc.bankID, tc.id); !errors.Is(err, memory.ErrNotFound) {
+			t.Fatalf("Read %s error = %v, want memory.ErrNotFound", tc.name, err)
+		}
 	}
 }

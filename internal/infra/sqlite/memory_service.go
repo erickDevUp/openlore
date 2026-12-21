@@ -65,6 +65,34 @@ func (s *Store) Remember(ctx context.Context, bankID string, input memory.Rememb
 	return memory.RememberResult{EventIDs: []string{ev.ID}}, nil
 }
 
+// Read resolves recordID within bankID as either a memory or a raw event and
+// returns the discriminated memory_read payload; unknown ids or ids from other
+// banks return memory.ErrNotFound.
+func (s *Store) Read(ctx context.Context, bankID, recordID string) (memory.ReadResult, error) {
+	detail, err := s.ReadMemory(ctx, bankID, recordID)
+	if err == nil {
+		return memory.ReadResult{RecordType: memory.RecordMemory, Memory: &detail}, nil
+	}
+	if !errors.Is(err, memory.ErrNotFound) {
+		return memory.ReadResult{}, err
+	}
+	ev, err := s.GetEvent(ctx, bankID, recordID)
+	if err != nil {
+		if errors.Is(err, events.ErrNotFound) {
+			return memory.ReadResult{}, fmt.Errorf("%w: %q in bank %q", memory.ErrNotFound, recordID, bankID)
+		}
+		return memory.ReadResult{}, err
+	}
+	eventTags, err := s.GetTags(ctx, bankID, tags.Event, recordID)
+	if err != nil {
+		return memory.ReadResult{}, err
+	}
+	return memory.ReadResult{
+		RecordType: memory.RecordEvent,
+		Event:      &memory.EventDetail{Event: ev, Tags: eventTags},
+	}, nil
+}
+
 func (s *Store) ReadMemory(ctx context.Context, bankID, memoryID string) (memory.MemoryDetail, error) {
 	m, err := s.getMemory(ctx, s.db, bankID, memoryID)
 	if err != nil {
@@ -81,6 +109,12 @@ func (s *Store) ReadMemory(ctx context.Context, bankID, memoryID string) (memory
 	return memory.MemoryDetail{Memory: m, Tags: tagMap, Sources: sources}, nil
 }
 
+// SearchLexical searches active memories and raw events in bankID with FTS5
+// BM25. Tag filters apply to each branch's own record_tags (AND semantics). A
+// raw event that is a same-content source of a matched memory is deduped in
+// favor of the memory. Items are ordered by score descending (-bm25 per FTS5
+// table, higher is better; memory before event on ties), then id, and the
+// limit is applied globally after merging both branches.
 func (s *Store) SearchLexical(ctx context.Context, bankID string, input memory.SearchInput) (memory.SearchResult, error) {
 	empty := memory.SearchResult{Items: []memory.SearchItem{}}
 	bank, err := s.GetBank(ctx, bankID)
@@ -106,6 +140,61 @@ func (s *Store) SearchLexical(ctx context.Context, bankID string, input memory.S
 		return empty, nil
 	}
 
+	memoryItems, sourcesByID, err := s.searchMemoryItems(ctx, bankID, input.Query, keys, input.Tags)
+	if err != nil {
+		return empty, err
+	}
+	for i := range memoryItems {
+		memoryItems[i].Sources = sourcesByID[memoryItems[i].ID]
+		if memoryItems[i].Sources == nil {
+			memoryItems[i].Sources = []memory.Source{}
+		}
+	}
+	eventItems, err := s.searchEventItems(ctx, bankID, input.Query, keys, input.Tags)
+	if err != nil {
+		return empty, err
+	}
+
+	// Deduplicate a matched source event against its matched memory when the
+	// contents are identical, preferring the memory item.
+	eventByID := make(map[string]int, len(eventItems))
+	for i := range eventItems {
+		eventByID[eventItems[i].ID] = i
+	}
+	dropEvent := make(map[string]bool)
+	for _, memItem := range memoryItems {
+		for _, src := range memItem.Sources {
+			idx, ok := eventByID[src.EventID]
+			if ok && eventItems[idx].Content == memItem.Content {
+				dropEvent[src.EventID] = true
+			}
+		}
+	}
+
+	items := make([]memory.SearchItem, 0, len(memoryItems)+len(eventItems))
+	items = append(items, memoryItems...)
+	for _, evItem := range eventItems {
+		if dropEvent[evItem.ID] {
+			continue
+		}
+		items = append(items, evItem)
+	}
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].Score != items[j].Score {
+			return items[i].Score > items[j].Score
+		}
+		if items[i].Kind != items[j].Kind {
+			return items[i].Kind == memory.RecordMemory
+		}
+		return items[i].ID < items[j].ID
+	})
+	if len(items) > limit {
+		items = items[:limit]
+	}
+	return memory.SearchResult{Items: items}, nil
+}
+
+func (s *Store) searchMemoryItems(ctx context.Context, bankID, queryText string, keys []string, filter map[string]string) ([]memory.SearchItem, map[string][]memory.Source, error) {
 	query := `
 		SELECT m.id, m.kind, m.content, -bm25(memories_fts) AS score
 		FROM memories_fts
@@ -113,7 +202,7 @@ func (s *Store) SearchLexical(ctx context.Context, bankID string, input memory.S
 		WHERE memories_fts MATCH ?
 		  AND m.bank_id = ?
 		  AND m.status = 'active'`
-	args := []any{input.Query, bankID}
+	args := []any{queryText, bankID}
 	for _, key := range keys {
 		query += `
 		  AND EXISTS (
@@ -121,49 +210,81 @@ func (s *Store) SearchLexical(ctx context.Context, bankID string, input memory.S
 			WHERE t.bank_id = m.bank_id AND t.record_type = 'memory'
 			  AND t.record_id = m.id AND t.key = ? AND t.value = ?
 		  )`
-		args = append(args, key, input.Tags[key])
+		args = append(args, key, filter[key])
 	}
-	query += ` ORDER BY score DESC, m.id ASC LIMIT ?`
-	args = append(args, limit)
-
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
-		return empty, fmt.Errorf("sqlite: lexical search: %w", err)
+		return nil, nil, fmt.Errorf("sqlite: lexical memory search: %w", err)
 	}
 	items := make([]memory.SearchItem, 0)
+	ids := make([]string, 0)
 	for rows.Next() {
 		var item memory.SearchItem
-		var kind sql.NullString
-		if err := rows.Scan(&item.ID, &kind, &item.Content, &item.Score); err != nil {
+		var memoryKind sql.NullString
+		if err := rows.Scan(&item.ID, &memoryKind, &item.Content, &item.Score); err != nil {
 			rows.Close()
-			return empty, fmt.Errorf("sqlite: scan lexical search row: %w", err)
+			return nil, nil, fmt.Errorf("sqlite: scan memory search row: %w", err)
 		}
-		item.Kind = stringFromNull(kind)
+		item.Kind = memory.RecordMemory
+		item.MemoryKind = stringFromNull(memoryKind)
+		item.Sources = []memory.Source{}
 		items = append(items, item)
+		ids = append(ids, item.ID)
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
-		return empty, fmt.Errorf("sqlite: iterate lexical search rows: %w", err)
+		return nil, nil, fmt.Errorf("sqlite: iterate memory search rows: %w", err)
 	}
 	rows.Close()
 
-	if len(items) > 0 {
-		ids := make([]string, len(items))
-		for i := range items {
-			ids[i] = items[i].ID
-		}
-		sourcesByID, err := s.sourcesByMemoryIDs(ctx, bankID, ids)
+	sourcesByID := make(map[string][]memory.Source)
+	if len(ids) > 0 {
+		sourcesByID, err = s.sourcesByMemoryIDs(ctx, bankID, ids)
 		if err != nil {
-			return empty, err
-		}
-		for i := range items {
-			items[i].Sources = sourcesByID[items[i].ID]
-			if items[i].Sources == nil {
-				items[i].Sources = []memory.Source{}
-			}
+			return nil, nil, err
 		}
 	}
-	return memory.SearchResult{Items: items}, nil
+	return items, sourcesByID, nil
+}
+
+func (s *Store) searchEventItems(ctx context.Context, bankID, queryText string, keys []string, filter map[string]string) ([]memory.SearchItem, error) {
+	query := `
+		SELECT e.id, e.content, -bm25(events_fts) AS score
+		FROM events_fts
+		JOIN events e ON e.rowid = events_fts.rowid
+		WHERE events_fts MATCH ?
+		  AND e.bank_id = ?`
+	args := []any{queryText, bankID}
+	for _, key := range keys {
+		query += `
+		  AND EXISTS (
+			SELECT 1 FROM record_tags t
+			WHERE t.bank_id = e.bank_id AND t.record_type = 'event'
+			  AND t.record_id = e.id AND t.key = ? AND t.value = ?
+		  )`
+		args = append(args, key, filter[key])
+	}
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: lexical event search: %w", err)
+	}
+	defer rows.Close()
+	items := make([]memory.SearchItem, 0)
+	for rows.Next() {
+		item := memory.SearchItem{
+			Kind:       memory.RecordEvent,
+			MemoryKind: nil,
+			Sources:    []memory.Source{},
+		}
+		if err := rows.Scan(&item.ID, &item.Content, &item.Score); err != nil {
+			return nil, fmt.Errorf("sqlite: scan event search row: %w", err)
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("sqlite: iterate event search rows: %w", err)
+	}
+	return items, nil
 }
 
 func (s *Store) sourcesByMemoryIDs(ctx context.Context, bankID string, ids []string) (map[string][]memory.Source, error) {
