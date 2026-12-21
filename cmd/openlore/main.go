@@ -22,6 +22,10 @@ import (
 
 const defaultDBName = "openlore.db"
 
+// version is reported by --version; release builds override it with
+// -ldflags "-X main.version=<version>".
+var version = "dev"
+
 func defaultDBPath() string {
 	if path := os.Getenv("OPENLORE_DB"); path != "" {
 		return path
@@ -53,10 +57,15 @@ func runWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "-h", "--help", "help":
 		printUsage(stdout)
 		return 0
+	case "--version", "-version":
+		fmt.Fprintf(stdout, "openlore %s\n", version)
+		return 0
 	case "migrate":
 		return runMigrate(args[1:], stdout, stderr)
 	case "kb":
 		return runKB(args[1:], stdout, stderr)
+	case "bank":
+		return runBank(args[1:], stdout, stderr)
 	case "mcp":
 		return runMCP(args[1:], stdin, stdout, stderr)
 	default:
@@ -68,13 +77,18 @@ func runWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Usage: openlore <command> [flags]")
+	fmt.Fprintln(w, "       openlore --version")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Commands:")
 	fmt.Fprintf(w, "  migrate   Apply embedded SQLite migrations (--db <path>, env OPENLORE_DB, default ./%s)\n", defaultDBName)
 	fmt.Fprintf(w, "  kb        Import knowledge-base documents (kb import --db <path> --bank <name> <file|dir>, env OPENLORE_DB, OPENLORE_BANK)\n")
+	fmt.Fprintf(w, "  bank      Configure a bank (bank set-embedding --db <path> --bank <name|id> [--clear], env OPENLORE_DB, OPENLORE_BANK)\n")
 	fmt.Fprintf(w, "  mcp       Start the MCP server over stdio (--db <path> --bank <name|id>, env OPENLORE_DB, OPENLORE_BANK)\n")
 	fmt.Fprintln(w)
-	fmt.Fprintln(w, "Run 'openlore migrate --help', 'openlore kb import --help' or 'openlore mcp --help' for flags.")
+	fmt.Fprintln(w, "Flags:")
+	fmt.Fprintln(w, "  --version   Print the OpenLore version and exit")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Run 'openlore migrate --help', 'openlore kb import --help', 'openlore bank set-embedding --help' or 'openlore mcp --help' for flags.")
 }
 
 func migrateUsage(w io.Writer) {
@@ -256,6 +270,154 @@ func runKBImport(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+func bankUsage(w io.Writer) {
+	fmt.Fprintln(w, "Usage: openlore bank <subcommand> [flags]")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Subcommands:")
+	fmt.Fprintln(w, "  set-embedding   Enable hybrid retrieval on a bank or disable it (--clear)")
+}
+
+func bankSetEmbeddingUsage(w io.Writer) {
+	fmt.Fprintln(w, "Usage: openlore bank set-embedding [--db <path>] [--bank <name|id>] [--clear]")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Applies migrations, resolves the bank (existing id/name, else creates it) and enables")
+	fmt.Fprintln(w, "hybrid retrieval with the only supported model pair:")
+	fmt.Fprintf(w, "  %s (dim %d)\n", featureembeddings.E5SmallModel, featureembeddings.E5SmallDim)
+	fmt.Fprintln(w, "It loads the embedder before activating the config, then reindexes active memories and")
+	fmt.Fprintln(w, "KB chunks. If loading or reindexing fails, the previous embedding config is restored.")
+	fmt.Fprintln(w, "--clear sets the bank embedding config to nil (lexical-only); existing embedding rows")
+	fmt.Fprintln(w, "are ignored until re-enabled, and re-enabling reindexes the bank.")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Model cache: OPENLORE_MODEL_CACHE or ~/.cache/openlore/models.")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Flags:")
+	fmt.Fprintf(w, "  --db <path>        SQLite database path (env OPENLORE_DB; default ./%s)\n", defaultDBName)
+	fmt.Fprintln(w, "  --bank <name|id>   Bank name or id (env OPENLORE_BANK; default \"default\")")
+	fmt.Fprintln(w, "  --clear            Disable embeddings and use lexical-only search")
+}
+
+func runBank(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		bankUsage(stderr)
+		return 2
+	}
+	switch args[0] {
+	case "-h", "--help", "-help", "help":
+		bankUsage(stdout)
+		return 0
+	case "set-embedding":
+		return runBankSetEmbedding(args[1:], stdout, stderr, loadHugotEmbedder)
+	default:
+		fmt.Fprintf(stderr, "openlore bank: unknown subcommand %q\n", args[0])
+		bankUsage(stderr)
+		return 2
+	}
+}
+
+type embedderLoader func(ctx context.Context) (featureembeddings.Embedder, func() error, error)
+
+func loadHugotEmbedder(ctx context.Context) (featureembeddings.Embedder, func() error, error) {
+	embedder, err := infraembeddings.NewHugotEmbedder(ctx, infraembeddings.HugotConfig{})
+	if err != nil {
+		return nil, nil, err
+	}
+	return embedder, embedder.Close, nil
+}
+
+func runBankSetEmbedding(args []string, stdout, stderr io.Writer, loadEmbedder embedderLoader) int {
+	for _, arg := range args {
+		if arg == "-h" || arg == "--help" || arg == "-help" {
+			bankSetEmbeddingUsage(stdout)
+			return 0
+		}
+	}
+
+	fs := flag.NewFlagSet("bank set-embedding", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() { bankSetEmbeddingUsage(fs.Output()) }
+
+	dbPath := defaultDBPath()
+	bankRef := defaultBankName()
+	clear := false
+	fs.StringVar(&dbPath, "db", dbPath, "SQLite database path (env OPENLORE_DB)")
+	fs.StringVar(&bankRef, "bank", bankRef, "Bank name or id (env OPENLORE_BANK)")
+	fs.BoolVar(&clear, "clear", false, "Disable embeddings (lexical-only)")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "openlore bank set-embedding: unexpected argument %q\n", fs.Arg(0))
+		return 2
+	}
+
+	ctx := context.Background()
+	db, err := sqlite.Open(dbPath)
+	if err != nil {
+		fmt.Fprintf(stderr, "openlore bank set-embedding: %v\n", err)
+		return 1
+	}
+	defer db.Close()
+	if _, err := sqlite.Migrate(ctx, db); err != nil {
+		fmt.Fprintf(stderr, "openlore bank set-embedding: %v\n", err)
+		return 1
+	}
+	store := sqlite.NewStore(db)
+	bank, err := resolveBank(ctx, store, bankRef)
+	if err != nil {
+		fmt.Fprintf(stderr, "openlore bank set-embedding: %v\n", err)
+		return 1
+	}
+
+	if clear {
+		if err := store.SetEmbeddingConfig(ctx, bank.ID, "", 0); err != nil {
+			fmt.Fprintf(stderr, "openlore bank set-embedding: %v\n", err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "openlore: bank %q: embeddings disabled (lexical-only)\n", bank.Name)
+		return 0
+	}
+
+	// Load the embedder before activating the config so a load failure leaves
+	// the bank untouched.
+	embedder, closeEmbedder, err := loadEmbedder(ctx)
+	if err != nil {
+		fmt.Fprintf(stderr, "openlore bank set-embedding: load embeddings model: %v\n", err)
+		return 1
+	}
+	if closeEmbedder != nil {
+		defer func() { _ = closeEmbedder() }()
+	}
+
+	previous := bank.Config.ActiveEmbedding()
+	if err := store.SetEmbeddingConfig(ctx, bank.ID, featureembeddings.E5SmallModel, featureembeddings.E5SmallDim); err != nil {
+		fmt.Fprintf(stderr, "openlore bank set-embedding: %v\n", err)
+		return 1
+	}
+	embedStore := sqlite.NewStore(db, sqlite.WithEmbedder(embedder))
+	result, err := embedStore.ReindexBank(ctx, bank.ID)
+	if err != nil {
+		if restoreErr := restoreEmbeddingConfig(ctx, store, bank.ID, previous); restoreErr != nil {
+			fmt.Fprintf(stderr, "openlore bank set-embedding: reindex failed: %v; restoring previous embedding config failed: %v\n", err, restoreErr)
+		} else {
+			fmt.Fprintf(stderr, "openlore bank set-embedding: reindex failed, previous embedding config restored: %v\n", err)
+		}
+		return 1
+	}
+	fmt.Fprintf(stdout, "openlore: bank %q: embeddings enabled (%s, %d); indexed %d memories, %d chunks\n",
+		bank.Name, featureembeddings.E5SmallModel, featureembeddings.E5SmallDim, result.Memories, result.Chunks)
+	return 0
+}
+
+func restoreEmbeddingConfig(ctx context.Context, store *sqlite.Store, bankID string, previous *banks.EmbeddingConfig) error {
+	if previous == nil {
+		return store.SetEmbeddingConfig(ctx, bankID, "", 0)
+	}
+	return store.SetEmbeddingConfig(ctx, bankID, previous.Model, previous.Dim)
+}
+
 func mcpUsage(w io.Writer) {
 	fmt.Fprintln(w, "Usage: openlore mcp [--db <path>] [--bank <name|id>]")
 	fmt.Fprintln(w)
@@ -355,11 +517,11 @@ func storeForBank(ctx context.Context, db *sql.DB, bank banks.Bank, bankLabel st
 	if active.Model != featureembeddings.E5SmallModel || active.Dim != featureembeddings.E5SmallDim {
 		return nil, nil, fmt.Errorf("bank %q requires unsupported embedding model %q (dim %d)", bankLabel, active.Model, active.Dim)
 	}
-	embedder, err := infraembeddings.NewHugotEmbedder(ctx, infraembeddings.HugotConfig{})
+	embedder, closeEmbedder, err := loadHugotEmbedder(ctx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("load embeddings model: %w", err)
 	}
-	return sqlite.NewStore(db, sqlite.WithEmbedder(embedder)), embedder.Close, nil
+	return sqlite.NewStore(db, sqlite.WithEmbedder(embedder)), closeEmbedder, nil
 }
 
 type importFile struct {
