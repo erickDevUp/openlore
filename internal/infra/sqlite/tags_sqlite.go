@@ -17,6 +17,22 @@ func (s *Store) SetTag(ctx context.Context, bankID string, recordType tags.Recor
 }
 
 func (s *Store) SetTags(ctx context.Context, bankID string, recordType tags.RecordType, recordID string, values map[string]string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("sqlite: begin set tags: %w", err)
+	}
+	defer rollbackTx(tx)
+
+	if err := setTagsTx(ctx, tx, bankID, recordType, recordID, values); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("sqlite: commit set tags: %w", err)
+	}
+	return nil
+}
+
+func setTagsTx(ctx context.Context, q dbtx, bankID string, recordType tags.RecordType, recordID string, values map[string]string) error {
 	if err := tags.ValidateRecordType(recordType); err != nil {
 		return err
 	}
@@ -28,18 +44,11 @@ func (s *Store) SetTags(ctx context.Context, bankID string, recordType tags.Reco
 			return err
 		}
 	}
-
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("sqlite: begin set tags: %w", err)
-	}
-	defer rollbackTx(tx)
-
-	if err := s.ensureTagTarget(ctx, tx, bankID, recordType, recordID); err != nil {
+	if err := ensureTagTarget(ctx, q, bankID, recordType, recordID); err != nil {
 		return err
 	}
 	for key, value := range values {
-		res, err := tx.ExecContext(ctx, `
+		res, err := q.ExecContext(ctx, `
 			INSERT INTO record_tags (bank_id, record_type, record_id, key, value)
 			VALUES (?, ?, ?, ?, ?)
 			ON CONFLICT (record_type, record_id, key) DO UPDATE SET value = excluded.value
@@ -53,13 +62,10 @@ func (s *Store) SetTags(ctx context.Context, bankID string, recordType tags.Reco
 			return fmt.Errorf("%w: tag %q for %s %q belongs to another bank", tags.ErrRecordNotFound, key, recordType, recordID)
 		}
 	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("sqlite: commit set tags: %w", err)
-	}
 	return nil
 }
 
-func (s *Store) ensureTagTarget(ctx context.Context, q dbtx, bankID string, recordType tags.RecordType, recordID string) error {
+func ensureTagTarget(ctx context.Context, q dbtx, bankID string, recordType tags.RecordType, recordID string) error {
 	if err := tags.ValidateRecordType(recordType); err != nil {
 		return err
 	}

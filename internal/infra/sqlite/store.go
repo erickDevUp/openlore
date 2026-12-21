@@ -55,11 +55,26 @@ func nullableString(v *string) any {
 	return *v
 }
 
+func nullableFloat64(v *float64) any {
+	if v == nil {
+		return nil
+	}
+	return *v
+}
+
 func nullableTime(v *time.Time) any {
 	if v == nil {
 		return nil
 	}
 	return formatTime(*v)
+}
+
+func copyFloat64Ptr(v *float64) *float64 {
+	if v == nil {
+		return nil
+	}
+	f := *v
+	return &f
 }
 
 func copyStringPtr(v *string) *string {
@@ -84,6 +99,14 @@ func stringFromNull(ns sql.NullString) *string {
 	}
 	s := ns.String
 	return &s
+}
+
+func floatFromNull(nf sql.NullFloat64) *float64 {
+	if !nf.Valid {
+		return nil
+	}
+	f := nf.Float64
+	return &f
 }
 
 func timeFromNull(ns sql.NullString) (*time.Time, error) {
