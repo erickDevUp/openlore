@@ -97,6 +97,7 @@ func Run(ctx context.Context, cfg Config) (*Report, error) {
 		if closer, ok := embedder.(interface{ Close() error }); ok {
 			defer closer.Close()
 		}
+		embedder = newCachedEmbedder(embedder)
 	}
 	modelInfo := buildModelInfo(embedder)
 
