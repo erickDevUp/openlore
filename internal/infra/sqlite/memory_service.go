@@ -11,8 +11,8 @@ import (
 	"unicode/utf8"
 
 	"openlore/internal/features/banks"
-	"openlore/internal/features/events"
 	featureembeddings "openlore/internal/features/embeddings"
+	"openlore/internal/features/events"
 	"openlore/internal/features/memory"
 	"openlore/internal/features/tags"
 )
