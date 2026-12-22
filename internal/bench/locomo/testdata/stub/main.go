@@ -254,8 +254,8 @@ func (st *state) callTool(name string, rawArgs json.RawMessage) (any, string) {
 		if err := json.Unmarshal(rawArgs, &args); err != nil {
 			return nil, "memory_search: invalid arguments"
 		}
-		if args.Limit == nil || *args.Limit != 10 {
-			return nil, fmt.Sprintf("memory_search: limit = %v, want 10", args.Limit)
+		if args.Limit == nil || (*args.Limit != 10 && *args.Limit != 100) {
+			return nil, fmt.Sprintf("memory_search: limit = %v, want 10 or 100", args.Limit)
 		}
 		items := make([]map[string]any, 0)
 		for _, turnID := range rankMap[args.Query] {

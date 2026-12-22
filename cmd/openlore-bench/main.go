@@ -12,9 +12,11 @@ import (
 )
 
 const (
-	defaultOpenLore = "openlore"
-	defaultOutJSON  = "bench/locomo/reports/locomo-retrieval.json"
-	defaultOutMD    = "bench/locomo/reports/locomo-retrieval.md"
+	defaultOpenLore  = "openlore"
+	defaultOutJSON   = "bench/locomo/reports/locomo-retrieval.json"
+	defaultOutMD     = "bench/locomo/reports/locomo-retrieval.md"
+	defaultOutJSONV2 = "bench/locomo/reports/locomo-retrieval-v2.json"
+	defaultOutMDV2   = "bench/locomo/reports/locomo-retrieval-v2.md"
 )
 
 func main() {
@@ -33,6 +35,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "locomo":
 		return runLocomo(args[1:], stdout, stderr)
+	case "locomo-v2":
+		return runLocomoV2(args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "openlore-bench: unknown subcommand %q\n\n", args[0])
 		printUsage(stderr)
@@ -118,9 +122,124 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "binary as an MCP stdio black box and writes JSON and Markdown reports.")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Subcommands:")
-	fmt.Fprintln(w, "  locomo   Run the LoCoMo retrieval-only benchmark")
+	fmt.Fprintln(w, "  locomo      Run the LoCoMo v1 retrieval-only benchmark")
+	fmt.Fprintln(w, "  locomo-v2   Run the LoCoMo v2 complete-evidence benchmark (AgentMemory rules)")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Run 'openlore-bench locomo --help' for flags and defaults.")
+}
+
+func runLocomoV2(args []string, stdout, stderr io.Writer) int {
+	for _, arg := range args {
+		if isHelpFlag(arg) {
+			printLocomoV2Usage(stdout)
+			return 0
+		}
+	}
+
+	fs := flag.NewFlagSet("openlore-bench locomo-v2", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() { printLocomoV2Usage(fs.Output()) }
+
+	openlorePath := defaultOpenLore
+	datasetPath := ""
+	outJSON := defaultOutJSONV2
+	outMD := defaultOutMDV2
+	workDir := ""
+	tokenizerPath := ""
+	fs.StringVar(&openlorePath, "openlore", openlorePath, "openlore binary path or PATH name")
+	fs.StringVar(&datasetPath, "dataset", datasetPath, "locomo10.json path (required; sha256 verified)")
+	fs.StringVar(&tokenizerPath, "tokenizer", tokenizerPath, "Qwen3-0.6B tokenizer.json path outside the repo (required)")
+	fs.StringVar(&outJSON, "out-json", outJSON, "JSON report path")
+	fs.StringVar(&outMD, "out-md", outMD, "Markdown report path")
+	fs.StringVar(&workDir, "work-dir", workDir, "base dir for per-conversation temp DBs (default OS temp dir)")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "openlore-bench locomo-v2: unexpected argument %q\n", fs.Arg(0))
+		return 2
+	}
+	if strings.TrimSpace(datasetPath) == "" {
+		fmt.Fprintln(stderr, "openlore-bench locomo-v2: --dataset is required")
+		return 2
+	}
+	if strings.TrimSpace(tokenizerPath) == "" {
+		fmt.Fprintln(stderr, "openlore-bench locomo-v2: --tokenizer is required")
+		return 2
+	}
+	if strings.TrimSpace(outJSON) == "" || strings.TrimSpace(outMD) == "" {
+		fmt.Fprintln(stderr, "openlore-bench locomo-v2: --out-json and --out-md must be non-empty")
+		return 2
+	}
+
+	report, err := locomo.RunV2(locomo.V2Config{
+		OpenLoreBinary: openlorePath,
+		DatasetPath:    datasetPath,
+		WorkDir:        workDir,
+		TokenizerPath:  tokenizerPath,
+	})
+	if err != nil {
+		fmt.Fprintf(stderr, "openlore-bench locomo-v2: %v\n", err)
+		return 1
+	}
+	if err := locomo.WriteReportsV2(report, outJSON, outMD); err != nil {
+		fmt.Fprintf(stderr, "openlore-bench locomo-v2: %v\n", err)
+		return 1
+	}
+
+	counts := report.Metadata.Counts
+	fmt.Fprintf(stdout, "openlore-bench locomo-v2: %d conversations, %d turns ingested, %d/%d complete-evidence questions scored, %d excluded (empty=%d unresolved=%d), ranking questions %d, runtime %.2fs\n",
+		counts.Conversations, counts.TurnsIngested, counts.QuestionsScored, counts.QuestionsConsidered,
+		counts.QuestionsExcluded, counts.ExcludedEmptyEvidence, counts.ExcludedUnresolvedEvidence,
+		counts.RankingQuestionsScored, report.Metadata.RuntimeSeconds)
+	ce := report.CompleteEvidence.Overall
+	fmt.Fprintf(stdout, "  complete evidence: five=%d/%d (%.2f%%) short=%d/%d (%.2f%%) long=%d/%d (%.2f%%)\n",
+		ce.Five.Hits, ce.Questions, ce.Five.Percent,
+		ce.Short.Hits, ce.Questions, ce.Short.Percent,
+		ce.Long.Hits, ce.Questions, ce.Long.Percent)
+	m := report.Ranking.Overall
+	fmt.Fprintf(stdout, "  ranking: recall@1=%.4f recall@3=%.4f recall@10=%.4f mrr=%.4f ndcg@10=%.4f latency_p50=%.3fms latency_p95=%.3fms\n",
+		m.RecallAt1, m.RecallAt3, m.RecallAt10, m.MRR, m.NDCGAt10, report.Latency.P50Ms, report.Latency.P95Ms)
+	fmt.Fprintf(stdout, "wrote %s\n", outJSON)
+	fmt.Fprintf(stdout, "wrote %s\n", outMD)
+	return 0
+}
+
+func printLocomoV2Usage(w io.Writer) {
+	fmt.Fprintln(w, "Usage: openlore-bench locomo-v2 --dataset <locomo10.json> --tokenizer <tokenizer.json> [flags]")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Runs the LoCoMo v2 retrieval-only benchmark: the 1,531-question set scored")
+	fmt.Fprintln(w, "with the external complete-evidence rules (five results / 400 / 1200 Qwen3")
+	fmt.Fprintln(w, "tokens) plus the v1-compatible ranking metrics. Drives the installed")
+	fmt.Fprintln(w, "openlore binary as an MCP stdio black box and writes JSON and Markdown reports.")
+	fmt.Fprintln(w)
+	fmt.Fprintf(w, "The dataset is not committed. Download locomo10.json from\n%s\nand verify sha256 %s.\n", locomo.DatasetURL, locomo.DatasetSHA256)
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "The Qwen3-0.6B tokenizer.json is not committed either; download it from")
+	fmt.Fprintf(w, "https://huggingface.co/%s/tree/%s and pass it with --tokenizer.\n", locomo.QwenTokenizerName, locomo.QwenTokenizerRevision)
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Each conversation runs sequentially with a fresh temp SQLite DB outside")
+	fmt.Fprintln(w, "the repository; the server inherits OPENLORE_MODEL_CACHE from the")
+	fmt.Fprintln(w, "environment.")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Flags:")
+	fmt.Fprintf(w, "  --openlore <path>     openlore binary path or PATH name (default %q)\n", defaultOpenLore)
+	fmt.Fprintln(w, "  --dataset <path>      locomo10.json path (required; sha256 verified)")
+	fmt.Fprintln(w, "  --tokenizer <path>    Qwen3-0.6B tokenizer.json path outside the repo (required)")
+	fmt.Fprintf(w, "  --out-json <path>     JSON report path (default %q)\n", defaultOutJSONV2)
+	fmt.Fprintf(w, "  --out-md <path>       Markdown report path (default %q)\n", defaultOutMDV2)
+	fmt.Fprintln(w, "  --work-dir <dir>      Base dir for per-conversation temp DBs (default OS temp dir)")
+	fmt.Fprintln(w, "  -h, --help            Show this help")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Example:")
+	fmt.Fprintln(w, "  OPENLORE_MODEL_CACHE=/tmp/openlore-models \\")
+	fmt.Fprintln(w, "    openlore-bench locomo-v2 --dataset /tmp/locomo10.json \\")
+	fmt.Fprintln(w, "      --tokenizer /tmp/qwen3-tokenizer/tokenizer.json \\")
+	fmt.Fprintln(w, "      --out-json bench/locomo/reports/locomo-retrieval-v2.json \\")
+	fmt.Fprintln(w, "      --out-md bench/locomo/reports/locomo-retrieval-v2.md")
 }
 
 func printLocomoUsage(w io.Writer) {

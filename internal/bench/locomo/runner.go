@@ -202,32 +202,11 @@ func runConversation(conv Conversation, binary, workDir string) (res conversatio
 	}()
 
 	// Ingestion: sessions in numeric order, turns in order.
-	diaIDs := make(map[string]struct{})
-	for _, session := range conv.Sessions {
-		for _, turn := range session.Turns {
-			args := map[string]any{
-				"content": turn.Text,
-				"kind":    "turn",
-				"tags": map[string]string{
-					"turn_id":      turn.DiaID,
-					"session":      strconv.Itoa(session.Number),
-					"speaker":      turn.Speaker,
-					"session_date": session.DateTime,
-				},
-			}
-			var out struct {
-				EventIDs []string `json:"event_ids"`
-			}
-			if err := client.callTool("memory_remember", args, &out); err != nil {
-				return res, fmt.Errorf("locomo: conversation %s: ingest turn %s: %w", conv.SampleID, turn.DiaID, err)
-			}
-			if len(out.EventIDs) == 0 {
-				return res, fmt.Errorf("locomo: conversation %s: ingest turn %s: memory_remember returned no event_ids", conv.SampleID, turn.DiaID)
-			}
-			res.turnsIngested++
-			diaIDs[turn.DiaID] = struct{}{}
-		}
+	diaIDs, turnsIngested, err := ingestConversation(client, conv)
+	if err != nil {
+		return res, err
 	}
+	res.turnsIngested = turnsIngested
 
 	// Queries: category 5 skipped; empty resolved evidence excluded.
 	readCache := make(map[string]string)
@@ -319,6 +298,39 @@ func runConversation(conv Conversation, binary, workDir string) (res conversatio
 		return res, fmt.Errorf("locomo: conversation %s: %w", conv.SampleID, err)
 	}
 	return res, nil
+}
+
+// ingestConversation remembers every turn of conv in session/turn order via
+// memory_remember and returns the set of ingested dia_ids and turn count.
+func ingestConversation(client *mcpClient, conv Conversation) (map[string]struct{}, int, error) {
+	diaIDs := make(map[string]struct{})
+	turns := 0
+	for _, session := range conv.Sessions {
+		for _, turn := range session.Turns {
+			args := map[string]any{
+				"content": turn.Text,
+				"kind":    "turn",
+				"tags": map[string]string{
+					"turn_id":      turn.DiaID,
+					"session":      strconv.Itoa(session.Number),
+					"speaker":      turn.Speaker,
+					"session_date": session.DateTime,
+				},
+			}
+			var out struct {
+				EventIDs []string `json:"event_ids"`
+			}
+			if err := client.callTool("memory_remember", args, &out); err != nil {
+				return nil, 0, fmt.Errorf("locomo: conversation %s: ingest turn %s: %w", conv.SampleID, turn.DiaID, err)
+			}
+			if len(out.EventIDs) == 0 {
+				return nil, 0, fmt.Errorf("locomo: conversation %s: ingest turn %s: memory_remember returned no event_ids", conv.SampleID, turn.DiaID)
+			}
+			turns++
+			diaIDs[turn.DiaID] = struct{}{}
+		}
+	}
+	return diaIDs, turns, nil
 }
 
 func scoreQuestion(expectedRefs []string, returned [][]string) evals.RankingScore {

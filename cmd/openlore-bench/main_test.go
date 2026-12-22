@@ -43,6 +43,63 @@ func TestHelpAndUsage(t *testing.T) {
 // DatasetSHAForTest mirrors the pinned dataset hash shown in help.
 const DatasetSHAForTest = "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4"
 
+func TestLocomoV2HelpAndRequiredFlags(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"--help"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("--help exit = %d, want 0", code)
+	}
+	if !strings.Contains(stdout.String(), "locomo-v2") {
+		t.Errorf("top-level help missing locomo-v2:\n%s", stdout.String())
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"locomo-v2", "--help"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("locomo-v2 --help exit = %d, want 0", code)
+	}
+	help := stdout.String()
+	for _, want := range []string{
+		"--openlore", "--dataset", "--tokenizer", "--out-json", "--out-md", "--work-dir",
+		"bench/locomo/reports/locomo-retrieval-v2.json",
+		"bench/locomo/reports/locomo-retrieval-v2.md",
+		DatasetSHAForTest,
+		"Qwen/Qwen3-0.6B",
+		"c1899de289a04d12100db370d81485cdf75e47ca",
+		"OPENLORE_MODEL_CACHE",
+	} {
+		if !strings.Contains(help, want) {
+			t.Errorf("locomo-v2 help missing %q:\n%s", want, help)
+		}
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"locomo-v2"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("missing --dataset exit = %d, want 2", code)
+	}
+	if !strings.Contains(stderr.String(), "--dataset is required") {
+		t.Fatalf("stderr = %q, want --dataset is required", stderr.String())
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"locomo-v2", "--dataset", "x.json"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("missing --tokenizer exit = %d, want 2", code)
+	}
+	if !strings.Contains(stderr.String(), "--tokenizer is required") {
+		t.Fatalf("stderr = %q, want --tokenizer is required", stderr.String())
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"locomo-v2", "--dataset", "x.json", "--tokenizer", "t.json", "extra"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("extra arg exit = %d, want 2", code)
+	}
+	if !strings.Contains(stderr.String(), `unexpected argument "extra"`) {
+		t.Fatalf("stderr = %q", stderr.String())
+	}
+}
+
 func TestMissingDatasetFlag(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"locomo"}, &stdout, &stderr); code != 2 {
