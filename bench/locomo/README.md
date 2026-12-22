@@ -11,7 +11,8 @@ Two scoring modes are provided:
 - **v2 (`locomo-v2`, current)**: replicates the AgentMemory LoCoMo
   complete-evidence benchmark (1,531-question set, `five` / `short` / `long`
   cutoffs) and keeps the v1 per-turn ranking metrics for continuity. See the
-  [comparison article](articles/agent-memory-locomo-retrieval-comparison.md).
+  short [comparison article](articles/agent-memory-locomo-retrieval-comparison.md)
+  (beta status, results vs the external snapshot, latency and historical log).
 - **v1 (`locomo`, legacy)**: the original per-turn Recall@k / MRR / nDCG@10
   benchmark (1,536 questions). Kept reproducible; its report stays immutable.
 
@@ -191,10 +192,10 @@ The v2 rules replicate the 2026-12-12 AgentMemory LoCoMo retrieval benchmark:
 
 Every external count in the table below was re-verified against the fetched run
 record before publishing; external rows are **published snapshot values, not
-re-run by us**. The OpenLore row is from our v2 report. The full reading,
-per-category breakdown and caveats are in the
-[comparison article](articles/agent-memory-locomo-retrieval-comparison.md) and
-[`reports/locomo-retrieval-v2.md`](reports/locomo-retrieval-v2.md).
+re-run by us**. The OpenLore row is from our v2 report. The per-category table,
+latency and caveats are summarized in the
+[comparison article](articles/agent-memory-locomo-retrieval-comparison.md); full
+tables are in [`reports/locomo-retrieval-v2.md`](reports/locomo-retrieval-v2.md).
 
 | System | Source | 1,200 tokens | 400 tokens | 5 results |
 | --- | --- | --- | --- | --- |
@@ -210,12 +211,13 @@ All figures are out of the same 1,531-question set.
 
 ## Report history policy
 
-Committed reports and the comparison article are **immutable dated snapshots**:
-never overwrite or regenerate an existing report or article file. A new run
-always writes new files (for example `locomo-retrieval-v3.{json,md}`) and
-appends a dated row to the Runs table, so results over time stay comparable and
-auditable. Future improvements append dated rows/results; past numbers are not
-rewritten. Reports and runs record the binary SHA-256 and dataset SHA-256.
+Committed reports are **immutable dated snapshots**: never overwrite or
+regenerate an existing report file. A new run always writes new files (for
+example `locomo-retrieval-v3.{json,md}`) and appends a dated row to the Runs
+table and to the comparison article's historical improvement log, so results
+over time stay comparable and auditable. Future improvements append dated
+rows/results; past numbers are not rewritten. Reports and runs record the
+binary SHA-256 and dataset SHA-256.
 
 ## Runs
 
