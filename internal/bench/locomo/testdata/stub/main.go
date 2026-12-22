@@ -1,0 +1,250 @@
+// Stub MCP stdio server for deterministic openlore-bench tests.
+// It implements --version and the subset of MCP tools used by the LoCoMo
+// harness: initialize, notifications/initialized, memory_remember,
+// memory_search and memory_read over the synthetic fixture conversation.
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+)
+
+const versionOutput = "openlore stub-0.1"
+
+// rankMap maps synthetic fixture questions to turn_id rankings. Duplicate
+// turn ids exercise result dedupe keeping first.
+var rankMap = map[string][]string{
+	"Where did Alice meet Bob?":                          {"D1:2", "D1:1"},
+	"What did Alice buy?":                                {"D2:1", "D2:1"},
+	"When did Alice buy the bicycle?":                    {"D2:2", "D2:1"},
+	"What is Alice's cat called?":                        {"D1:1"},
+	"Who said goodbye at the end of the second session?": {"D2:2"},
+}
+
+type record struct {
+	ID      string
+	Content string
+	Tags    map[string]string
+}
+
+type state struct {
+	nextID   int
+	records  []*record
+	byID     map[string]*record
+	byTurnID map[string]*record
+}
+
+type rpcRequest struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id"`
+	Method  string          `json:"method"`
+	Params  json.RawMessage `json:"params"`
+}
+
+func main() {
+	if len(os.Args) < 2 {
+		fmt.Fprintln(os.Stderr, "stub: missing subcommand")
+		os.Exit(2)
+	}
+	switch os.Args[1] {
+	case "--version", "-version":
+		fmt.Println(versionOutput)
+	case "mcp":
+		if !hasMCPFlags(os.Args[2:]) {
+			fmt.Fprintln(os.Stderr, "stub: expected mcp --db <path> --bank default")
+			os.Exit(2)
+		}
+		if failMsg := os.Getenv("STUB_MCP_FAIL"); failMsg != "" {
+			fmt.Fprintln(os.Stderr, failMsg)
+			os.Exit(1)
+		}
+		serve()
+	default:
+		fmt.Fprintf(os.Stderr, "stub: unknown subcommand %q\n", os.Args[1])
+		os.Exit(2)
+	}
+}
+
+func hasMCPFlags(args []string) bool {
+	db := false
+	bank := false
+	for i := 0; i+1 < len(args); i++ {
+		switch args[i] {
+		case "--db":
+			db = strings.TrimSpace(args[i+1]) != ""
+		case "--bank":
+			bank = args[i+1] == "default"
+		}
+	}
+	return db && bank
+}
+
+func serve() {
+	st := &state{
+		byID:     make(map[string]*record),
+		byTurnID: make(map[string]*record),
+	}
+	scanner := bufio.NewScanner(os.Stdin)
+	scanner.Buffer(make([]byte, 64*1024), 16*1024*1024)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+		var req rpcRequest
+		if err := json.Unmarshal([]byte(line), &req); err != nil {
+			writeResponse(nil, nil, &rpcError{Code: -32700, Message: "parse error"})
+			continue
+		}
+		if len(strings.TrimSpace(string(req.ID))) == 0 {
+			continue // notification
+		}
+		result, rpcErr := st.handle(req.Method, req.Params)
+		writeResponse(req.ID, result, rpcErr)
+	}
+}
+
+type rpcError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+func writeResponse(id json.RawMessage, result any, rpcErr *rpcError) {
+	resp := map[string]any{"jsonrpc": "2.0"}
+	if id != nil {
+		resp["id"] = id
+	}
+	if rpcErr != nil {
+		resp["error"] = rpcErr
+	} else {
+		resp["result"] = result
+	}
+	data, err := json.Marshal(resp)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "stub: marshal response: %v\n", err)
+		return
+	}
+	fmt.Println(string(data))
+}
+
+func (st *state) handle(method string, params json.RawMessage) (any, *rpcError) {
+	switch method {
+	case "initialize":
+		return map[string]any{
+			"protocolVersion": "2024-11-05",
+			"capabilities":    map[string]any{"tools": map[string]any{}},
+			"serverInfo":      map[string]any{"name": "stub", "version": "0.1"},
+		}, nil
+	case "tools/call":
+		var call struct {
+			Name      string          `json:"name"`
+			Arguments json.RawMessage `json:"arguments"`
+		}
+		if err := json.Unmarshal(params, &call); err != nil {
+			return nil, &rpcError{Code: -32602, Message: "invalid tools/call params"}
+		}
+		payload, toolErr := st.callTool(call.Name, call.Arguments)
+		if toolErr != "" {
+			return toolResult(toolErr, true), nil
+		}
+		text, err := json.Marshal(payload)
+		if err != nil {
+			return toolResult("stub: encode payload: "+err.Error(), true), nil
+		}
+		return toolResult(string(text), false), nil
+	default:
+		return nil, &rpcError{Code: -32601, Message: "method not found: " + method}
+	}
+}
+
+func toolResult(text string, isError bool) map[string]any {
+	return map[string]any{
+		"content": []map[string]any{{"type": "text", "text": text}},
+		"isError": isError,
+	}
+}
+
+func (st *state) callTool(name string, rawArgs json.RawMessage) (any, string) {
+	switch name {
+	case "memory_remember":
+		var args struct {
+			Content string            `json:"content"`
+			Kind    string            `json:"kind"`
+			Tags    map[string]string `json:"tags"`
+		}
+		if err := json.Unmarshal(rawArgs, &args); err != nil {
+			return nil, "memory_remember: invalid arguments"
+		}
+		if args.Kind != "turn" {
+			return nil, fmt.Sprintf("memory_remember: kind = %q, want %q", args.Kind, "turn")
+		}
+		if strings.TrimSpace(args.Content) == "" {
+			return nil, "memory_remember: content must be non-empty"
+		}
+		for _, key := range []string{"turn_id", "session", "speaker", "session_date"} {
+			if strings.TrimSpace(args.Tags[key]) == "" {
+				return nil, fmt.Sprintf("memory_remember: missing tag %q", key)
+			}
+		}
+		st.nextID++
+		rec := &record{
+			ID:      fmt.Sprintf("mem-%d", st.nextID),
+			Content: args.Content,
+			Tags:    args.Tags,
+		}
+		st.records = append(st.records, rec)
+		st.byID[rec.ID] = rec
+		st.byTurnID[args.Tags["turn_id"]] = rec
+		return map[string]any{"event_ids": []string{fmt.Sprintf("evt-%d", st.nextID)}}, ""
+
+	case "memory_search":
+		var args struct {
+			Query string `json:"query"`
+			Limit *int   `json:"limit"`
+		}
+		if err := json.Unmarshal(rawArgs, &args); err != nil {
+			return nil, "memory_search: invalid arguments"
+		}
+		if args.Limit == nil || *args.Limit != 10 {
+			return nil, fmt.Sprintf("memory_search: limit = %v, want 10", args.Limit)
+		}
+		items := make([]map[string]any, 0)
+		for _, turnID := range rankMap[args.Query] {
+			rec, ok := st.byTurnID[turnID]
+			if !ok {
+				return nil, fmt.Sprintf("memory_search: unknown turn %q", turnID)
+			}
+			items = append(items, map[string]any{
+				"id":      rec.ID,
+				"kind":    "memory",
+				"content": rec.Content,
+				"score":   1.0,
+			})
+		}
+		return map[string]any{"items": items}, ""
+
+	case "memory_read":
+		var args struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(rawArgs, &args); err != nil {
+			return nil, "memory_read: invalid arguments"
+		}
+		rec, ok := st.byID[args.ID]
+		if !ok {
+			return nil, fmt.Sprintf("memory_read: unknown id %q", args.ID)
+		}
+		return map[string]any{
+			"record_type": "memory",
+			"id":          rec.ID,
+			"content":     rec.Content,
+			"tags":        rec.Tags,
+		}, ""
+
+	default:
+		return nil, "unknown tool: " + name
+	}
+}

@@ -1,0 +1,80 @@
+[
+  {
+    "sample_id": "conv-test",
+    "conversation": {
+      "speaker_a": "Alice",
+      "speaker_b": "Bob",
+      "session_1_date_time": "1:00 pm on 1 May, 2023",
+      "session_1": [
+        {
+          "speaker": "Alice",
+          "dia_id": "D1:1",
+          "text": "Take care, bye!",
+          "blip_caption": "a photo of a cat"
+        },
+        {
+          "speaker": "Bob",
+          "dia_id": "D1:2",
+          "text": "Let's meet at the library."
+        }
+      ],
+      "session_2_date_time": "2:00 pm on 2 May, 2023",
+      "session_2": [
+        {
+          "speaker": "Alice",
+          "dia_id": "D2:1",
+          "text": "I bought a red bicycle."
+        },
+        {
+          "speaker": "Bob",
+          "dia_id": "D2:2",
+          "text": "Take care, bye!"
+        }
+      ]
+    },
+    "qa": [
+      {
+        "question": "Where did Alice meet Bob?",
+        "answer": "the library",
+        "evidence": ["D1:2; D1:1"],
+        "category": 1
+      },
+      {
+        "question": "What did Alice buy?",
+        "answer": "a red bicycle",
+        "evidence": ["D2:1"],
+        "category": 4
+      },
+      {
+        "question": "When did Alice buy the bicycle?",
+        "answer": "2 May 2023",
+        "evidence": ["D02:01"],
+        "category": 2
+      },
+      {
+        "question": "What is Bob's favorite color?",
+        "answer": "blue",
+        "evidence": [],
+        "category": 3
+      },
+      {
+        "question": "What is Alice's cat called?",
+        "answer": "Mittens",
+        "evidence": ["D1:1", "D9:9"],
+        "category": 3
+      },
+      {
+        "question": "Who said goodbye at the end of the second session?",
+        "answer": "Bob",
+        "evidence": ["D2:2"],
+        "category": 4
+      },
+      {
+        "question": "What did Bob say about the weather?",
+        "answer": "sunny",
+        "evidence": ["D2:2"],
+        "category": 5
+      }
+    ]
+  }
+]
