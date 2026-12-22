@@ -292,7 +292,7 @@ func RenderMarkdownV2(report *V2Report) string {
 
 	snap := report.ExternalSnapshot
 	b.WriteString("## Comparison with external published snapshot\n\n")
-	fmt.Fprintf(&b, "External rows are the **published %s snapshot** from [%s](%s) (revision `%s`, run record sha256 `%s`); they are **external figures, not re-run by this harness**. Cutoffs are the same: first 1200 tokens, first 400 tokens, first 5 results, out of %d questions. The OpenLore row is from this report.\n\n",
+	fmt.Fprintf(&b, "External rows are the **published %s snapshot** from the [AgentMemory LoCoMo article](%s) and [run record](%s) (revision `%s`, run record sha256 `%s`); they are **external figures, not re-run by this harness**. Cutoffs are the same: first 1200 tokens, first 400 tokens, first 5 results, out of %d questions. The OpenLore row is from this report.\n\n",
 		snap.SnapshotDate, snap.ArticleURL, snap.RunRecordURL, snap.RunRecordRevision, snap.RunRecordSHA256, snap.Questions)
 	b.WriteString("| System | Source | 1,200 tokens | 400 tokens | 5 results |\n")
 	b.WriteString("| --- | --- | --- | --- | --- |\n")
