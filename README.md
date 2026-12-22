@@ -1,243 +1,208 @@
-# OpenLore
+<div align="center">
+  <img src="docs/brand/readme-hero.png" alt="OpenLore: memory your agents can cite. v0.1.0 beta." width="100%">
+</div>
 
-Memory engine en Go: memoria episódica persistente, KB curada y búsqueda híbrida para agentes.
-Local-first (SQLite + FTS5), interfaz MCP + skill; SDK/API como adapters.
+<p align="center">
+  <a href="https://github.com/erickDevUp/openlore/releases/tag/v0.1.0"><img src="https://img.shields.io/badge/version-v0.1.0%20beta-C67C1E?style=flat-square&labelColor=1C1610" alt="version v0.1.0 beta"></a>
+  <img src="https://img.shields.io/badge/go-1.27.5-C67C1E?style=flat-square&labelColor=1C1610" alt="Go 1.27.5">
+  <img src="https://img.shields.io/badge/storage-SQLite%20%2B%20FTS5-C67C1E?style=flat-square&labelColor=1C1610" alt="storage: SQLite + FTS5">
+  <img src="https://img.shields.io/badge/interface-MCP%20over%20stdio-C67C1E?style=flat-square&labelColor=1C1610" alt="interface: MCP over stdio">
+  <img src="https://img.shields.io/badge/tools-8-C67C1E?style=flat-square&labelColor=1C1610" alt="8 MCP tools">
+</p>
 
-Estado: **V1 implementado** (código, tests y baseline de evals). Requiere **Go 1.27.5**
-y se construye con `CGO_ENABLED=0` (binarios pure Go). Incluye SQLite/FTS5,
-memorias, KB con chunking, embeddings (`intfloat/multilingual-e5-small` pure-Go +
-fake), búsqueda híbrida (RRF), contexto, CLI `kb import`, servidor MCP stdio
-(`openlore mcp`) y runner de evals retrieval-only (`openlore-evals`, dataset v1.1
-es/en/cross-lingual + baseline A/B/C). Fuera de V1: extractor LLM, reranker,
-índice ANN, HTTP server, dreaming y aldea; ver limitaciones/caveats en
-`internal/evals/README.md` y el diseño en `docs/design/v1-design.md`.
+OpenLore is a local-first memory engine in Go. It records events, saves memories linked to their source events, and serves them over MCP stdio to any MCP client. One Go binary, one SQLite file.
+
+Current status: **v0.1.0 beta**. Prebuilt archives for linux, darwin and windows (amd64 and arm64) are on the [v0.1.0 release](https://github.com/erickDevUp/openlore/releases/tag/v0.1.0).
+
+## Highlights
+
+- **Provenance by default.** A memory is stored with its source event and linked to it, so an answer can point back to the event it came from. Raw content saved without a kind stays an event only.
+- **Hybrid retrieval, local.** Search combines SQLite FTS5/BM25 with exact vector search (Go scan, no ANN index), fused with reciprocal rank fusion (RRF), in the same SQLite file.
+- **Curated knowledge in the same bank.** Add markdown or text documents with `kb_add` and query them with `kb_search` next to memories.
+- **MCP over stdio.** Eight tools, identical on every client. The bank is selected at launch by `--bank` or `OPENLORE_BANK` (the flag wins), never by the model.
+- **Pure Go, zero services.** Built with `CGO_ENABLED=0`; no Docker, no external database, no HTTP server.
+
+<p align="center">
+  <img src="docs/brand/readme-terminal.png" alt="Terminal: openlore migrate applies one migration, export OPENLORE_DB and OPENLORE_BANK, then openlore mcp starts the MCP server" width="720">
+</p>
+
+## Install
+
+### Release installer (recommended)
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/erickDevUp/openlore/main/scripts/install.sh | sh
+```
+
+The installer detects OS/arch (`linux`/`darwin`, `x86_64|amd64` -> `amd64`, `arm64|aarch64` -> `arm64`), downloads the release archive for the latest release, verifies its sha256 against `checksums.txt` (fail closed), extracts `openlore` into `OPENLORE_INSTALL_DIR` (default `$HOME/.local/bin`), sets mode 755 and runs `openlore --version`.
+
+By default it also runs `openlore model pull` to prefetch the recommended local embeddings model (`intfloat/multilingual-e5-small`, about 470 MB, one-time download to the model cache). Pass `--no-local-embedding` to skip it; the binary is still installed and the model will download on first use unless the bank is lexical-only. If the prefetch fails (for example offline), the binary stays installed, the installer prints the retry hint `openlore model pull` and exits non-zero.
+
+Pin a release with `OPENLORE_VERSION=v0.1.0` and choose the target with `OPENLORE_INSTALL_DIR=/some/dir`.
+
+Windows: the installer script supports Linux and macOS only. Download the matching archive from the [v0.1.0 release](https://github.com/erickDevUp/openlore/releases/tag/v0.1.0), verify it against `checksums.txt` and extract `openlore.exe` into a folder on your `PATH`.
+
+### Build from source
+
+Requires Go 1.27.5 and builds with `CGO_ENABLED=0`:
+
+```sh
+git clone https://github.com/erickDevUp/openlore
+cd openlore
+CGO_ENABLED=0 go build -o openlore ./cmd/openlore
+./openlore --version                 # openlore dev (release builds inject the version)
+```
+
+Note for Linux: current builds dynamically link glibc (`libc.so.6`, `libpthread.so.0`, `libdl.so.2`; interpreter `/lib64/ld-linux-x86-64.so.2`), so glibc-based Linux is required. It is not a static or musl/Alpine binary.
+
+### Quickstart
+
+```sh
+openlore migrate
+openlore kb import ./docs
+openlore mcp
+```
+
+`migrate` is idempotent; `kb import` migrates the database if needed and creates the bank if it does not exist. `openlore mcp` applies migrations on startup and speaks JSON-RPC 2.0 over stdio (one JSON object per line).
+
+### Connect an MCP client
+
+Point the client at `openlore mcp` with `OPENLORE_DB` and `OPENLORE_BANK` in its environment:
+
+```json
+{
+  "mcpServers": {
+    "openlore": {
+      "command": "/path/to/openlore",
+      "args": ["mcp"],
+      "env": {
+        "OPENLORE_DB": "/absolute/path/to/openlore.db",
+        "OPENLORE_BANK": "default"
+      }
+    }
+  }
+}
+```
+
+The wrapper key (`mcpServers`) depends on the client. Add `"OPENLORE_MODEL_CACHE": "/path/to/model-cache"` to `env` if you do not use the default cache. The full MCP contract and the usage protocol for agents are in [`skills/openlore/SKILL.md`](skills/openlore/SKILL.md).
+
+## MCP tools (8)
+
+| Tool | Arguments | What it does |
+| --- | --- | --- |
+| `memory_get_context` | `query`, `tokens?` | Returns context lines for a query plus `used_ids`. Explicit `tokens` overrides the bank's `retrieval.context_tokens` and has no maximum cap (must be > 0). |
+| `memory_search` | `query`, `tags?`, `limit?` | Searches memories and events. Items carry `id`, `kind` (`memory` or `event`), `memory_kind`, `content`, `sources` and `score` (lexical `-bm25` or fused RRF score). |
+| `memory_read` | `id` | Reads one memory or event in full, including `tags` and `sources` with the source event detail. |
+| `memory_remember` | `content`, `kind?`, `tags?` | Saves content. Without `kind` it stores an event only (raw messages, results). With a `kind` (`fact`, `decision`, `preference`, `episode`, ...) it also creates the derived memory with provenance. |
+| `memory_record_feedback` | `target_type`, `target_id`, `rating`, `comment?` | Records confirmations or corrections on a memory or event. |
+| `kb_search` | `query`, `tags?`, `limit?` | Queries curated KB chunks; items carry `document_id`, `source`, `title`, `heading_path`, `text` and `score`. |
+| `kb_add` | `source`, `title?`, `content`, `tags?` | Adds or replaces a KB document (markdown split by headings, text by paragraphs). |
+| `kb_remove` | `source` or `id` | Deletes a KB document and returns `removed`. |
+
+`memory_get_context` and `memory_search` are the main retrieval entry points; `memory_read` expands a hit. The bank is resolved at launch from `--bank` or `OPENLORE_BANK` (the flag wins); never send a `bank_id` argument.
 
 ## CLI
 
 ```sh
-# Aplicar migraciones (idempotente)
-openlore migrate [--db <path>]          # env OPENLORE_DB, default ./openlore.db
+# Apply embedded SQLite migrations (idempotent)
+openlore migrate [--db <path>]                  # env OPENLORE_DB, default ./openlore.db
 
-# Importar un archivo o una carpeta recursiva (.md, .markdown, .txt)
-openlore kb import [--db <path>] [--bank <name>] <archivo|carpeta>
-                                        # env OPENLORE_BANK, default bank "default"
+# Import a file or a folder recursively (.md, .markdown, .txt)
+openlore kb import [--db <path>] [--bank <name>] <file|dir>
+                                                # env OPENLORE_BANK, default bank "default"
 
-# Enable hybrid retrieval on an existing/legacy bank (new banks default to
-# hybrid), or opt out to lexical-only (no model) with --clear
+# Enable hybrid retrieval on an existing/legacy bank, or opt out to lexical-only
 openlore bank set-embedding [--db <path>] [--bank <name|id>] [--clear]
 
 # Prefetch/load the embedding model into the cache (touches no database)
 openlore model pull
 
-# Servidor MCP por stdio (JSON-RPC 2.0, 8 tools V1)
+# MCP server over stdio (JSON-RPC 2.0, 8 tools)
 openlore mcp [--db <path>] [--bank <name|id>]   # env OPENLORE_DB, OPENLORE_BANK
 
 # Print the version (dev by default; release builds inject the release version)
 openlore --version
 
-# Evaluación retrieval-only A/B/C sobre el dataset V1.1 (default actual)
+# Retrieval-only evals A/B/C on the v1.1 dataset
 openlore-evals [-cases <path>] [-out <dir>] [-name <base>] [-systems A,B,C]
                [-model-cache <dir>] [-format json,md]
+
+# External LoCoMo benchmark (black box over MCP stdio)
+openlore-bench locomo | locomo-v2 | locomo-engram [flags]
 ```
 
-`openlore-evals` corre A (sin memoria), B (solo FTS5, sin cargar modelo) y C
-(híbrido FTS5 + `intfloat/multilingual-e5-small` + RRF) sobre casos es/en y
-cross-lingual, con banks frescos por caso y fuga entre banks verificada. Genera
-reportes JSON/Markdown con Recall@1/3/10, MRR, nDCG@10, leaks, latencia p50/p95 y
-contexto por sistema overall, por categoría, por idioma, cross-lingual y por
-sistema x idioma x categoría; schema, comandos, métricas, caveats y resultados
-están en `internal/evals/README.md` y `internal/evals/reports/v1.1-baseline.{json,md}`.
-B y C comparten la misma config de retrieval (`top_k=10`, `context_tokens=800`);
-solo C agrega el modelo de embeddings.
-Defaults: `-cases internal/evals/datasets/v1.1/cases.jsonl`, `-out internal/evals/reports`,
-`-name v1.1-baseline`, `-systems A,B,C`, `-format json,md`; el cache del modelo
-se toma de `-model-cache` o `OPENLORE_MODEL_CACHE` (nunca dentro del repo).
-`internal/evals/datasets/v1/cases.jsonl` y `internal/evals/reports/v1-baseline.{json,md}` quedan
-como archivo histórico congelado de v1.
+## Hybrid retrieval and embeddings
 
-Headline del baseline v1.1 (misma corrida/host, leaks=0 en A/B/C; runtime
-310.68 s con `GOMAXPROCS=2`): en overall B vs C dá Recall@1/3/10
-0.659/0.758/0.803 vs 0.750/0.909/0.939, MRR 0.716 vs 0.833 y nDCG@10
-0.737 vs 0.859; en cross-lingual B vs C dá Recall@1/3/10 0.267/0.267/0.333 vs
-0.467/0.933/1.000, MRR 0.280 vs 0.702 y nDCG@10 0.292 vs 0.778. Para memoria y
-cross-lingual el claim honesto se apoya en MRR/nDCG y Recall@1/3 (no solo en
-Recall@10, saturado en el pool chico de v1); v1.1 reporta el Recall@10 con pools
-expandidos. Caveats: latencia dependiente de host/carga; contexto = tokens
-estimados (chars/4) del top-10 entregado, NO el cap `retrieval.context_tokens`
-del bank; solapamiento léxico sintético alto (direccional, no power); leaks=0 es
-check de regresión (el bank forbidden nunca se consulta; out-of-corpus no tiene
-métrica de rechazo); memoización de pasajes idénticos en una corrida (queries
-nunca se cachean); en corridas combinadas A,B,C el modelo se inicializa una vez;
-`model.file` vacío sin C; FTS de `kb_chunks` indexa solo texto (title/heading_path
-no); atribución Beauty con procedencia mínima. Detalle completo en
-`internal/evals/README.md`.
-
-`kb import` migra la base y crea el bank si no existe. New banks default to
-hybrid retrieval: `intfloat/multilingual-e5-small` (dim 384, the only accepted
-pair in V1) is enabled, and the pure-Go model is loaded from
-`OPENLORE_MODEL_CACHE` or `~/.cache/openlore/models` (never the repository).
-Existing/legacy banks keep their stored config: a bank with nil/absent
-embedding remains lexical-only until `openlore bank set-embedding` is run once.
-`openlore bank set-embedding --clear` is the explicit lexical-only (no model)
-opt-out.
-
-`openlore mcp` aplica migraciones, resuelve el bank desde `OPENLORE_BANK`
-(nombre o id, crea si no existe) y expone `memory_remember`, `memory_search`,
-`memory_get_context`, `memory_read`, `memory_record_feedback`, `kb_search`,
-`kb_add` y `kb_remove`. New banks default to hybrid; existing banks keep their
-stored config. An unsupported embedding config or model load/download failure
-fails at startup on stderr and mentions the opt-out
-`openlore bank set-embedding --clear`; a lexical-only bank never loads the
-model. En `memory_get_context`, el argumento explícito `tokens` sobreescribe el
-default `retrieval.context_tokens` del bank y no tiene tope máximo (solo debe
-ser >0).
-
-Skill / protocolo de uso: `skills/openlore/SKILL.md`.
-
-Tests: `CGO_ENABLED=0 go test ./...` (offline). El test real del modelo se
-activa con `OPENLORE_TEST_EMBEDDINGS=1`.
-
-## Build / installation
-
-Requires Go 1.27.5 and builds with `CGO_ENABLED=0` (single pure-Go binary
-built with `CGO_ENABLED=0`; no Docker or Homebrew). Note: on Linux the current
-build dynamically links glibc (`libc.so.6`, `libpthread.so.0`, `libdl.so.2`;
-interpreter `/lib64/ld-linux-x86-64.so.2`), so glibc-based Linux is required;
-it is not a static or musl/Alpine binary.
-
-```sh
-# Local build
-CGO_ENABLED=0 go build -o openlore ./cmd/openlore
-./openlore --version                 # openlore dev
-
-# Release build: 6 archives (linux/darwin/windows x amd64/arm64) + checksums
-scripts/build-release.sh 0.1.0
-# -> dist/openlore_0.1.0_<os>_<arch>.tar.gz (binary openlore, openlore.exe on
-#    windows) and dist/checksums.txt (sha256sum format). dist/ is gitignored.
-
-# Install from a local dist/ directory (offline/private repo)
-OPENLORE_INSTALL_DIR="$HOME/.local/bin" scripts/install.sh --from-dist dist
-
-# Local embeddings prefetch selection (works in both --from-dist and release modes)
-scripts/install.sh --from-dist dist                      # default: install + `openlore model pull`
-scripts/install.sh --from-dist dist --local-embedding    # explicit same as default (recommended)
-scripts/install.sh --from-dist dist --no-local-embedding # not recommended: binary only
-
-# Release mode (default): downloads the latest release archive + checksums.txt
-# from GitHub Releases for erickDevUp/openlore. This curl | sh path assumes a
-# public repository.
-curl -fsSL https://raw.githubusercontent.com/erickDevUp/openlore/main/scripts/install.sh | sh
-OPENLORE_VERSION=v0.1.0 sh scripts/install.sh   # pin a release version
-```
-
-`scripts/build-release.sh <version>` needs Go, `tar` and `sha256sum`, and fails
-clearly when `<version>` or Go is missing. The release workflow
-`.github/workflows/release.yml` runs tests, builds the archives on a `v*` tag
-and uploads `dist/*` to the GitHub Release using the default token.
-
-`scripts/install.sh` detects OS/arch with `uname` (`linux`/`darwin`;
-`x86_64|amd64` -> `amd64`, `arm64|aarch64` -> `arm64`; other platforms fail
-with a clear error), verifies the archive sha256 against `checksums.txt` (fail
-closed), extracts `openlore`, sets mode 755, prints the installed path and runs
-`openlore --version`. `OPENLORE_INSTALL_DIR` defaults to `$HOME/.local/bin`;
-it warns when that directory is not in `PATH`. `OPENLORE_VERSION` accepts
-`0.1.0` or `v0.1.0`. Local embeddings prefetch selection works in both modes
-with deterministic behavior. By default (no flag), and with
-`--local-embedding`, the installer runs the installed `openlore model pull` and
-prints before the pull that local embeddings are the recommended install: the
-model (~470 MB, one-time download to the cache) enables hybrid semantic +
-lexical retrieval, and `--no-local-embedding` skips it. `--no-local-embedding`
-(not recommended) installs the binary only and prints a clear notice that
-skipping the recommended local embeddings means the model will download on
-first use (unless a bank is opted out with `openlore bank set-embedding
---clear`) and that `openlore model pull` can be run anytime. If the prefetch
-pull fails (e.g. offline), the binary stays installed, the installer prints a
-clear error with the retry hint `openlore model pull` and mentions
-`--no-local-embedding` skips the download, and exits non-zero.
-
-## Enable hybrid retrieval on a bank
-
-New banks created by `mcp`, `kb import` or `bank set-embedding` default to
-hybrid retrieval: FTS5 + `intfloat/multilingual-e5-small` (dim 384).
-Existing/legacy banks keep their stored config; a bank created before this
-default with nil/absent embedding stays lexical-only until you run
-`openlore bank set-embedding` once. `--clear` is the explicit lexical-only
-(no model) opt-out.
+New banks created by `mcp`, `kb import` or `bank set-embedding` default to hybrid retrieval: FTS5/BM25 plus `intfloat/multilingual-e5-small` (dim 384, the only accepted pair in v0.1.0). Existing banks keep their stored config; a legacy bank without an embedding config stays lexical-only until you run `openlore bank set-embedding` once.
 
 ```sh
 openlore bank set-embedding --db ./openlore.db --bank default
 # openlore: bank "default": embeddings enabled (intfloat/multilingual-e5-small, 384); indexed N memories, M chunks
+
+openlore bank set-embedding --db ./openlore.db --bank default --clear
+# openlore: bank "default": embeddings disabled; search is lexical-only (no model)
 ```
 
-- Flags: `--db <path>` and `--bank <name|id>` override `OPENLORE_DB` and
-  `OPENLORE_BANK` (defaults: `./openlore.db` and bank `"default"`). The command
-  applies migrations and resolves the bank like `mcp` (existing id/name, else
-  creates it; new banks already default to hybrid).
-- Use it for existing/legacy banks, or to re-enable after `--clear`.
-- Only the pair `intfloat/multilingual-e5-small` (dim 384) is supported; there
-  are no model/dim flags.
-- All-or-nothing: the embedder is loaded before the config is activated; then
-  active memories and KB chunks are reindexed (existing embeddings for the bank
-  are deleted and rebuilt). If loading or reindexing fails, the previous
-  embedding config is restored and the command exits non-zero.
-- Model cache: `OPENLORE_MODEL_CACHE` or `~/.cache/openlore/models` (never the
-  repository). The first load downloads the model (~470 MB of ONNX and
-  tokenizer files) into that cache. Inference is pure-Go GoMLX in-process, so
-  loading the model and embedding large banks has noticeable startup/RAM cost;
-  `mcp` and `kb import` load the model when the bank has an active config, and
-  never touch the cache for a lexical-only bank.
-- Prefetch the model explicitly with `openlore model pull`: it forces the
-  e5-small download+load into the configured cache, touches no database and
-  prints `openlore: model intfloat/multilingual-e5-small ready in <dir>` (or
-  exits non-zero with a clear error). This is what the installer prefetch uses.
-- Disable embeddings with `openlore bank set-embedding --db ./openlore.db --bank default --clear`:
-  it sets the embedding config to nil and prints
-  `openlore: bank "default": embeddings disabled; search is lexical-only (no model)`.
-  Existing embedding rows are ignored until re-enabled; re-enabling reindexes
-  the bank.
-- If a bank has an active embedding config and the model cannot be loaded or
-  downloaded at startup, the error mentions the opt-out
-  `openlore bank set-embedding --clear` (lexical-only (no model)).
+- Flags `--db` and `--bank` override `OPENLORE_DB` and `OPENLORE_BANK`. The command applies migrations and resolves the bank the same way `mcp` does.
+- All-or-nothing: the embedder loads before the config is activated, then active memories and KB chunks are reindexed. On failure the previous config is restored and the command exits non-zero.
+- Model cache: `OPENLORE_MODEL_CACHE` or `os.UserCacheDir()/openlore/models` (`~/.cache/openlore/models` on Linux, `~/Library/Caches/openlore/models` on macOS, `%LocalAppData%\openlore\models` on Windows), never the repository. The first load downloads about 470 MB of ONNX and tokenizer files. Inference is pure-Go GoMLX in-process, so loading the model and embedding large banks has noticeable startup and RAM cost. A lexical-only bank never loads the model and never touches the cache.
+- If a bank has an active embedding config and the model cannot be loaded or downloaded at startup, the error mentions the opt-out `openlore bank set-embedding --clear`.
+- `openlore model pull` forces the download and load into the cache, touches no database and prints `openlore: model intfloat/multilingual-e5-small ready in <dir>`.
+- No approximate index in v0.1.0: vector search is an exact scan in Go, fused with FTS5 ranks by reciprocal rank fusion (RRF).
 
-### Quickstart from the binary
+## Evals
 
-Install (the installer prefetches the recommended local embeddings model by
-default; `--no-local-embedding` skips it) -> `migrate` -> `kb import` (hybrid by
-default) -> `mcp`:
+`openlore-evals` runs retrieval-only A/B/C on the v1.1 dataset: A (no memory), B (FTS5 only, no model) and C (hybrid FTS5 + `intfloat/multilingual-e5-small` + RRF), with fresh banks per case and verified bank isolation. Reports include Recall@1/3/10, MRR, nDCG@10, leaks, latency p50/p95 and context tokens overall, by category, by language, cross-lingual and by system x language x category. Dataset: 70 cases (en=22, es=48; 15 cross-lingual, 4 out-of-corpus). Config shared by B and C: `top_k=10`, `context_tokens=800`.
+
+Headline from the committed [v1.1 baseline](internal/evals/reports/v1.1-baseline.md) (one host, leaks=0 in A/B/C, runtime 310.68 s with `GOMAXPROCS=2`):
+
+| Group | System | Recall@1 | Recall@3 | Recall@10 | MRR | nDCG@10 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Overall | B lexical | 0.659 | 0.758 | 0.803 | 0.716 | 0.737 |
+| Overall | C hybrid | 0.750 | 0.909 | 0.939 | 0.833 | 0.859 |
+| Cross-lingual | B lexical | 0.267 | 0.267 | 0.333 | 0.280 | 0.292 |
+| Cross-lingual | C hybrid | 0.467 | 0.933 | 1.000 | 0.702 | 0.778 |
+
+Caveats: metrics are retrieval-only (no LLM judge, reranker or HTTP server in the loop); latency depends on host and load; context tokens are estimated as chars/4 of the top-10 delivered, not the bank's `retrieval.context_tokens` cap; synthetic lexical overlap is high (directional, not a power claim); leaks=0 is a regression check (the forbidden bank is never queried, and there is no rejection metric for out-of-corpus); identical passages are memoized within a run (queries are never cached); in combined A/B/C runs the model initializes once; `model.file` is empty without C; FTS on `kb_chunks` indexes text only (not title or heading_path). Full schema, commands, metrics, caveats and per-group tables: [`internal/evals/README.md`](internal/evals/README.md). The v1 dataset and report remain as a frozen historical archive.
+
+External benchmark: [`internal/bench/locomo/README.md`](internal/bench/locomo/README.md) covers the retrieval-only LoCoMo run against the installed binary over MCP stdio, and [`internal/bench/locomo/articles/agent-memory-locomo-retrieval-comparison.md`](internal/bench/locomo/articles/agent-memory-locomo-retrieval-comparison.md) compares it with AgentMemory on the same 1,531 questions.
+
+## Release builds (maintainers)
 
 ```sh
-CGO_ENABLED=0 go build -o openlore ./cmd/openlore
-./openlore migrate --db ./openlore.db
-./openlore kb import --db ./openlore.db --bank default ./docs
-./openlore --version
+# 6 archives (linux/darwin/windows x amd64/arm64) + checksums.txt
+scripts/build-release.sh 0.1.0
+# -> dist/openlore_0.1.0_<os>_<arch>.tar.gz and dist/checksums.txt (dist/ is gitignored)
+
+# Install from a local dist/ directory (offline/private repo)
+OPENLORE_INSTALL_DIR="$HOME/.local/bin" scripts/install.sh --from-dist dist
+scripts/install.sh --from-dist dist --no-local-embedding   # binary only
 ```
 
-`scripts/install.sh --from-dist dist` (default) and `--local-embedding` run
-`openlore model pull` for you; `--no-local-embedding` skips it. Wiring
-`openlore mcp` next creates/reuses the hybrid bank and loads the cached model.
-MCP client configuration (start `openlore mcp`; add `"OPENLORE_MODEL_CACHE":
-"/path/to/model-cache"` to `env` if you do not use the default cache):
-
-```json
-{
-  "command": "/path/to/openlore",
-  "args": ["mcp"],
-  "env": {
-    "OPENLORE_DB": "./openlore.db",
-    "OPENLORE_BANK": "default"
-  }
-}
-```
-
-The full MCP tool contract and usage protocol are in
-`skills/openlore/SKILL.md`.
+`scripts/build-release.sh <version>` needs Go, `tar` and `sha256sum`. The release workflow (`.github/workflows/release.yml`) runs tests, builds the archives on a `v*` tag and uploads `dist/*` to the GitHub Release. `scripts/install.sh` works in release mode (default) and `--from-dist` mode; `OPENLORE_VERSION` accepts `0.1.0` or `v0.1.0`.
 
 ## Docs
 
-- `docs/plan/` — plan original (visión, arquitectura, V1, benchmark, roadmap).
-- `docs/design/db-model/` — modelo de BD V1 (diagrama Excalidraw, PNG y README con leyenda y decisiones).
-- `docs/design/v1-design.md` — diseño V1 implementado (arquitectura, contrato MCP, retrieval, skill).
-- `internal/evals/README.md` — dataset v1.1 actual (v1 archivo), runner A/B/C, métricas, caveats, límites y baseline real.
-- `internal/bench/locomo/README.md` — external retrieval-only LoCoMo benchmark (black-box against the installed `openlore` binary via MCP stdio), dataset provenance, metric definitions, caveats and the committed baseline in `internal/bench/locomo/reports/locomo-retrieval-v1.{json,md}`.
-- `internal/bench/locomo/articles/agent-memory-locomo-retrieval-comparison.md` — comparación con el benchmark externo AgentMemory (reglas complete-evidence sobre el mismo set de 1.531 preguntas, cortes `five`/400/1.200 tokens) y reporte v2 en `internal/bench/locomo/reports/locomo-retrieval-v2.{json,md}`.
-- `docs/brand/` — identidad visual (brand kit).
+- [`docs/design/v1-design.md`](docs/design/v1-design.md): architecture, data model summary, retrieval and MCP contract.
+- [`docs/design/db-model/`](docs/design/db-model/): database model diagram (Excalidraw + PNG) and decisions.
+- [`docs/plan/`](docs/plan/): original plan (vision, architecture, V1, benchmark, roadmap).
+- [`docs/brand/`](docs/brand/): brand guide and asset kit.
+- [`skills/openlore/SKILL.md`](skills/openlore/SKILL.md): usage skill and protocol for agents.
+- [`internal/evals/README.md`](internal/evals/README.md): v1.1 dataset, runner, metrics, caveats and baseline.
+- [`internal/bench/locomo/`](internal/bench/locomo/): external LoCoMo benchmark, reports and comparison article.
+
+## Development
+
+```sh
+# Tests (offline)
+CGO_ENABLED=0 go test ./...
+
+# Real embedding model test (downloads the model to the cache)
+OPENLORE_TEST_EMBEDDINGS=1 CGO_ENABLED=0 go test ./...
+```
+
+Go 1.27.5 is required. Linux builds dynamically link glibc (see the note in Build from source).
+
+## Limits in v0.1.0
+
+Out of scope for v0.1.0: LLM extractor, reranker, ANN index, entity graph, HTTP server with tokens, dreaming/self-improvement, and aldea. See the non-goals in [`docs/design/v1-design.md`](docs/design/v1-design.md) for the full list.
