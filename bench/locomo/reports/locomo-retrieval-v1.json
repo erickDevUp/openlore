@@ -1,0 +1,236 @@
+{
+  "schema_version": 1,
+  "metadata": {
+    "generated_at": "2026-12-22T03:50:25Z",
+    "dataset": {
+      "name": "locomo10",
+      "source": "snap-research/locomo",
+      "url": "https://raw.githubusercontent.com/snap-research/locomo/cbfbc1dba6bc53d00625212a0f22d55ffee7c1fc/data/locomo10.json",
+      "commit": "cbfbc1dba6bc53d00625212a0f22d55ffee7c1fc",
+      "sha256": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
+      "bytes": 2805274
+    },
+    "openlore_version": "openlore dev",
+    "openlore_binary_sha256": "87e3e13858bc5da7aedab61deb8210eed0e446c0207046d4f4fd91f13fd07a1c",
+    "model": {
+      "name": "intfloat/multilingual-e5-small",
+      "bank_mode": "hybrid default (new bank on fresh DB; no explicit config)"
+    },
+    "top_k": 10,
+    "limit": 10,
+    "excluded_categories": [
+      5
+    ],
+    "counts": {
+      "conversations": 10,
+      "sessions": 272,
+      "turns_ingested": 5882,
+      "questions_total": 1986,
+      "excluded_category_5": 446,
+      "questions_considered": 1540,
+      "questions_scored": 1536,
+      "questions_excluded": 4,
+      "unresolved_evidence_tokens": 4,
+      "unresolved_evidence_questions": 4
+    },
+    "runtime_seconds": 1258.816980567,
+    "host": {
+      "goos": "linux",
+      "goarch": "amd64"
+    }
+  },
+  "overall": {
+    "questions": 1536,
+    "recall_at_1": 0.13404511070526695,
+    "recall_at_3": 0.26061512633778255,
+    "recall_at_10": 0.42407810405570046,
+    "mrr": 0.23993701430224848,
+    "ndcg_at_10": 0.27366172582362075
+  },
+  "by_category": {
+    "1": {
+      "name": "multi-hop",
+      "questions": 282,
+      "recall_at_1": 0.01794310890055571,
+      "recall_at_3": 0.048953312251184586,
+      "recall_at_10": 0.13501824219909328,
+      "mrr": 0.1074805808848362,
+      "ndcg_at_10": 0.08876538777355499
+    },
+    "2": {
+      "name": "temporal",
+      "questions": 321,
+      "recall_at_1": 0.15784008307372793,
+      "recall_at_3": 0.3245067497403945,
+      "recall_at_10": 0.551142263759086,
+      "mrr": 0.2889964396973743,
+      "ndcg_at_10": 0.3420642729267941
+    },
+    "3": {
+      "name": "open-domain",
+      "questions": 92,
+      "recall_at_1": 0.08152173913043478,
+      "recall_at_3": 0.10326086956521739,
+      "recall_at_10": 0.15824808184143224,
+      "mrr": 0.12563405797101448,
+      "ndcg_at_10": 0.12183691477621089
+    },
+    "4": {
+      "name": "single-hop",
+      "questions": 841,
+      "recall_at_1": 0.16963931827189851,
+      "recall_at_3": 0.3244153785176377,
+      "recall_at_10": 0.501585414189457,
+      "mrr": 0.27813024932525526,
+      "ndcg_at_10": 0.32616045629491813
+    }
+  },
+  "by_conversation": {
+    "conv-26": {
+      "questions": 150,
+      "recall_at_1": 0.07666666666666666,
+      "recall_at_3": 0.17666666666666667,
+      "recall_at_10": 0.35,
+      "mrr": 0.15473280423280422,
+      "ndcg_at_10": 0.19738020890585412
+    },
+    "conv-30": {
+      "questions": 81,
+      "recall_at_1": 0.1111111111111111,
+      "recall_at_3": 0.1609053497942387,
+      "recall_at_10": 0.471604938271605,
+      "mrr": 0.1954585537918871,
+      "ndcg_at_10": 0.25422985188542857
+    },
+    "conv-41": {
+      "questions": 152,
+      "recall_at_1": 0.08881578947368421,
+      "recall_at_3": 0.20065789473684212,
+      "recall_at_10": 0.34923245614035087,
+      "mrr": 0.18032320384294068,
+      "ndcg_at_10": 0.21297065296623682
+    },
+    "conv-42": {
+      "questions": 199,
+      "recall_at_1": 0.14565685570710699,
+      "recall_at_3": 0.26100342984765096,
+      "recall_at_10": 0.42224615139188004,
+      "mrr": 0.24375847491425384,
+      "ndcg_at_10": 0.27454046303971513
+    },
+    "conv-43": {
+      "questions": 178,
+      "recall_at_1": 0.19288389513108617,
+      "recall_at_3": 0.3670411985018726,
+      "recall_at_10": 0.5273408239700375,
+      "mrr": 0.3268682004637062,
+      "ndcg_at_10": 0.36387590162195915
+    },
+    "conv-44": {
+      "questions": 123,
+      "recall_at_1": 0.15745257452574526,
+      "recall_at_3": 0.30582655826558264,
+      "recall_at_10": 0.4991192411924119,
+      "mrr": 0.2895728481094335,
+      "ndcg_at_10": 0.3270281006394209
+    },
+    "conv-47": {
+      "questions": 150,
+      "recall_at_1": 0.14944444444444444,
+      "recall_at_3": 0.3433333333333333,
+      "recall_at_10": 0.4322222222222222,
+      "mrr": 0.282978835978836,
+      "ndcg_at_10": 0.3056102589237601
+    },
+    "conv-48": {
+      "questions": 191,
+      "recall_at_1": 0.187783595113438,
+      "recall_at_3": 0.30558464223385695,
+      "recall_at_10": 0.4736474694589878,
+      "mrr": 0.3034405385190727,
+      "ndcg_at_10": 0.32568710559502884
+    },
+    "conv-49": {
+      "questions": 156,
+      "recall_at_1": 0.11169386169386171,
+      "recall_at_3": 0.24048174048174048,
+      "recall_at_10": 0.4018075878369996,
+      "mrr": 0.22069342694342695,
+      "ndcg_at_10": 0.25476232960326334
+    },
+    "conv-50": {
+      "questions": 156,
+      "recall_at_1": 0.08653846153846154,
+      "recall_at_3": 0.1794871794871795,
+      "recall_at_10": 0.32264957264957267,
+      "mrr": 0.1599486161986162,
+      "ndcg_at_10": 0.19458079383353186
+    }
+  },
+  "latency": {
+    "queries": 1536,
+    "mean_ms": 108.6521399739583,
+    "p50_ms": 105.651,
+    "p95_ms": 145.336
+  },
+  "excluded_questions": [
+    {
+      "sample_id": "conv-26",
+      "category": 3,
+      "question": "Would Melanie be considered a member of the LGBTQ community?",
+      "raw_evidence": [],
+      "reason": "evidence is empty"
+    },
+    {
+      "sample_id": "conv-26",
+      "category": 3,
+      "question": "Would Melanie be considered an ally to the transgender community?",
+      "raw_evidence": [],
+      "reason": "evidence is empty"
+    },
+    {
+      "sample_id": "conv-50",
+      "category": 3,
+      "question": "Would Dave prefer working on a Dodge Charger or a Subaru Forester?",
+      "raw_evidence": [],
+      "reason": "evidence is empty"
+    },
+    {
+      "sample_id": "conv-50",
+      "category": 3,
+      "question": "Based on the conversation, did Calvin and Dave have a meeting in Boston between August and November 2023? Answer in yes or no.",
+      "raw_evidence": [],
+      "reason": "evidence is empty"
+    }
+  ],
+  "unresolved_evidence": [
+    {
+      "sample_id": "conv-42",
+      "category": 1,
+      "question": "What things has Nate reccomended to Joanna?",
+      "token": "D10:19",
+      "reason": "not found in conversation turns"
+    },
+    {
+      "sample_id": "conv-42",
+      "category": 4,
+      "question": "What is one of Joanna's favorite movies?",
+      "token": "D",
+      "reason": "malformed token"
+    },
+    {
+      "sample_id": "conv-43",
+      "category": 1,
+      "question": "What authors has Tim read books from?",
+      "token": "D:11:26",
+      "reason": "malformed token"
+    },
+    {
+      "sample_id": "conv-47",
+      "category": 1,
+      "question": "What happened to John's job situation in 2022?",
+      "token": "D4:36",
+      "reason": "not found in conversation turns"
+    }
+  ]
+}

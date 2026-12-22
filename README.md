@@ -238,4 +238,5 @@ The full MCP tool contract and usage protocol are in
 - `docs/design/db-model/` — modelo de BD V1 (diagrama Excalidraw, PNG y README con leyenda y decisiones).
 - `docs/design/v1-design.md` — diseño V1 implementado (arquitectura, contrato MCP, retrieval, skill).
 - `evals/README.md` — dataset v1.1 actual (v1 archivo), runner A/B/C, métricas, caveats, límites y baseline real.
+- `bench/locomo/README.md` — external retrieval-only LoCoMo benchmark (black-box against the installed `openlore` binary via MCP stdio), dataset provenance, metric definitions, caveats and the committed baseline in `bench/locomo/reports/locomo-retrieval-v1.{json,md}`.
 - `brand/` — identidad visual (brand kit).
