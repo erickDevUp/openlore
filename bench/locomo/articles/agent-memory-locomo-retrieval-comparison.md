@@ -93,6 +93,10 @@ not the latency stat. Run details (binary SHA-256 `0b75c8d6...`, dataset `79fa87
   is a small sample. v2 excludes 9 questions; v1 scored 1,536 with canonical resolution (v1 report
   untouched). Cutoffs use the exact pinned Qwen3-0.6B asset. OpenLore is a beta; baseline, not finish line.
 
+## What comes next
+
+Candidates for future runs (same rules, new dated report and row appended): multi-hop and open-domain coverage, short-budget ranking (5 results / 400 tokens), and lower `limit: 100` latency. This slice is additive measurement tooling only; engine changes are separate.
+
 ## Historical improvement log
 
 Reports are immutable dated snapshots; future improvements append new dated reports and rows here,
