@@ -200,14 +200,22 @@ tables are in [`reports/locomo-retrieval-v2.md`](reports/locomo-retrieval-v2.md)
 | System | Source | 1,200 tokens | 400 tokens | 5 results |
 | --- | --- | --- | --- | --- |
 | OpenLore | this repo (v2) | 877 (57.28%) | 662 (43.24%) | 457 (29.85%) |
-| AgentMemory (hybrid) | external snapshot | 1,111 (72.57%) | 917 (59.90%) | 770 (50.29%) |
 | Mem0 | external snapshot | 1,081 (70.61%) | 914 (59.70%) | 822 (53.69%) |
-| LangGraph | external snapshot | 1,055 (68.91%) | 833 (54.41%) | 671 (43.83%) |
+| LangGraph InMemoryStore | external snapshot | 1,055 (68.91%) | 833 (54.41%) | 671 (43.83%) |
 | Supermemory | external snapshot | 1,035 (67.60%) | 850 (55.52%) | 680 (44.42%) |
 | Hindsight | external snapshot | 952 (62.18%) | 555 (36.25%) | 350 (22.86%) |
-| their `sqlite` baseline | external snapshot | 939 (61.33%) | 768 (50.16%) | 655 (42.78%) |
+| SQLite FTS5 (keyword baseline) | external snapshot | 939 (61.33%) | 768 (50.16%) | 655 (42.78%) |
 
 All figures are out of the same 1,531-question set.
+
+System definitions from the run record: `LangGraph InMemoryStore` = LangGraph InMemoryStore
+(`langgraph-checkpoint 4.3.2`), one item per turn or passage, BGE cosine search within one namespace at a
+time. `SQLite FTS5 (keyword baseline)` = SQLite FTS5 full-text baseline (Porter stemming, OR query, rank
+then row ID).
+
+The committed immutable [`reports/locomo-retrieval-v2.{json,md}`](reports/locomo-retrieval-v2.md) still
+contains the complete external snapshot, including the AgentMemory (hybrid) row (1,111 / 917 / 770); the
+presentation table above omits that row by explicit owner presentation choice, and the report is unmodified.
 
 ## Report history policy
 

@@ -13,9 +13,10 @@ improvement runs the same rules and appends a new dated report and row, so progr
 On 2026-12-12 AgentMemory published a **retrieval-only** comparison over LoCoMo (10 conversations, 5,882
 turns, 1,531 questions): the text a memory system puts in the prompt must contain **every cited evidence
 turn in full**; no LLM answerer or judge is involved, so this is not LoCoMo QA F1 and not a vendor "J"
-score. External systems (AgentMemory hybrid/lexical, Mem0, LangGraph, Supermemory, Hindsight, SQLite FTS5)
-returned up to 100 passages each, scored at first 5 results (`five`), first 400 tokens (`short`) and first
-1,200 tokens (`long`).
+score. The external run covered AgentMemory's own hybrid/lexical builds plus Mem0, LangGraph InMemoryStore,
+Supermemory, Hindsight and a SQLite FTS5 baseline; the tables below compare OpenLore against the five other
+external systems. Systems returned up to 100 passages each, scored at first 5 results (`five`), first 400
+tokens (`short`) and first 1,200 tokens (`long`).
 
 ## Rules we replicated
 
@@ -43,33 +44,33 @@ SHA-256 `910b5cf12a143dceca802b1c85fc888006e6441c9047c2f0a316ae1ee0342519`), re-
 | System | Source | 1,200 tokens | 400 tokens | 5 results |
 | --- | --- | --- | --- | --- |
 | **OpenLore** | this report (v2) | **877 (57.28%)** | **662 (43.24%)** | **457 (29.85%)** |
-| AgentMemory (hybrid) | external snapshot | 1,111 (72.57%) | 917 (59.90%) | 770 (50.29%) |
 | Mem0 | external snapshot | 1,081 (70.61%) | 914 (59.70%) | 822 (53.69%) |
-| LangGraph | external snapshot | 1,055 (68.91%) | 833 (54.41%) | 671 (43.83%) |
+| LangGraph InMemoryStore | external snapshot | 1,055 (68.91%) | 833 (54.41%) | 671 (43.83%) |
 | Supermemory | external snapshot | 1,035 (67.60%) | 850 (55.52%) | 680 (44.42%) |
 | Hindsight | external snapshot | 952 (62.18%) | 555 (36.25%) | 350 (22.86%) |
-| their `sqlite` baseline | external snapshot | 939 (61.33%) | 768 (50.16%) | 655 (42.78%) |
+| SQLite FTS5 (keyword baseline) | external snapshot | 939 (61.33%) | 768 (50.16%) | 655 (42.78%) |
 
-OpenLore trails all six published systems at 1,200 tokens (closest: their SQLite baseline, −62 hits /
-−4.05 pp; AgentMemory hybrid, −234 / −15.28 pp) and sits above only Hindsight at 400 tokens and 5 results
-(+107 / +6.99 pp). Coverage grows with the budget: 457 → 662 → 877 hits (+205 five→short, +215 short→long).
+_System definitions from the run record:_ `LangGraph InMemoryStore`: LangGraph InMemoryStore (`langgraph-checkpoint 4.3.2`), one item per turn or passage, BGE cosine search within one namespace at a time. `SQLite FTS5 (keyword baseline)`: SQLite FTS5 full-text baseline (Porter stemming, OR query, rank then row ID).
+
+OpenLore trails all five external systems shown at 1,200 tokens (closest: SQLite FTS5 (keyword baseline),
+−62 hits / −4.05 pp) and sits above only Hindsight at 400 tokens and 5 results (+107 / +6.99 pp). Coverage
+grows with the budget: 457 → 662 → 877 hits (+205 five→short, +215 short→long).
 
 ## Per-category reading (long cutoff, 1,200 tokens)
 
-| Category | Questions | OpenLore | AgentMemory hybrid | Best external |
-| --- | --- | --- | --- | --- |
-| single-hop | 840 | 602 (71.67%) | 726 (86.43%) | 726 (86.43%) |
-| temporal | 320 | 218 (68.12%) | 256 (80.00%) | 262 (81.88%, Mem0) |
-| multi-hop | 279 | 37 (13.26%) | 93 (33.33%) | 97 (34.77%, Mem0) |
-| open-domain | 92 | 20 (21.74%) | 36 (39.13%) | 42 (45.65%, LangGraph) |
+| Category | Questions | OpenLore | Best external |
+| --- | --- | --- | --- |
+| single-hop | 840 | 602 (71.67%) | 682 (81.19%, Mem0) |
+| temporal | 320 | 218 (68.12%) | 262 (81.88%, Mem0) |
+| multi-hop | 279 | 37 (13.26%) | 97 (34.77%, Mem0) |
+| open-domain | 92 | 20 (21.74%) | 42 (45.65%, LangGraph InMemoryStore) |
 
-- **Single-hop** is our strongest: 602/840, 6 hits behind Hindsight (608) and 23 behind SQLite (625) at
-  long, though 14.76 pp behind AgentMemory hybrid; at short/five we beat only Hindsight. **Temporal**
-  is last of the seven at long (218/320, 4.38 pp behind SQLite's 232) and above only Hindsight at five (121/320, 37.81%).
+- **Single-hop** is our strongest: 602/840, 6 hits behind Hindsight (608) and 23 behind SQLite FTS5 (625) at
+  long; at short/five we beat only Hindsight. **Temporal**
+  is last of the six shown at long (218/320, 4.38 pp behind SQLite FTS5's 232) and above only Hindsight at five (121/320, 37.81%).
 - **Multi-hop** is our clearest weakness: 37/279 (13.26%) at long, 15 (5.38%) at short, 4 (1.43%) at
-  five. Best external is Mem0 at 97/279 (34.77%); we trail it by −60 hits / −21.51 pp (AgentMemory
-  hybrid 93/279 is −56 / −20.07 pp; SQLite 57/279 is −20 / −7.17 pp).
-- **Open-domain**: 20/92 (21.74%) at long vs SQLite 25 (27.17%) and AgentMemory hybrid 36 (39.13%).
+  five. Best external is Mem0 at 97/279 (34.77%); we trail it by −60 hits / −21.51 pp (SQLite FTS5 57/279 is −20 / −7.17 pp).
+- **Open-domain**: 20/92 (21.74%) at long vs SQLite FTS5 25 (27.17%) (closest external) and best external LangGraph InMemoryStore 42 (45.65%).
 
 ## Ranking metrics, latency and runtime
 
@@ -89,6 +90,9 @@ not the latency stat. Run details (binary SHA-256 `0b75c8d6...`, dataset `79fa87
 - External rows are a published snapshot (2026-12-12), not re-run by us. Same rules, different systems:
   OpenLore returns one turn per memory item (raw turn text, no chunking, passage expansion or reranking);
   external systems use their own chunking/expansion, so this is not an equal-retrieval-unit comparison.
+- The committed immutable [`locomo-retrieval-v2.{json,md}`](../reports/locomo-retrieval-v2.md) retains the
+  complete external snapshot, including the AgentMemory (hybrid) row (1,111 / 917 / 770 at 1,200 / 400 / 5).
+  The presentation tables above omit that row by explicit owner presentation choice; the report is unmodified.
 - Retrieval-only and text-only: no LLM judge, no QA F1; 1,226 image captions ignored; 10 conversations
   is a small sample. v2 excludes 9 questions; v1 scored 1,536 with canonical resolution (v1 report
   untouched). Cutoffs use the exact pinned Qwen3-0.6B asset. OpenLore is a beta; baseline, not finish line.
