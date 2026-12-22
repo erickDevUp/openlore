@@ -65,7 +65,7 @@ OpenLore trails all six published systems at 1,200 tokens (closest: their SQLite
 
 - **Single-hop** is our strongest: 602/840, 6 hits behind Hindsight (608) and 23 behind SQLite (625) at
   long, though 14.76 pp behind AgentMemory hybrid; at short/five we beat only Hindsight. **Temporal**
-  is mid-pack at long (4.38 pp behind SQLite) and weakest at five (121/320, 37.81%).
+  is last of the seven at long (218/320, 4.38 pp behind SQLite's 232) and above only Hindsight at five (121/320, 37.81%).
 - **Multi-hop** is our clearest weakness: 37/279 (13.26%) at long, 15 (5.38%) at short, 4 (1.43%) at
   five. Best external is Mem0 at 97/279 (34.77%); we trail it by −60 hits / −21.51 pp (AgentMemory
   hybrid 93/279 is −56 / −20.07 pp; SQLite 57/279 is −20 / −7.17 pp).
