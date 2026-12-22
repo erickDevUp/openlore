@@ -99,8 +99,11 @@ activa con `OPENLORE_TEST_EMBEDDINGS=1`.
 
 ## Build / installation
 
-Requires Go 1.27.5 and builds with `CGO_ENABLED=0` (single static, pure-Go
-binary; no cgo, Docker or Homebrew).
+Requires Go 1.27.5 and builds with `CGO_ENABLED=0` (single pure-Go binary
+built with `CGO_ENABLED=0`; no Docker or Homebrew). Note: on Linux the current
+build dynamically links glibc (`libc.so.6`, `libpthread.so.0`, `libdl.so.2`;
+interpreter `/lib64/ld-linux-x86-64.so.2`), so glibc-based Linux is required;
+it is not a static or musl/Alpine binary.
 
 ```sh
 # Local build

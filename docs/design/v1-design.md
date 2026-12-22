@@ -16,7 +16,9 @@ HTTP server con tokens, dreaming/self-improvement, aldea.
 
 ## 2. Arquitectura
 
-Binarios pure Go, sin cgo (`CGO_ENABLED=0`):
+Binarios pure Go, sin cgo (`CGO_ENABLED=0`); on Linux the current build
+dynamically links glibc (glibc-based Linux required; not a static/musl-Alpine
+binary):
 
 - `openlore mcp` — servidor MCP por stdio (interfaz principal de agentes).
 - `openlore kb import <archivo|carpeta>` — carga manual de KB (operador).
