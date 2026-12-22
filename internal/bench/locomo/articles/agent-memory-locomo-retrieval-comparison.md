@@ -14,8 +14,8 @@ On 2026-12-12 AgentMemory published a **retrieval-only** comparison over LoCoMo 
 turns, 1,531 questions): the text a memory system puts in the prompt must contain **every cited evidence
 turn in full**; no LLM answerer or judge is involved, so this is not LoCoMo QA F1 and not a vendor "J"
 score. The external run covered AgentMemory's own hybrid/lexical builds plus Mem0, LangGraph InMemoryStore,
-Supermemory, Hindsight and a SQLite FTS5 baseline; the tables below compare OpenLore against the five other
-external systems. Systems returned up to 100 passages each, scored at first 5 results (`five`), first 400
+Supermemory, Hindsight and a SQLite FTS5 baseline; the tables below compare OpenLore against Engram and the five
+external published-snapshot systems. Systems returned up to 100 passages each, scored at first 5 results (`five`), first 400
 tokens (`short`) and first 1,200 tokens (`long`).
 
 ## Rules we replicated
@@ -36,14 +36,16 @@ tokens (`short`) and first 1,200 tokens (`long`).
 
 ## Results vs the external published snapshot
 
-All counts are hits out of 1,531. OpenLore is our v2 run; other rows are the **external published
-snapshot from 2026-12-12, not re-run by us** (<https://www.agent-memory.dev/research/locomo-retrieval>;
+All counts are hits out of 1,531. OpenLore is our v2 run; Engram (v3.8.0 default) is our separate isolated
+run from this report (no tuning); the remaining rows are the **external published snapshot from 2026-12-12,
+not re-run by us** (<https://www.agent-memory.dev/research/locomo-retrieval>;
 run record <https://www.agent-memory.dev/comparison-runs.json>, revision `b1bf403b4a255fe4e617e3639e28fa17106edd61`,
 SHA-256 `910b5cf12a143dceca802b1c85fc888006e6441c9047c2f0a316ae1ee0342519`), re-verified before publishing.
 
 | System | Source | 1,200 tokens | 400 tokens | 5 results |
 | --- | --- | --- | --- | --- |
 | **OpenLore** | this report (v2) | **877 (57.28%)** | **662 (43.24%)** | **457 (29.85%)** |
+| Engram (v3.8.0 default) | this report (isolated run; no tuning) | 0 (0.00%) | 0 (0.00%) | 0 (0.00%) |
 | Mem0 | external snapshot | 1,081 (70.61%) | 914 (59.70%) | 822 (53.69%) |
 | LangGraph InMemoryStore | external snapshot | 1,055 (68.91%) | 833 (54.41%) | 671 (43.83%) |
 | Supermemory | external snapshot | 1,035 (67.60%) | 850 (55.52%) | 680 (44.42%) |
@@ -52,22 +54,23 @@ SHA-256 `910b5cf12a143dceca802b1c85fc888006e6441c9047c2f0a316ae1ee0342519`), re-
 
 _System definitions from the run record:_ `LangGraph InMemoryStore`: LangGraph InMemoryStore (`langgraph-checkpoint 4.3.2`), one item per turn or passage, BGE cosine search within one namespace at a time. `SQLite FTS5 (keyword baseline)`: SQLite FTS5 full-text baseline (Porter stemming, OR query, rank then row ID).
 
-OpenLore trails all five external systems shown at 1,200 tokens (closest: SQLite FTS5 (keyword baseline),
-−62 hits / −4.05 pp) and sits above only Hindsight at 400 tokens and 5 results (+107 / +6.99 pp). Coverage
+OpenLore trails the five published-snapshot systems at 1,200 tokens (closest: SQLite FTS5 (keyword baseline),
+−62 hits / −4.05 pp) and sits above only Hindsight and Engram at 400 tokens and 5 results (+107 / +6.99 pp vs
+Hindsight; Engram scores 0/1,531 across cutoffs). Coverage
 grows with the budget: 457 → 662 → 877 hits (+205 five→short, +215 short→long).
 
 ## Per-category reading (long cutoff, 1,200 tokens)
 
-| Category | Questions | OpenLore | Best external |
-| --- | --- | --- | --- |
-| single-hop | 840 | 602 (71.67%) | 682 (81.19%, Mem0) |
-| temporal | 320 | 218 (68.12%) | 262 (81.88%, Mem0) |
-| multi-hop | 279 | 37 (13.26%) | 97 (34.77%, Mem0) |
-| open-domain | 92 | 20 (21.74%) | 42 (45.65%, LangGraph InMemoryStore) |
+| Category | Questions | OpenLore | Engram (v3.8.0 default) | Best external |
+| --- | --- | --- | --- | --- |
+| single-hop | 840 | 602 (71.67%) | 0 (0.00%) | 682 (81.19%, Mem0) |
+| temporal | 320 | 218 (68.12%) | 0 (0.00%) | 262 (81.88%, Mem0) |
+| multi-hop | 279 | 37 (13.26%) | 0 (0.00%) | 97 (34.77%, Mem0) |
+| open-domain | 92 | 20 (21.74%) | 0 (0.00%) | 42 (45.65%, LangGraph InMemoryStore) |
 
 - **Single-hop** is our strongest: 602/840, 6 hits behind Hindsight (608) and 23 behind SQLite FTS5 (625) at
-  long; at short/five we beat only Hindsight. **Temporal**
-  is last of the six shown at long (218/320, 4.38 pp behind SQLite FTS5's 232) and above only Hindsight at five (121/320, 37.81%).
+  long; at short/five we beat only Hindsight and Engram. **Temporal**
+  is last of the six shown (OpenLore + five published-snapshot systems) at long (218/320, 4.38 pp behind SQLite FTS5's 232) and above only Hindsight and Engram at five (121/320, 37.81%).
 - **Multi-hop** is our clearest weakness: 37/279 (13.26%) at long, 15 (5.38%) at short, 4 (1.43%) at
   five. Best external is Mem0 at 97/279 (34.77%); we trail it by −60 hits / −21.51 pp (SQLite FTS5 57/279 is −20 / −7.17 pp).
 - **Open-domain**: 20/92 (21.74%) at long vs SQLite FTS5 25 (27.17%) (closest external) and best external LangGraph InMemoryStore 42 (45.65%).
@@ -87,7 +90,8 @@ not the latency stat. Run details (binary SHA-256 `0b75c8d6...`, dataset `79fa87
 
 ## Caveats
 
-- External rows are a published snapshot (2026-12-12), not re-run by us. Same rules, different systems:
+- The external-snapshot rows come from a published snapshot (2026-12-12), not re-run by us; Engram is our
+  separate isolated run above. Same rules, different systems:
   OpenLore returns one turn per memory item (raw turn text, no chunking, passage expansion or reranking);
   external systems use their own chunking/expansion, so this is not an equal-retrieval-unit comparison.
 - The committed immutable [`locomo-retrieval-v2.{json,md}`](../reports/locomo-retrieval-v2.md) retains the
