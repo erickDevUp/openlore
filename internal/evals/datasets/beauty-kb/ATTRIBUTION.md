@@ -2,7 +2,7 @@
 
 Source: `beauty-chat-agent` repository, `knowledge/activos/*.md`.
 Adapted for OpenLore V1 evaluation as a fixed, versioned KB corpus in
-`evals/datasets/v1.1/cases.jsonl` (one document per active ingredient). Content is
+`internal/evals/datasets/v1.1/cases.jsonl` (one document per active ingredient). Content is
 kept as reference data for the retrieval-only benchmark; the same corpus is
 retained in the archived v1 dataset. No LLM judge is used.
 

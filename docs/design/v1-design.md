@@ -36,8 +36,8 @@ cmd/openlore-evals/    runner de evals A/B/C
 internal/features/     banks, embeddings, events, knowledge, memory, tags
 internal/mcp/          protocolo JSON-RPC 2.0 stdio + tools V1
 internal/infra/        embeddings (hugot), sqlite (driver pure-Go + migraciones)
+internal/evals/        datasets/ (v1.1 actual, v1 archivo), reports/, README
 docs/                  plan/, design/
-evals/                 datasets/ (v1.1 actual, v1 archivo), reports/, README
 ```
 
 Las features exponen contratos; `infra` los implementa. La identidad y permisos
@@ -196,9 +196,9 @@ Resuelto en V1:
 - Modelo de embeddings: `intfloat/multilingual-e5-small` (dim 384) pure-Go con
   hugot/GoMLX; único id aceptado en V1 (ver §3).
 - Dataset y métricas de evals: dataset v1.1 actual
-  (`evals/datasets/v1.1/cases.jsonl`) con pools expandidos; Recall@1/3/10, MRR
-  y nDCG@10; baseline v1.1 en `evals/reports/v1.1-baseline.{json,md}`; v1 queda
-  como archivo histórico congelado. Ver `evals/README.md`.
+  (`internal/evals/datasets/v1.1/cases.jsonl`) con pools expandidos; Recall@1/3/10, MRR
+  y nDCG@10; baseline v1.1 en `internal/evals/reports/v1.1-baseline.{json,md}`; v1 queda
+  como archivo histórico congelado. Ver `internal/evals/README.md`.
 - El umbral de abstención no se calibra en V1: el benchmark es retrieval-only y
   no define métrica de rechazo (out-of-corpus no tiene pass/fail).
 

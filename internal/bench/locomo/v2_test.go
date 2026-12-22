@@ -325,7 +325,7 @@ func TestV2StubEndToEnd(t *testing.T) {
 		"## Unresolved evidence",
 		"D02:01",
 		"D9:9",
-		"bench/locomo/README.md",
+		"internal/bench/locomo/README.md",
 	} {
 		if !strings.Contains(md, want) {
 			t.Errorf("markdown report missing %q", want)

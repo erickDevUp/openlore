@@ -52,7 +52,7 @@ func TestHelpListsFlagsAndDefaults(t *testing.T) {
 	for _, want := range []string{
 		"openlore-evals", "Systems:", "A  no memory", "B  FTS5-only", "C  hybrid",
 		"-cases", "-out", "-name", "-systems", "-model-cache", "-format",
-		"evals/datasets/v1.1/cases.jsonl", "evals/reports", "v1.1-baseline",
+		"internal/evals/datasets/v1.1/cases.jsonl", "internal/evals/reports", "v1.1-baseline",
 		"json,md", "OPENLORE_MODEL_CACHE",
 	} {
 		if !strings.Contains(help, want) {

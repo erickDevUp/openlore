@@ -64,7 +64,7 @@ func sampleReport() *Report {
 				File: "onnx/model.onnx",
 			},
 			Dataset: DatasetInfo{
-				Path:         "evals/datasets/v1.1/cases.jsonl",
+				Path:         "internal/evals/datasets/v1.1/cases.jsonl",
 				SHA256:       "deadbeef",
 				Cases:        2,
 				ByOrigin:     map[string]int{"own": 2},
@@ -92,7 +92,7 @@ func TestRenderMarkdownSectionsAndTables(t *testing.T) {
 		"`2026-12-21T15:00:00Z`",
 		"`abc123def` (dirty: false)",
 		"`intfloat/multilingual-e5-small` (dim 384, file `onnx/model.onnx`)",
-		"`evals/datasets/v1.1/cases.jsonl` sha256 `deadbeef` — 2 cases",
+		"`internal/evals/datasets/v1.1/cases.jsonl` sha256 `deadbeef` — 2 cases",
 		"origin: own=2",
 		"language: en=1, es=1",
 		"cross-lingual: 1; out-of-corpus: 1",
@@ -177,7 +177,7 @@ func TestWriteReportsJSONAndMarkdown(t *testing.T) {
 		decoded.Metadata.Model.Name != "intfloat/multilingual-e5-small" ||
 		decoded.Metadata.Model.Dim != 384 ||
 		decoded.Metadata.Model.File != "onnx/model.onnx" ||
-		decoded.Metadata.Dataset.Path != "evals/datasets/v1.1/cases.jsonl" ||
+		decoded.Metadata.Dataset.Path != "internal/evals/datasets/v1.1/cases.jsonl" ||
 		decoded.Metadata.Dataset.SHA256 != "deadbeef" ||
 		decoded.Metadata.Dataset.Cases != 2 ||
 		decoded.Metadata.Dataset.CrossLingual != 1 ||

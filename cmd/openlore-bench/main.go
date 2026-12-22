@@ -13,10 +13,10 @@ import (
 
 const (
 	defaultOpenLore  = "openlore"
-	defaultOutJSON   = "bench/locomo/reports/locomo-retrieval.json"
-	defaultOutMD     = "bench/locomo/reports/locomo-retrieval.md"
-	defaultOutJSONV2 = "bench/locomo/reports/locomo-retrieval-v2.json"
-	defaultOutMDV2   = "bench/locomo/reports/locomo-retrieval-v2.md"
+	defaultOutJSON   = "internal/bench/locomo/reports/locomo-retrieval.json"
+	defaultOutMD     = "internal/bench/locomo/reports/locomo-retrieval.md"
+	defaultOutJSONV2 = "internal/bench/locomo/reports/locomo-retrieval-v2.json"
+	defaultOutMDV2   = "internal/bench/locomo/reports/locomo-retrieval-v2.md"
 )
 
 func main() {
@@ -238,8 +238,8 @@ func printLocomoV2Usage(w io.Writer) {
 	fmt.Fprintln(w, "  OPENLORE_MODEL_CACHE=/tmp/openlore-models \\")
 	fmt.Fprintln(w, "    openlore-bench locomo-v2 --dataset /tmp/locomo10.json \\")
 	fmt.Fprintln(w, "      --tokenizer /tmp/qwen3-tokenizer/tokenizer.json \\")
-	fmt.Fprintln(w, "      --out-json bench/locomo/reports/locomo-retrieval-v2.json \\")
-	fmt.Fprintln(w, "      --out-md bench/locomo/reports/locomo-retrieval-v2.md")
+	fmt.Fprintln(w, "      --out-json internal/bench/locomo/reports/locomo-retrieval-v2.json \\")
+	fmt.Fprintln(w, "      --out-md internal/bench/locomo/reports/locomo-retrieval-v2.md")
 }
 
 func printLocomoUsage(w io.Writer) {
@@ -265,6 +265,6 @@ func printLocomoUsage(w io.Writer) {
 	fmt.Fprintln(w, "Example:")
 	fmt.Fprintln(w, "  OPENLORE_MODEL_CACHE=/tmp/openlore-models \\")
 	fmt.Fprintln(w, "    openlore-bench locomo --dataset /tmp/locomo10.json \\")
-	fmt.Fprintln(w, "      --out-json bench/locomo/reports/locomo-retrieval-v2.json \\")
-	fmt.Fprintln(w, "      --out-md bench/locomo/reports/locomo-retrieval-v2.md")
+	fmt.Fprintln(w, "      --out-json internal/bench/locomo/reports/locomo-retrieval-v2.json \\")
+	fmt.Fprintln(w, "      --out-md internal/bench/locomo/reports/locomo-retrieval-v2.md")
 }

@@ -8,4 +8,4 @@ Métricas: Recall@1/3/10, MRR, nDCG@10, fugas entre banks (0), latencia p50/p95,
 Dataset actual v1.1: 70 casos (50 propios + 20 adaptados de Beauty, 4 out-of-corpus) con pools expandidos; v1 queda como archivo histórico. Sin juez LLM en V1.
 
 Idiomas: casos en español e inglés (mínimo) + cross-lingual (pregunta en un idioma, evidencia en otro).
-El reporte separa métricas por idioma, categoría, language x category y cross-lingual (y cross-lingual por categoría); cada caso tiene `lang` (y `query_lang`/`evidence_lang` opcionales). Baseline real y caveats completos en `evals/README.md` y `evals/reports/v1.1-baseline.{json,md}`.
+El reporte separa métricas por idioma, categoría, language x category y cross-lingual (y cross-lingual por categoría); cada caso tiene `lang` (y `query_lang`/`evidence_lang` opcionales). Baseline real y caveats completos en `internal/evals/README.md` y `internal/evals/reports/v1.1-baseline.{json,md}`.

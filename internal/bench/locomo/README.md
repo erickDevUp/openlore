@@ -51,8 +51,8 @@ OPENLORE_MODEL_CACHE=/tmp/openlore-models go run ./cmd/openlore-bench locomo-v2 
   --openlore /tmp/openlore/openlore \
   --dataset /tmp/locomo/locomo10.json \
   --tokenizer /tmp/qwen3-tokenizer/tokenizer.json \
-  --out-json bench/locomo/reports/locomo-retrieval-v2.json \
-  --out-md bench/locomo/reports/locomo-retrieval-v2.md \
+  --out-json internal/bench/locomo/reports/locomo-retrieval-v2.json \
+  --out-md internal/bench/locomo/reports/locomo-retrieval-v2.md \
   --work-dir /tmp/openlore-locomo-work
 ```
 
@@ -66,8 +66,8 @@ Flags (v2; v1 has the same flags without `--tokenizer`):
 - `--tokenizer <path>`: Qwen3-0.6B `tokenizer.json` path outside the repo
   (required for v2; expected revision `c1899de289a04d12100db370d81485cdf75e47ca`).
 - `--out-json <path>`, `--out-md <path>`: report paths (v2 defaults
-  `bench/locomo/reports/locomo-retrieval-v2.{json,md}`; v1 defaults
-  `bench/locomo/reports/locomo-retrieval.{json,md}`).
+  `internal/bench/locomo/reports/locomo-retrieval-v2.{json,md}`; v1 defaults
+  `internal/bench/locomo/reports/locomo-retrieval.{json,md}`).
 - `--work-dir <dir>`: optional base directory for per-conversation temp SQLite
   DBs (default OS temp dir). Each conversation's temp dir is removed afterwards.
 - `-h`, `--help`: usage.
@@ -220,7 +220,10 @@ presentation table above omits that row by explicit owner presentation choice, a
 ## Report history policy
 
 Committed reports are **immutable dated snapshots**: never overwrite or
-regenerate an existing report file. A new run always writes new files (for
+regenerate an existing report file. They keep the generated metadata and
+footer link paths recorded when they were produced (for example
+`bench/locomo/...` before the move into `internal/bench/locomo/`); do not edit
+existing reports to rewrite those paths. A new run always writes new files (for
 example `locomo-retrieval-v3.{json,md}`) and appends a dated row to the Runs
 table and to the comparison article's historical improvement log, so results
 over time stay comparable and auditable. Future improvements append dated

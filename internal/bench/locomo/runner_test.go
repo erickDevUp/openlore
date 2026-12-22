@@ -245,7 +245,7 @@ func TestStubEndToEnd(t *testing.T) {
 		"## Overall", "## By category", "## Latency", "## By conversation",
 		"multi-hop", "temporal", "open-domain", "single-hop",
 		"conv-test", "What is Bob's favorite color?", "D9:9",
-		"bench/locomo/README.md",
+		"internal/bench/locomo/README.md",
 	} {
 		if !strings.Contains(md, want) {
 			t.Errorf("markdown report missing %q", want)

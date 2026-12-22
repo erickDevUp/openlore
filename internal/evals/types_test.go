@@ -12,7 +12,7 @@ import (
 )
 
 func TestDatasetV1ValidatesAndCounts(t *testing.T) {
-	path := filepath.Join("..", "..", "evals", "datasets", "v1", "cases.jsonl")
+	path := filepath.Join("datasets", "v1", "cases.jsonl")
 	cases, err := LoadCases(path)
 	if err != nil {
 		t.Fatalf("LoadCases(%s): %v", path, err)
@@ -79,7 +79,7 @@ func TestDatasetV1ValidatesAndCounts(t *testing.T) {
 }
 
 func TestDatasetV1ExpectedDocRefsResolveToChunks(t *testing.T) {
-	path := filepath.Join("..", "..", "evals", "datasets", "v1", "cases.jsonl")
+	path := filepath.Join("datasets", "v1", "cases.jsonl")
 	cases, err := LoadCases(path)
 	if err != nil {
 		t.Fatalf("LoadCases: %v", err)
@@ -125,7 +125,7 @@ func TestDatasetV1ExpectedDocRefsResolveToChunks(t *testing.T) {
 }
 
 func TestBeautyDatasetHasCopiedDocsAttribution(t *testing.T) {
-	root := filepath.Join("..", "..", "evals", "datasets", "beauty-kb")
+	root := filepath.Join("datasets", "beauty-kb")
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		t.Fatalf("ReadDir(%s): %v", root, err)
@@ -321,8 +321,8 @@ func TestLoadCasesErrors(t *testing.T) {
 }
 
 func TestDatasetV11CompositionAndPools(t *testing.T) {
-	v1Path := filepath.Join("..", "..", "evals", "datasets", "v1", "cases.jsonl")
-	v11Path := filepath.Join("..", "..", "evals", "datasets", "v1.1", "cases.jsonl")
+	v1Path := filepath.Join("datasets", "v1", "cases.jsonl")
+	v11Path := filepath.Join("datasets", "v1.1", "cases.jsonl")
 	v1, err := LoadCases(v1Path)
 	if err != nil {
 		t.Fatalf("LoadCases(v1): %v", err)
@@ -457,7 +457,7 @@ func seedMatchesFilter(rec SeedRecord, filter map[string]string) bool {
 }
 
 func TestDatasetV11ExpectedHeadingsResolve(t *testing.T) {
-	path := filepath.Join("..", "..", "evals", "datasets", "v1.1", "cases.jsonl")
+	path := filepath.Join("datasets", "v1.1", "cases.jsonl")
 	cases, err := LoadCases(path)
 	if err != nil {
 		t.Fatalf("LoadCases: %v", err)

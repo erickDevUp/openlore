@@ -50,7 +50,7 @@ Diagrama editable: `db-model.excalidraw` · Render: `db-model.png`
   default to `intfloat/multilingual-e5-small` (dim 384); old banks with nil
   embedding become hybrid only after running `openlore bank set-embedding`
   once. Referencia: `docs/design/v1-design.md` §3.
-- **Evals:** implementadas y documentadas en `evals/README.md`; baseline
-  actual v1.1 en `evals/reports/v1.1-baseline.{json,md}` con Recall@1/3/10,
+- **Evals:** implementadas y documentadas en `internal/evals/README.md`; baseline
+  actual v1.1 en `internal/evals/reports/v1.1-baseline.{json,md}` con Recall@1/3/10,
   MRR, nDCG@10, fugas, latencia y contexto; dataset v1 y reportes v1 quedan
   congelados como archivo histórico.

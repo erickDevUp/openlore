@@ -29,8 +29,8 @@ func TestHelpAndUsage(t *testing.T) {
 	help := stdout.String()
 	for _, want := range []string{
 		"--openlore", "--dataset", "--out-json", "--out-md", "--work-dir",
-		"bench/locomo/reports/locomo-retrieval.json",
-		"bench/locomo/reports/locomo-retrieval.md",
+		"internal/bench/locomo/reports/locomo-retrieval.json",
+		"internal/bench/locomo/reports/locomo-retrieval.md",
 		DatasetSHAForTest,
 		"OPENLORE_MODEL_CACHE",
 	} {
@@ -60,8 +60,8 @@ func TestLocomoV2HelpAndRequiredFlags(t *testing.T) {
 	help := stdout.String()
 	for _, want := range []string{
 		"--openlore", "--dataset", "--tokenizer", "--out-json", "--out-md", "--work-dir",
-		"bench/locomo/reports/locomo-retrieval-v2.json",
-		"bench/locomo/reports/locomo-retrieval-v2.md",
+		"internal/bench/locomo/reports/locomo-retrieval-v2.json",
+		"internal/bench/locomo/reports/locomo-retrieval-v2.md",
 		DatasetSHAForTest,
 		"Qwen/Qwen3-0.6B",
 		"c1899de289a04d12100db370d81485cdf75e47ca",

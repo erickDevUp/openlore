@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	defaultCasesPath = "evals/datasets/v1.1/cases.jsonl"
-	defaultOutDir    = "evals/reports"
+	defaultCasesPath = "internal/evals/datasets/v1.1/cases.jsonl"
+	defaultOutDir    = "internal/evals/reports"
 	defaultName      = "v1.1-baseline"
 	defaultSystems   = "A,B,C"
 	defaultFormats   = "json,md"

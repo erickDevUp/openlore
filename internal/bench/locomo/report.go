@@ -250,7 +250,7 @@ func RenderMarkdown(report *Report) string {
 	b.WriteString("- nDCG@10 = binary gains over top-10 (a returned item gains 1 when it newly matches at least one not-yet-matched expected ref); IDCG covers min(expected refs, 10).\n")
 	b.WriteString("- Returned items map to turns only through `memory_read` `tags.turn_id`, never by content.\n")
 	b.WriteString("- Latency is `memory_search` wall time in milliseconds, nearest-rank p50/p95; host and load dependent.\n")
-	b.WriteString("- Dataset provenance, metric definitions and caveats: [bench/locomo/README.md](../README.md).\n")
+	b.WriteString("- Dataset provenance, metric definitions and caveats: [internal/bench/locomo/README.md](../README.md).\n")
 	return b.String()
 }
 

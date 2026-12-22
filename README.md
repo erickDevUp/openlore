@@ -10,7 +10,7 @@ fake), búsqueda híbrida (RRF), contexto, CLI `kb import`, servidor MCP stdio
 (`openlore mcp`) y runner de evals retrieval-only (`openlore-evals`, dataset v1.1
 es/en/cross-lingual + baseline A/B/C). Fuera de V1: extractor LLM, reranker,
 índice ANN, HTTP server, dreaming y aldea; ver limitaciones/caveats en
-`evals/README.md` y el diseño en `docs/design/v1-design.md`.
+`internal/evals/README.md` y el diseño en `docs/design/v1-design.md`.
 
 ## CLI
 
@@ -46,13 +46,13 @@ cross-lingual, con banks frescos por caso y fuga entre banks verificada. Genera
 reportes JSON/Markdown con Recall@1/3/10, MRR, nDCG@10, leaks, latencia p50/p95 y
 contexto por sistema overall, por categoría, por idioma, cross-lingual y por
 sistema x idioma x categoría; schema, comandos, métricas, caveats y resultados
-están en `evals/README.md` y `evals/reports/v1.1-baseline.{json,md}`.
+están en `internal/evals/README.md` y `internal/evals/reports/v1.1-baseline.{json,md}`.
 B y C comparten la misma config de retrieval (`top_k=10`, `context_tokens=800`);
 solo C agrega el modelo de embeddings.
-Defaults: `-cases evals/datasets/v1.1/cases.jsonl`, `-out evals/reports`,
+Defaults: `-cases internal/evals/datasets/v1.1/cases.jsonl`, `-out internal/evals/reports`,
 `-name v1.1-baseline`, `-systems A,B,C`, `-format json,md`; el cache del modelo
 se toma de `-model-cache` o `OPENLORE_MODEL_CACHE` (nunca dentro del repo).
-`evals/datasets/v1/cases.jsonl` y `evals/reports/v1-baseline.{json,md}` quedan
+`internal/evals/datasets/v1/cases.jsonl` y `internal/evals/reports/v1-baseline.{json,md}` quedan
 como archivo histórico congelado de v1.
 
 Headline del baseline v1.1 (misma corrida/host, leaks=0 en A/B/C; runtime
@@ -70,7 +70,7 @@ métrica de rechazo); memoización de pasajes idénticos en una corrida (queries
 nunca se cachean); en corridas combinadas A,B,C el modelo se inicializa una vez;
 `model.file` vacío sin C; FTS de `kb_chunks` indexa solo texto (title/heading_path
 no); atribución Beauty con procedencia mínima. Detalle completo en
-`evals/README.md`.
+`internal/evals/README.md`.
 
 `kb import` migra la base y crea el bank si no existe. New banks default to
 hybrid retrieval: `intfloat/multilingual-e5-small` (dim 384, the only accepted
@@ -237,7 +237,7 @@ The full MCP tool contract and usage protocol are in
 - `docs/plan/` — plan original (visión, arquitectura, V1, benchmark, roadmap).
 - `docs/design/db-model/` — modelo de BD V1 (diagrama Excalidraw, PNG y README con leyenda y decisiones).
 - `docs/design/v1-design.md` — diseño V1 implementado (arquitectura, contrato MCP, retrieval, skill).
-- `evals/README.md` — dataset v1.1 actual (v1 archivo), runner A/B/C, métricas, caveats, límites y baseline real.
-- `bench/locomo/README.md` — external retrieval-only LoCoMo benchmark (black-box against the installed `openlore` binary via MCP stdio), dataset provenance, metric definitions, caveats and the committed baseline in `bench/locomo/reports/locomo-retrieval-v1.{json,md}`.
-- `bench/locomo/articles/agent-memory-locomo-retrieval-comparison.md` — comparación con el benchmark externo AgentMemory (reglas complete-evidence sobre el mismo set de 1.531 preguntas, cortes `five`/400/1.200 tokens) y reporte v2 en `bench/locomo/reports/locomo-retrieval-v2.{json,md}`.
+- `internal/evals/README.md` — dataset v1.1 actual (v1 archivo), runner A/B/C, métricas, caveats, límites y baseline real.
+- `internal/bench/locomo/README.md` — external retrieval-only LoCoMo benchmark (black-box against the installed `openlore` binary via MCP stdio), dataset provenance, metric definitions, caveats and the committed baseline in `internal/bench/locomo/reports/locomo-retrieval-v1.{json,md}`.
+- `internal/bench/locomo/articles/agent-memory-locomo-retrieval-comparison.md` — comparación con el benchmark externo AgentMemory (reglas complete-evidence sobre el mismo set de 1.531 preguntas, cortes `five`/400/1.200 tokens) y reporte v2 en `internal/bench/locomo/reports/locomo-retrieval-v2.{json,md}`.
 - `brand/` — identidad visual (brand kit).

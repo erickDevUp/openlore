@@ -386,7 +386,7 @@ func RenderMarkdownV2(report *V2Report) string {
 	b.WriteString("- The 5 unresolved-evidence questions are still queried with `memory_search` for the ranking section; the 4 empty-evidence questions are never queried.\n")
 	b.WriteString("- Latency is `memory_search` wall time in milliseconds, nearest-rank p50/p95; host and load dependent.\n")
 	b.WriteString("- External comparison figures are the published 2026-12-12 snapshot (not re-run here); see the comparison article for the per-category reading.\n")
-	b.WriteString("- Dataset provenance, metric definitions, comparison article and caveats: [bench/locomo/README.md](../README.md).\n")
+	b.WriteString("- Dataset provenance, metric definitions, comparison article and caveats: [internal/bench/locomo/README.md](../README.md).\n")
 	return b.String()
 }
 
