@@ -12,11 +12,13 @@ import (
 )
 
 const (
-	defaultOpenLore  = "openlore"
-	defaultOutJSON   = "internal/bench/locomo/reports/locomo-retrieval.json"
-	defaultOutMD     = "internal/bench/locomo/reports/locomo-retrieval.md"
-	defaultOutJSONV2 = "internal/bench/locomo/reports/locomo-retrieval-v2.json"
-	defaultOutMDV2   = "internal/bench/locomo/reports/locomo-retrieval-v2.md"
+	defaultOpenLore      = "openlore"
+	defaultOutJSON       = "internal/bench/locomo/reports/locomo-retrieval.json"
+	defaultOutMD         = "internal/bench/locomo/reports/locomo-retrieval.md"
+	defaultOutJSONV2     = "internal/bench/locomo/reports/locomo-retrieval-v2.json"
+	defaultOutMDV2       = "internal/bench/locomo/reports/locomo-retrieval-v2.md"
+	defaultOutJSONEngram = "internal/bench/locomo/reports/locomo-retrieval-engram-v1.json"
+	defaultOutMDEngram   = "internal/bench/locomo/reports/locomo-retrieval-engram-v1.md"
 )
 
 func main() {
@@ -37,6 +39,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runLocomo(args[1:], stdout, stderr)
 	case "locomo-v2":
 		return runLocomoV2(args[1:], stdout, stderr)
+	case "locomo-engram":
+		return runLocomoEngram(args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "openlore-bench: unknown subcommand %q\n\n", args[0])
 		printUsage(stderr)
@@ -124,6 +128,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Subcommands:")
 	fmt.Fprintln(w, "  locomo      Run the LoCoMo v1 retrieval-only benchmark")
 	fmt.Fprintln(w, "  locomo-v2   Run the LoCoMo v2 complete-evidence benchmark (AgentMemory rules)")
+	fmt.Fprintln(w, "  locomo-engram  Run the LoCoMo complete-evidence benchmark against Engram (isolated data dir)")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Run 'openlore-bench locomo --help' for flags and defaults.")
 }
@@ -267,4 +272,125 @@ func printLocomoUsage(w io.Writer) {
 	fmt.Fprintln(w, "    openlore-bench locomo --dataset /tmp/locomo10.json \\")
 	fmt.Fprintln(w, "      --out-json internal/bench/locomo/reports/locomo-retrieval-v2.json \\")
 	fmt.Fprintln(w, "      --out-md internal/bench/locomo/reports/locomo-retrieval-v2.md")
+}
+
+func runLocomoEngram(args []string, stdout, stderr io.Writer) int {
+	for _, arg := range args {
+		if isHelpFlag(arg) {
+			printLocomoEngramUsage(stdout)
+			return 0
+		}
+	}
+
+	fs := flag.NewFlagSet("openlore-bench locomo-engram", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() { printLocomoEngramUsage(fs.Output()) }
+
+	engramPath := "engram"
+	datasetPath := ""
+	outJSON := defaultOutJSONEngram
+	outMD := defaultOutMDEngram
+	workDir := ""
+	tokenizerPath := ""
+	fs.StringVar(&engramPath, "engram", engramPath, "engram binary path or PATH name")
+	fs.StringVar(&datasetPath, "dataset", datasetPath, "locomo10.json path (required; sha256 verified)")
+	fs.StringVar(&tokenizerPath, "tokenizer", tokenizerPath, "Qwen3-0.6B tokenizer.json path outside the repo (required)")
+	fs.StringVar(&outJSON, "out-json", outJSON, "JSON report path")
+	fs.StringVar(&outMD, "out-md", outMD, "Markdown report path")
+	fs.StringVar(&workDir, "work-dir", workDir, "base dir for the isolated temp ENGRAM_DATA_DIR (default OS temp dir)")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "openlore-bench locomo-engram: unexpected argument %q\n", fs.Arg(0))
+		return 2
+	}
+	if strings.TrimSpace(datasetPath) == "" {
+		fmt.Fprintln(stderr, "openlore-bench locomo-engram: --dataset is required")
+		return 2
+	}
+	if strings.TrimSpace(tokenizerPath) == "" {
+		fmt.Fprintln(stderr, "openlore-bench locomo-engram: --tokenizer is required")
+		return 2
+	}
+	if strings.TrimSpace(outJSON) == "" || strings.TrimSpace(outMD) == "" {
+		fmt.Fprintln(stderr, "openlore-bench locomo-engram: --out-json and --out-md must be non-empty")
+		return 2
+	}
+
+	report, err := locomo.RunEngram(locomo.EngramConfig{
+		EngramBinary:  engramPath,
+		DatasetPath:   datasetPath,
+		WorkDir:       workDir,
+		TokenizerPath: tokenizerPath,
+	})
+	if err != nil {
+		fmt.Fprintf(stderr, "openlore-bench locomo-engram: %v\n", err)
+		return 1
+	}
+	if err := locomo.WriteReportsEngram(report, outJSON, outMD); err != nil {
+		fmt.Fprintf(stderr, "openlore-bench locomo-engram: %v\n", err)
+		return 1
+	}
+
+	counts := report.Metadata.Counts
+	fmt.Fprintf(stdout, "openlore-bench locomo-engram: Engram %s, %d conversations, %d turns ingested and verified, %d/%d complete-evidence questions scored, %d excluded (empty=%d unresolved=%d), ranking questions %d, runtime %.2fs\n",
+		report.Metadata.EngramVersion, counts.Conversations, counts.TurnsIngested, counts.QuestionsScored, counts.QuestionsConsidered,
+		counts.QuestionsExcluded, counts.ExcludedEmptyEvidence, counts.ExcludedUnresolvedEvidence,
+		counts.RankingQuestionsScored, report.Metadata.RuntimeSeconds)
+	ad := report.Metadata.Adapter
+	fmt.Fprintf(stdout, "  adapter: %s; search requested limit=%d effective_max=%d observed_max=%d match_mode=%s embedding=%s\n",
+		ad.Mode, ad.RequestedLimit, ad.EffectiveMaxResults, ad.ObservedMaxResultsReturned, ad.MatchMode, ad.EmbeddingPath)
+	ce := report.CompleteEvidence.Overall
+	fmt.Fprintf(stdout, "  complete evidence: five=%d/%d (%.2f%%) short=%d/%d (%.2f%%) long=%d/%d (%.2f%%)\n",
+		ce.Five.Hits, ce.Questions, ce.Five.Percent,
+		ce.Short.Hits, ce.Questions, ce.Short.Percent,
+		ce.Long.Hits, ce.Questions, ce.Long.Percent)
+	m := report.Ranking.Overall
+	fmt.Fprintf(stdout, "  ranking: recall@1=%.4f recall@3=%.4f recall@10=%.4f mrr=%.4f ndcg@10=%.4f latency_p50=%.3fms latency_p95=%.3fms\n",
+		m.RecallAt1, m.RecallAt3, m.RecallAt10, m.MRR, m.NDCGAt10, report.Latency.P50Ms, report.Latency.P95Ms)
+	fmt.Fprintf(stdout, "wrote %s\n", outJSON)
+	fmt.Fprintf(stdout, "wrote %s\n", outMD)
+	return 0
+}
+
+func printLocomoEngramUsage(w io.Writer) {
+	fmt.Fprintln(w, "Usage: openlore-bench locomo-engram --dataset <locomo10.json> --tokenizer <tokenizer.json> [flags]")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Runs the LoCoMo complete-evidence benchmark against Engram as an external")
+	fmt.Fprintln(w, "system: ingests each conversation into a separate Engram project in an")
+	fmt.Fprintln(w, "isolated temporary ENGRAM_DATA_DIR via a local `engram serve <port>` HTTP")
+	fmt.Fprintln(w, "process (never the live/default Engram data directory), searches with the")
+	fmt.Fprintln(w, "Engram default behaviour, and writes JSON and Markdown reports.")
+	fmt.Fprintln(w)
+	fmt.Fprintf(w, "The dataset is not committed. Download locomo10.json from\n%s\nand verify sha256 %s.\n", locomo.DatasetURL, locomo.DatasetSHA256)
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "The Qwen3-0.6B tokenizer.json is not committed either; download it from")
+	fmt.Fprintf(w, "https://huggingface.co/%s/tree/%s and pass it with --tokenizer.\n", locomo.QwenTokenizerName, locomo.QwenTokenizerRevision)
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Every Engram invocation sets ENGRAM_DATA_DIR to a temp dir under --work-dir")
+	fmt.Fprintln(w, "(removed after the run) and ENGRAM_NO_UPDATE_CHECK=1; no cloud/network sync.")
+	fmt.Fprintln(w, "Engram v3.8.0 hard-caps search results at 20 even when limit 100 is requested;")
+	fmt.Fprintln(w, "the report records both the requested limit and the effective cap.")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Flags:")
+	fmt.Fprintln(w, "  --engram <path>       engram binary path or PATH name (default \"engram\")")
+	fmt.Fprintln(w, "  --dataset <path>      locomo10.json path (required; sha256 verified)")
+	fmt.Fprintln(w, "  --tokenizer <path>    Qwen3-0.6B tokenizer.json path outside the repo (required)")
+	fmt.Fprintf(w, "  --out-json <path>     JSON report path (default %q)\n", defaultOutJSONEngram)
+	fmt.Fprintf(w, "  --out-md <path>       Markdown report path (default %q)\n", defaultOutMDEngram)
+	fmt.Fprintln(w, "  --work-dir <dir>      Base dir for the isolated temp ENGRAM_DATA_DIR (default OS temp dir)")
+	fmt.Fprintln(w, "  -h, --help            Show this help")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Example:")
+	fmt.Fprintln(w, "  openlore-bench locomo-engram \\")
+	fmt.Fprintln(w, "    --engram /path/to/engram \\")
+	fmt.Fprintln(w, "    --dataset /tmp/locomo10.json \\")
+	fmt.Fprintln(w, "    --tokenizer /tmp/qwen3-tokenizer/tokenizer.json \\")
+	fmt.Fprintln(w, "    --work-dir /tmp/engram-locomo-work \\")
+	fmt.Fprintln(w, "    --out-json internal/bench/locomo/reports/locomo-retrieval-engram-v1.json \\")
+	fmt.Fprintln(w, "    --out-md internal/bench/locomo/reports/locomo-retrieval-engram-v1.md")
 }

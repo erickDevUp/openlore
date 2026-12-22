@@ -244,6 +244,23 @@ p50 105.651 ms, p95 145.336 ms.
 
 v2 details: 10 conversations, 5,882 turns ingested, 1,531/1,540 complete-evidence questions scored (9 excluded: 4 empty evidence, 5 unresolved raw tokens), 1,536 ranking questions scored; runtime 2460.06 s on linux/amd64 with `GOMAXPROCS=2`; `memory_search` latency mean 248.725 ms, p50 177.111 ms, p95 604.586 ms; exact Qwen3-0.6B tokenizer (`tokenizer.json` sha256 `aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4`); complete evidence overall five 457 (29.85%), short 662 (43.24%), long 877 (57.28%); ranking metrics match the v1 baseline exactly.
 
+## Engram comparison run
+
+Engram (`v3.8.0`) is measured as a parallel external system on the same v2
+complete-evidence protocol with the additive `openlore-bench locomo-engram`
+command. Each conversation is ingested into its own Engram project inside an
+isolated temporary `ENGRAM_DATA_DIR` (never the live/default Engram data
+directory) via a local `engram serve` process; `title` = `dia_id`, `content` =
+turn text (text-only), `type` = `manual`. Search uses Engram's default
+behaviour (`match_mode` omitted; FTS5 `all`, no embedding path) with `limit:
+100` requested; Engram v3.8.0 hard-caps results at 20. The run scores the same
+1,531 complete-evidence questions (9 exclusions) and computes the
+v1-compatible ranking metrics through `title` → `dia_id` mapping. See
+[`reports/locomo-retrieval-engram-v1.md`](reports/locomo-retrieval-engram-v1.md)
+for metadata, full tables, exclusions and caveats. Presentation comparison
+tables omit the AgentMemory row by owner request; the committed v2 report
+retains the full original snapshot.
+
 ## Caveats
 
 - **Not LoCoMo QA F1 and not vendor "J".** This benchmark is retrieval-only:

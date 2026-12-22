@@ -100,6 +100,84 @@ func TestLocomoV2HelpAndRequiredFlags(t *testing.T) {
 	}
 }
 
+func TestLocomoEngramHelpAndRequiredFlags(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"--help"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("--help exit = %d, want 0", code)
+	}
+	if !strings.Contains(stdout.String(), "locomo-engram") {
+		t.Errorf("top-level help missing locomo-engram:\n%s", stdout.String())
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"locomo-engram", "--help"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("locomo-engram --help exit = %d, want 0", code)
+	}
+	help := stdout.String()
+	for _, want := range []string{
+		"--engram", "--dataset", "--tokenizer", "--out-json", "--out-md", "--work-dir",
+		"internal/bench/locomo/reports/locomo-retrieval-engram-v1.json",
+		"internal/bench/locomo/reports/locomo-retrieval-engram-v1.md",
+		DatasetSHAForTest,
+		"Qwen/Qwen3-0.6B",
+		"c1899de289a04d12100db370d81485cdf75e47ca",
+		"ENGRAM_DATA_DIR",
+		"ENGRAM_NO_UPDATE_CHECK",
+		"engram serve",
+	} {
+		if !strings.Contains(help, want) {
+			t.Errorf("locomo-engram help missing %q:\n%s", want, help)
+		}
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"locomo-engram"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("missing --dataset exit = %d, want 2", code)
+	}
+	if !strings.Contains(stderr.String(), "--dataset is required") {
+		t.Fatalf("stderr = %q, want --dataset is required", stderr.String())
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"locomo-engram", "--dataset", "x.json"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("missing --tokenizer exit = %d, want 2", code)
+	}
+	if !strings.Contains(stderr.String(), "--tokenizer is required") {
+		t.Fatalf("stderr = %q, want --tokenizer is required", stderr.String())
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"locomo-engram", "--dataset", "x.json", "--tokenizer", "t.json", "extra"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("extra arg exit = %d, want 2", code)
+	}
+	if !strings.Contains(stderr.String(), `unexpected argument "extra"`) {
+		t.Fatalf("stderr = %q", stderr.String())
+	}
+}
+
+func TestLocomoEngramRejectsSyntheticDatasetAgainstPinnedSHA(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := run([]string{
+		"locomo-engram",
+		"--dataset", "../../internal/bench/locomo/testdata/synthetic.json",
+		"--tokenizer", "missing-tokenizer.json",
+		"--out-json", filepath.Join(t.TempDir(), "r.json"),
+		"--out-md", filepath.Join(t.TempDir(), "r.md"),
+	}, &stdout, &stderr)
+	if code != 1 {
+		t.Fatalf("exit = %d, want 1; stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+	}
+	for _, want := range []string{"sha256 mismatch", DatasetSHAForTest} {
+		if !strings.Contains(stderr.String(), want) {
+			t.Fatalf("stderr = %q, want substring %q", stderr.String(), want)
+		}
+	}
+}
+
 func TestMissingDatasetFlag(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"locomo"}, &stdout, &stderr); code != 2 {
