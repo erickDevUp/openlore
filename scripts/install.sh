@@ -192,12 +192,30 @@ if [ "$expected_lc" != "$actual_lc" ]; then
   fail "checksum mismatch for $archive: expected $expected_lc, got $actual_lc"
 fi
 
+archive_listing=$(tar -tvzf "$tmp/$archive") || fail "failed to inspect archive $archive"
+if [ -z "$archive_listing" ]; then
+  fail "archive $archive is empty"
+fi
+if ! printf '%s\n' "$archive_listing" | awk 'NF > 0 && substr($0, 1, 1) != "-" { bad = 1 } END { exit bad ? 1 : 0 }'; then
+  fail "archive $archive contains a non-regular member; refusing to install openlore"
+fi
+
 mkdir -p "$tmp/extract"
 tar -xzf "$tmp/$archive" -C "$tmp/extract" openlore || fail "failed to extract openlore from $archive"
-[ -f "$tmp/extract/openlore" ] || fail "archive $archive does not contain openlore"
+candidate="$tmp/extract/openlore"
+if [ -L "$candidate" ]; then
+  fail "archive $archive contains a symlink for openlore; refusing to install it"
+fi
+if [ ! -f "$candidate" ]; then
+  fail "archive $archive does not contain a regular file openlore"
+fi
+chmod 755 "$candidate" || fail "could not chmod extracted binary"
+if ! "$candidate" --version >/dev/null 2>&1; then
+  fail "candidate binary failed validation ('$candidate --version'); refusing to install a broken binary into $install_dir"
+fi
 
 mkdir -p "$install_dir" || fail "could not create install directory: $install_dir"
-cp "$tmp/extract/openlore" "$install_dir/openlore.tmp" || fail "could not copy binary into $install_dir"
+cp "$candidate" "$install_dir/openlore.tmp" || fail "could not copy binary into $install_dir"
 chmod 755 "$install_dir/openlore.tmp" || fail "could not chmod binary"
 mv "$install_dir/openlore.tmp" "$install_dir/openlore" || fail "could not move binary into $install_dir"
 

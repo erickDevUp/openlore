@@ -46,14 +46,6 @@ func writeStubDist(t *testing.T, distDir, version, osName, archName string, tamp
 
 func writeStubDistOptions(t *testing.T, distDir, version, osName, archName string, tamperChecksum, failModelPull bool) string {
 	t.Helper()
-	archiveName := fmt.Sprintf("openlore_%s_%s_%s.tar.gz", version, osName, archName)
-	archivePath := filepath.Join(distDir, archiveName)
-	f, err := os.Create(archivePath)
-	if err != nil {
-		t.Fatalf("create archive: %v", err)
-	}
-	gz := gzip.NewWriter(f)
-	tw := tar.NewWriter(gz)
 	pullScript := "  echo \"stub model pull invoked\"\n"
 	if failModelPull {
 		pullScript = "  echo \"stub model pull failed\" >&2\n  exit 1\n"
@@ -67,19 +59,34 @@ func writeStubDistOptions(t *testing.T, distDir, version, osName, archName strin
 		"  echo \"unexpected args: $*\" >&2\n" +
 		"  exit 2\n" +
 		"fi\n")
-	hdr := &tar.Header{
-		Name:     "openlore",
-		Mode:     0o755,
-		Size:     int64(len(stub)),
-		Typeflag: tar.TypeReg,
-		ModTime:  time.Unix(0, 0).UTC(),
+	return writeDistArchive(t, distDir, version, osName, archName, tamperChecksum, func(tw *tar.Writer) {
+		hdr := &tar.Header{
+			Name:     "openlore",
+			Mode:     0o755,
+			Size:     int64(len(stub)),
+			Typeflag: tar.TypeReg,
+			ModTime:  time.Unix(0, 0).UTC(),
+		}
+		if err := tw.WriteHeader(hdr); err != nil {
+			t.Fatalf("tar header: %v", err)
+		}
+		if _, err := tw.Write(stub); err != nil {
+			t.Fatalf("tar write: %v", err)
+		}
+	})
+}
+
+func writeDistArchive(t *testing.T, distDir, version, osName, archName string, tamperChecksum bool, writeEntries func(*tar.Writer)) string {
+	t.Helper()
+	archiveName := fmt.Sprintf("openlore_%s_%s_%s.tar.gz", version, osName, archName)
+	archivePath := filepath.Join(distDir, archiveName)
+	f, err := os.Create(archivePath)
+	if err != nil {
+		t.Fatalf("create archive: %v", err)
 	}
-	if err := tw.WriteHeader(hdr); err != nil {
-		t.Fatalf("tar header: %v", err)
-	}
-	if _, err := tw.Write(stub); err != nil {
-		t.Fatalf("tar write: %v", err)
-	}
+	gz := gzip.NewWriter(f)
+	tw := tar.NewWriter(gz)
+	writeEntries(tw)
 	if err := tw.Close(); err != nil {
 		t.Fatalf("tar close: %v", err)
 	}
@@ -102,6 +109,42 @@ func writeStubDistOptions(t *testing.T, distDir, version, osName, archName strin
 		t.Fatalf("write checksums: %v", err)
 	}
 	return archiveName
+}
+
+func writeSymlinkDist(t *testing.T, distDir, version, osName, archName, target string) string {
+	t.Helper()
+	return writeDistArchive(t, distDir, version, osName, archName, false, func(tw *tar.Writer) {
+		hdr := &tar.Header{
+			Name:     "openlore",
+			Mode:     0o777,
+			Typeflag: tar.TypeSymlink,
+			Linkname: target,
+			ModTime:  time.Unix(0, 0).UTC(),
+		}
+		if err := tw.WriteHeader(hdr); err != nil {
+			t.Fatalf("tar symlink header: %v", err)
+		}
+	})
+}
+
+func writeInvalidCandidateDist(t *testing.T, distDir, version, osName, archName string) string {
+	t.Helper()
+	bad := []byte("#!/bin/sh\necho \"broken candidate\" >&2\nexit 1\n")
+	return writeDistArchive(t, distDir, version, osName, archName, false, func(tw *tar.Writer) {
+		hdr := &tar.Header{
+			Name:     "openlore",
+			Mode:     0o755,
+			Size:     int64(len(bad)),
+			Typeflag: tar.TypeReg,
+			ModTime:  time.Unix(0, 0).UTC(),
+		}
+		if err := tw.WriteHeader(hdr); err != nil {
+			t.Fatalf("tar broken header: %v", err)
+		}
+		if _, err := tw.Write(bad); err != nil {
+			t.Fatalf("tar broken write: %v", err)
+		}
+	})
 }
 
 func repoRootDir(t *testing.T) string {
@@ -420,5 +463,108 @@ func TestInstallScriptModelPrefetchSelection(t *testing.T) {
 		t.Fatalf("unknown flag succeeded:\n%s", out)
 	} else if !strings.Contains(out, "unknown argument") {
 		t.Errorf("unknown flag error = %q", out)
+	}
+}
+
+func TestInstallScriptRejectsSymlinkMember(t *testing.T) {
+	osName, archName := hostInstallTarget(t)
+	distDir := t.TempDir()
+	targetPath := filepath.Join(t.TempDir(), "local-target")
+	targetContent := []byte("#!/bin/sh\necho SYMLINK_TARGET_CONTENT\n")
+	if err := os.WriteFile(targetPath, targetContent, 0o755); err != nil {
+		t.Fatalf("write symlink target: %v", err)
+	}
+	writeSymlinkDist(t, distDir, "0.1.0-test", osName, archName, targetPath)
+
+	// With an existing binary, it must remain byte-for-byte unchanged.
+	installDir := t.TempDir()
+	installed := filepath.Join(installDir, "openlore")
+	previous := []byte("previous-working-binary-marker\n")
+	if err := os.WriteFile(installed, previous, 0o755); err != nil {
+		t.Fatalf("write previous binary: %v", err)
+	}
+	out, err := runInstallScript(t, scriptEnv(map[string]string{
+		"OPENLORE_INSTALL_DIR": installDir,
+		"OPENLORE_VERSION":     "",
+	}), "--from-dist", distDir, "--no-local-embedding")
+	if err == nil {
+		t.Fatalf("symlink archive install succeeded:\n%s", out)
+	}
+	if !strings.Contains(out, "refusing to install") || (!strings.Contains(out, "non-regular") && !strings.Contains(out, "symlink")) {
+		t.Errorf("symlink archive output = %q", out)
+	}
+	got, readErr := os.ReadFile(installed)
+	if readErr != nil {
+		t.Fatalf("read previous binary: %v", readErr)
+	}
+	if string(got) != string(previous) {
+		t.Fatalf("previous binary was modified: %q", got)
+	}
+	if strings.Contains(string(got), "SYMLINK_TARGET_CONTENT") {
+		t.Fatal("symlink target content was copied into installed binary")
+	}
+
+	// Fresh install directory: nothing is installed.
+	freshDir := filepath.Join(t.TempDir(), "bin")
+	out, err = runInstallScript(t, scriptEnv(map[string]string{
+		"OPENLORE_INSTALL_DIR": freshDir,
+		"OPENLORE_VERSION":     "",
+	}), "--from-dist", distDir, "--no-local-embedding")
+	if err == nil {
+		t.Fatalf("symlink archive fresh install succeeded:\n%s", out)
+	}
+	if _, statErr := os.Stat(filepath.Join(freshDir, "openlore")); !os.IsNotExist(statErr) {
+		t.Fatalf("symlink archive installed a binary (stat err %v)", statErr)
+	}
+}
+
+func TestInstallScriptRejectsInvalidCandidate(t *testing.T) {
+	osName, archName := hostInstallTarget(t)
+	distDir := t.TempDir()
+	writeInvalidCandidateDist(t, distDir, "0.1.0-test", osName, archName)
+
+	// Fresh install directory: invalid candidate is not installed.
+	freshDir := filepath.Join(t.TempDir(), "bin")
+	out, err := runInstallScript(t, scriptEnv(map[string]string{
+		"OPENLORE_INSTALL_DIR": freshDir,
+		"OPENLORE_VERSION":     "",
+	}), "--from-dist", distDir, "--no-local-embedding")
+	if err == nil {
+		t.Fatalf("invalid candidate install succeeded:\n%s", out)
+	}
+	if !strings.Contains(out, "candidate binary failed validation") || !strings.Contains(out, "refusing to install") {
+		t.Errorf("invalid candidate output = %q", out)
+	}
+	if _, statErr := os.Stat(filepath.Join(freshDir, "openlore")); !os.IsNotExist(statErr) {
+		t.Fatalf("invalid candidate was installed (stat err %v)", statErr)
+	}
+
+	// Existing binary must not be clobbered by a candidate failing --version.
+	installDir := t.TempDir()
+	installed := filepath.Join(installDir, "openlore")
+	previous := []byte("previous-valid-binary-marker\n")
+	if err := os.WriteFile(installed, previous, 0o755); err != nil {
+		t.Fatalf("write previous binary: %v", err)
+	}
+	out, err = runInstallScript(t, scriptEnv(map[string]string{
+		"OPENLORE_INSTALL_DIR": installDir,
+		"OPENLORE_VERSION":     "",
+	}), "--from-dist", distDir, "--no-local-embedding")
+	if err == nil {
+		t.Fatalf("invalid candidate replaced existing install:\n%s", out)
+	}
+	got, readErr := os.ReadFile(installed)
+	if readErr != nil {
+		t.Fatalf("read previous binary: %v", readErr)
+	}
+	if string(got) != string(previous) {
+		t.Fatalf("existing binary was clobbered: %q", got)
+	}
+	info, statErr := os.Stat(installed)
+	if statErr != nil {
+		t.Fatalf("stat previous binary: %v", statErr)
+	}
+	if info.Mode().Perm() != 0o755 {
+		t.Fatalf("previous binary mode = %o, want 755", info.Mode().Perm())
 	}
 }
