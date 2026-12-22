@@ -239,4 +239,5 @@ The full MCP tool contract and usage protocol are in
 - `docs/design/v1-design.md` — diseño V1 implementado (arquitectura, contrato MCP, retrieval, skill).
 - `evals/README.md` — dataset v1.1 actual (v1 archivo), runner A/B/C, métricas, caveats, límites y baseline real.
 - `bench/locomo/README.md` — external retrieval-only LoCoMo benchmark (black-box against the installed `openlore` binary via MCP stdio), dataset provenance, metric definitions, caveats and the committed baseline in `bench/locomo/reports/locomo-retrieval-v1.{json,md}`.
+- `bench/locomo/articles/agent-memory-locomo-retrieval-comparison.md` — comparación con el benchmark externo AgentMemory (reglas complete-evidence sobre el mismo set de 1.531 preguntas, cortes `five`/400/1.200 tokens) y reporte v2 en `bench/locomo/reports/locomo-retrieval-v2.{json,md}`.
 - `brand/` — identidad visual (brand kit).

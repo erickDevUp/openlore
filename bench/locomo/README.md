@@ -2,9 +2,18 @@
 
 External, reproducible retrieval-only benchmark that drives the **installed
 `openlore` binary as an MCP stdio black box** over the LoCoMo dataset and
-reports memory-retrieval ranking quality. It is additive measurement tooling:
-no engine, MCP or retrieval code is involved, and reports are committed as
+reports memory-retrieval quality. It is additive measurement tooling: no
+engine, MCP or retrieval code is involved, and reports are committed as
 immutable history.
+
+Two scoring modes are provided:
+
+- **v2 (`locomo-v2`, current)**: replicates the AgentMemory LoCoMo
+  complete-evidence benchmark (1,531-question set, `five` / `short` / `long`
+  cutoffs) and keeps the v1 per-turn ranking metrics for continuity. See the
+  [comparison article](articles/agent-memory-locomo-retrieval-comparison.md).
+- **v1 (`locomo`, legacy)**: the original per-turn Recall@k / MRR / nDCG@10
+  benchmark (1,536 questions). Kept reproducible; its report stays immutable.
 
 ## Dataset
 
@@ -31,34 +40,45 @@ OPENLORE_MODEL_CACHE=/tmp/openlore-models /tmp/openlore/openlore model pull
 
 # 3. Download locomo10.json from the pinned URL above (outside the repo).
 
-# 4. Run the benchmark (a new run uses new output files; never overwrite).
-OPENLORE_MODEL_CACHE=/tmp/openlore-models go run ./cmd/openlore-bench locomo \
+# 4. Download the Qwen3-0.6B tokenizer.json used for v2 token cutoffs
+#    (outside the repo; tokenizer assets are never committed).
+curl -L -o /tmp/qwen3-tokenizer/tokenizer.json \
+  https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/tokenizer.json
+
+# 5. Run v2 (a new run uses new output files; never overwrite).
+OPENLORE_MODEL_CACHE=/tmp/openlore-models go run ./cmd/openlore-bench locomo-v2 \
   --openlore /tmp/openlore/openlore \
   --dataset /tmp/locomo/locomo10.json \
+  --tokenizer /tmp/qwen3-tokenizer/tokenizer.json \
   --out-json bench/locomo/reports/locomo-retrieval-v2.json \
   --out-md bench/locomo/reports/locomo-retrieval-v2.md \
   --work-dir /tmp/openlore-locomo-work
 ```
 
-Flags:
+The legacy v1 mode is still available as `go run ./cmd/openlore-bench locomo`
+with the same flags except `--tokenizer`.
+
+Flags (v2; v1 has the same flags without `--tokenizer`):
 
 - `--openlore <path>`: binary path or PATH name (default `openlore`).
 - `--dataset <path>`: `locomo10.json` path (required; SHA-256 verified).
-- `--out-json <path>`, `--out-md <path>`: report paths (defaults
-  `bench/locomo/reports/locomo-retrieval.json` and
-  `bench/locomo/reports/locomo-retrieval.md`).
+- `--tokenizer <path>`: Qwen3-0.6B `tokenizer.json` path outside the repo
+  (required for v2; expected revision `c1899de289a04d12100db370d81485cdf75e47ca`).
+- `--out-json <path>`, `--out-md <path>`: report paths (v2 defaults
+  `bench/locomo/reports/locomo-retrieval-v2.{json,md}`; v1 defaults
+  `bench/locomo/reports/locomo-retrieval.{json,md}`).
 - `--work-dir <dir>`: optional base directory for per-conversation temp SQLite
   DBs (default OS temp dir). Each conversation's temp dir is removed afterwards.
 - `-h`, `--help`: usage.
 
-Preflight checks the dataset SHA-256, runs `openlore --version`, and records
-the version and SHA-256 of the binary. Then, for each conversation sequentially
-(never in parallel; each server loads the model), the harness creates a fresh
-temp SQLite DB outside the repository and spawns
-`openlore mcp --db <tmp> --bank default` with the inherited environment
-(including `OPENLORE_MODEL_CACHE`), performs the MCP `initialize` /
-`notifications/initialized` handshake, and ingests every turn via
-`memory_remember`:
+Preflight checks the dataset SHA-256, loads the tokenizer (v2) and records its
+SHA-256, runs `openlore --version`, and records the version and SHA-256 of the
+binary. Then, for each conversation sequentially (never in parallel; each
+server loads the model), the harness creates a fresh temp SQLite DB outside the
+repository and spawns `openlore mcp --db <tmp> --bank default` with the
+inherited environment (including `OPENLORE_MODEL_CACHE`), performs the MCP
+`initialize` / `notifications/initialized` handshake, and ingests every turn
+via `memory_remember`:
 
 - `content` = turn `text` only (`blip_caption` and `img_url` are ignored)
 - `kind` = `"turn"` (turns become embedded `memory` rows; source events are
@@ -68,9 +88,46 @@ temp SQLite DB outside the repository and spawns
 Sessions are ingested in numeric order and turns in file order. Every returned
 `memory_search` item id is resolved once per conversation through `memory_read`
 and mapped to a turn only via `tags.turn_id`; content is never used as a key
-because duplicate turn texts exist within a conversation.
+for ranking because duplicate turn texts exist within a conversation.
 
 ## Queries and scoring
+
+### v2 complete-evidence rules (AgentMemory benchmark)
+
+The v2 mode replicates the external AgentMemory LoCoMo retrieval benchmark
+(snapshot 2026-12-12):
+
+1. **1,531-question set.** Start from the 1,540 non-adversarial questions
+   (`category != 5`). Exclude the 4 questions with empty evidence and the 5
+   questions with unresolved turn IDs under **strict raw evidence matching**:
+   split evidence strings on `;` and whitespace and compare each raw token
+   verbatim to the conversation's ingested `dia_id`s, with **no zero-pad
+   canonicalization** (so `D30:05` is unresolved). The 5 unresolved raw tokens
+   are `D10:19`, `D`, `D:11:26`, `D4:36`, `D30:05`. Any unresolved token
+   excludes the whole question. All 9 exclusions are listed in each v2 report.
+2. **One search per question.** `memory_search {query: question, limit: 100}`
+   is called once per question. The returned text is the `content` field of
+   each result in rank order; results are joined with newline separators (up
+   to the 100 returned results).
+3. **Cutoffs.** `five` = first 5 results; `short` = first 400 tokens; `long` =
+   first 1,200 tokens of the newline-joined results. Token cutoffs tokenize the
+   joined text with the Qwen3-0.6B tokenizer (revision
+   `c1899de289a04d12100db370d81485cdf75e47ca`, no special tokens), implemented
+   in pure Go from `tokenizer.json` loaded at run time from outside the repo;
+   the tokenizer revision and `tokenizer.json` SHA-256 are recorded in report
+   metadata. The truncated text is the decoded text of the first N tokens.
+4. **Hit (complete evidence, domain-aware matching).** After whitespace
+   normalization (collapse whitespace runs to one ASCII space and trim both
+   ends), the returned text must contain **every cited evidence turn in full**.
+   The cited evidence turns are the full `text` of the cited turns in the same
+   conversation; identical turn texts can satisfy multiple citations. There is
+   no LLM answerer or judge.
+5. **Ranking continuity.** The same response's top 10 also feeds the v1
+   per-turn ranking metrics on the v1-compatible 1,536-question set (canonical
+   resolution, same as v1). The 5 unresolved-evidence questions are still
+   queried for this section; the 4 empty-evidence questions are never queried.
+
+### v1 ranking metrics (legacy `locomo`)
 
 For each QA with `category != 5`:
 
@@ -82,9 +139,10 @@ For each QA with `category != 5`:
    some unresolved tokens are still scored on their resolved tokens, and the
    unresolved tokens/questions are listed (4 questions keep 1 unresolved token
    each: raw `D10:19`, `D`, `D:11:26`, `D4:36`).
-3. `memory_search {query: question, limit: 10}` is called; the expected refs
-   are the resolved `dia_id`s; returned identities are the `tags.turn_id`
-   values in rank order, deduplicating repeated turn ids keeping first.
+3. `memory_search {query: question, limit: 10}` is called (v2 uses the top 10
+   of its `limit: 100` response); the expected refs are the resolved
+   `dia_id`s; returned identities are the `tags.turn_id` values in rank order,
+   deduplicating repeated turn ids keeping first.
 
 Ranking metrics reuse `internal/evals.ComputeRanking` (top-10):
 
@@ -104,32 +162,74 @@ host/load dependent.
 
 ## Outputs
 
-- JSON + Markdown render the same data: metadata (`generated_at` UTC; dataset
-  name/url/commit/sha256/bytes; `openlore_version`; `openlore_binary_sha256`;
-  model `intfloat/multilingual-e5-small` with hybrid default bank mode;
-  `top_k=10`, `limit=10`; excluded categories; counts; `runtime_seconds`; host
-  `goos`/`goarch`), `overall`, `by_category` (1-4), `by_conversation`,
-  latency stats, `excluded_questions`, `unresolved_evidence`.
-- The Markdown report is meant to be read alongside this README.
+- v1 JSON + Markdown render the same data: metadata (`generated_at` UTC;
+  dataset name/url/commit/sha256/bytes; `openlore_version`;
+  `openlore_binary_sha256`; model `intfloat/multilingual-e5-small` with hybrid
+  default bank mode; `top_k=10`, `limit=10`; excluded categories; counts;
+  `runtime_seconds`; host `goos`/`goarch`), `overall`, `by_category` (1-4),
+  `by_conversation`, latency stats, `excluded_questions`, `unresolved_evidence`.
+- v2 JSON + Markdown add `schema_version: 2`, metadata with the v2 rules and
+  tokenizer identity, `complete_evidence` (overall and by category for the
+  three cutoffs with hits, questions and percentages), `ranking` (the
+  v1-compatible metrics), `latency`, the 9 exclusions (`excluded_questions`
+  for empty evidence and `unresolved_evidence` for strict raw-token failures),
+  and `external_snapshot` (the published external comparison snapshot,
+  clearly labelled as external and not re-run by the harness).
+- The Markdown reports are meant to be read alongside this README.
+
+## Comparison with AgentMemory (external published snapshot)
+
+The v2 rules replicate the 2026-12-12 AgentMemory LoCoMo retrieval benchmark:
+
+- Article: <https://www.agent-memory.dev/research/locomo-retrieval> (Rohit
+  Ghumare, 2026-12-12)
+- Run record: <https://www.agent-memory.dev/comparison-runs.json> (revision
+  `b1bf403b4a255fe4e617e3639e28fa17106edd61`, fetched SHA-256
+  `910b5cf12a143dceca802b1c85fc888006e6441c9047c2f0a316ae1ee0342519`)
+- Overlap counts: <https://www.agent-memory.dev/locomo-overlap-2026-12-12.json>
+  (fetched SHA-256 `8f34eeeed7645ee7fc39de7eddc4e706380100564998f6f67b9970128af51977`)
+
+Every external count in the table below was re-verified against the fetched run
+record before publishing; external rows are **published snapshot values, not
+re-run by us**. The OpenLore row is from our v2 report. The full reading,
+per-category breakdown and caveats are in the
+[comparison article](articles/agent-memory-locomo-retrieval-comparison.md) and
+[`reports/locomo-retrieval-v2.md`](reports/locomo-retrieval-v2.md).
+
+| System | Source | 1,200 tokens | 400 tokens | 5 results |
+| --- | --- | --- | --- | --- |
+| OpenLore | this repo (v2) | 877 (57.28%) | 662 (43.24%) | 457 (29.85%) |
+| AgentMemory (hybrid) | external snapshot | 1,111 (72.57%) | 917 (59.90%) | 770 (50.29%) |
+| Mem0 | external snapshot | 1,081 (70.61%) | 914 (59.70%) | 822 (53.69%) |
+| LangGraph | external snapshot | 1,055 (68.91%) | 833 (54.41%) | 671 (43.83%) |
+| Supermemory | external snapshot | 1,035 (67.60%) | 850 (55.52%) | 680 (44.42%) |
+| Hindsight | external snapshot | 952 (62.18%) | 555 (36.25%) | 350 (22.86%) |
+| their `sqlite` baseline | external snapshot | 939 (61.33%) | 768 (50.16%) | 655 (42.78%) |
+
+All figures are out of the same 1,531-question set.
 
 ## Report history policy
 
-Committed reports are **immutable**: never overwrite or regenerate an existing
-report file. A new run always writes new files (for example
-`locomo-retrieval-v2.{json,md}`) and appends a row to the Runs table, so
-results over time stay comparable and auditable. Reports and runs are dated and
-record the binary SHA-256 and dataset SHA-256.
+Committed reports and the comparison article are **immutable dated snapshots**:
+never overwrite or regenerate an existing report or article file. A new run
+always writes new files (for example `locomo-retrieval-v3.{json,md}`) and
+appends a dated row to the Runs table, so results over time stay comparable and
+auditable. Future improvements append dated rows/results; past numbers are not
+rewritten. Reports and runs record the binary SHA-256 and dataset SHA-256.
 
 ## Runs
 
-| Report | Date (UTC) | OpenLore version / binary sha256 | R@1 | R@3 | R@10 | MRR | nDCG@10 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| [`locomo-retrieval-v1.json`](reports/locomo-retrieval-v1.json) / [`.md`](reports/locomo-retrieval-v1.md) | 2026-12-22 | `openlore dev` / `87e3e13858bc5da7aedab61deb8210eed0e446c0207046d4f4fd91f13fd07a1c` | 0.1340 | 0.2606 | 0.4241 | 0.2399 | 0.2737 |
+| Report | Date (UTC) | OpenLore version / binary sha256 | Complete evidence five / short / long (out of 1,531) | R@1 | R@3 | R@10 | MRR | nDCG@10 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| [`locomo-retrieval-v1.json`](reports/locomo-retrieval-v1.json) / [`.md`](reports/locomo-retrieval-v1.md) | 2026-12-22 | `openlore dev` / `87e3e13858bc5da7aedab61deb8210eed0e446c0207046d4f4fd91f13fd07a1c` | — (v1 rules, 1,536 questions) | 0.1340 | 0.2606 | 0.4241 | 0.2399 | 0.2737 |
+| [`locomo-retrieval-v2.json`](reports/locomo-retrieval-v2.json) / [`.md`](reports/locomo-retrieval-v2.md) | 2026-12-22 | `openlore dev` / `0b75c8d69608bc4263128af903234d55115d4287f71f9c3b6eac0d1f87396df8` | 457 (29.85%) / 662 (43.24%) / 877 (57.28%) | 0.1340 | 0.2606 | 0.4241 | 0.2399 | 0.2737 |
 
-Baseline details: 10 conversations, 5,882 turns ingested, 1,536/1,540 questions
-scored (4 excluded), 4 unresolved evidence tokens; runtime 1258.82 s on
-linux/amd64 with `GOMAXPROCS=2`; `memory_search` latency mean 108.652 ms,
+v1 baseline details: 10 conversations, 5,882 turns ingested, 1,536/1,540
+questions scored (4 excluded), 4 unresolved evidence tokens; runtime 1258.82 s
+on linux/amd64 with `GOMAXPROCS=2`; `memory_search` latency mean 108.652 ms,
 p50 105.651 ms, p95 145.336 ms.
+
+v2 details: 10 conversations, 5,882 turns ingested, 1,531/1,540 complete-evidence questions scored (9 excluded: 4 empty evidence, 5 unresolved raw tokens), 1,536 ranking questions scored; runtime 2460.06 s on linux/amd64 with `GOMAXPROCS=2`; `memory_search` latency mean 248.725 ms, p50 177.111 ms, p95 604.586 ms; exact Qwen3-0.6B tokenizer (`tokenizer.json` sha256 `aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4`); complete evidence overall five 457 (29.85%), short 662 (43.24%), long 877 (57.28%); ranking metrics match the v1 baseline exactly.
 
 ## Caveats
 
@@ -139,22 +239,28 @@ p50 105.651 ms, p95 145.336 ms.
   explicitly out of scope (it would require a separate cost approval).
 - **Category 5 (adversarial) is excluded** from scoring and is never queried:
   446 of 1,986 questions.
-- **4 open-domain questions without evidence are excluded** (`evidence: []`)
-  and listed in each report under `excluded_questions`.
-- **Evidence normalization quirks**: evidence tokens can be multi-id strings
-  (`;` or whitespace separated) or zero-padded (`D30:05`). After
-  normalization/resolution, 4 questions keep 1 unresolved token each (raw
-  `D10:19`, `D`, `D:11:26`, `D4:36`); they are scored on their resolved tokens
-  and reported under `unresolved_evidence`.
-- **Small sample**: only 10 conversations (272 sessions, 5,882 turns, 1,536
-  scored questions). Treat differences carefully.
+- **v2 strict evidence matching differs from v1**: v2 excludes all 9 questions
+  (4 empty evidence + 5 unresolved raw tokens, including `D30:05` which v1
+  canonicalized to `D30:5`). v1 scored 1,536 questions, keeping the 4
+  unresolved-token questions scored on their resolved tokens. Both sets are
+  reported so v1 history stays comparable.
+- **v2 token cutoffs depend on the exact Qwen3-0.6B tokenizer asset**
+  (revision `c1899de289a04d12100db370d81485cdf75e47ca`); the tokenizer file is
+  never committed and its SHA-256 is recorded in the report metadata.
+- **External comparison figures are a published snapshot, not re-run here**:
+  the AgentMemory benchmark ran its own systems with their own chunking and
+  passage expansion. Our v2 run returns openlore turn memories (`content`
+  fields) under the same scoring rules; system differences remain.
+- **Small sample**: only 10 conversations (272 sessions, 5,882 turns, 1,531
+  v2 questions / 1,536 v1 questions). Treat differences carefully.
 - **Text-only ingestion**: 1,226 turns carry image captions (`blip_caption`),
   which are ignored; only the turn `text` is stored.
 - **Turn storage shape**: turns are stored as `memory` records with
-  `kind: "turn"` (with auto-created source events); results map back to turns
-  only through `tags.turn_id`, never by content (duplicate texts exist).
+  `kind: "turn"` (with auto-created source events); ranking results map back
+  to turns only through `tags.turn_id`, never by content (duplicate texts
+  exist).
 - **Latency is host-dependent**: `memory_search` wall time depends on CPU,
   model loading and host load; compare relative/order-of-magnitude only.
 - **Retrieval configuration**: fresh DB bank with default hybrid retrieval
   (`intfloat/multilingual-e5-small`), no explicit bank config, `top_k=10`,
-  `memory_search` `limit=10`.
+  `memory_search` `limit=100` in v2 (`limit=10` in v1).
