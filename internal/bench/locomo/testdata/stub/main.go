@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -53,12 +54,17 @@ func main() {
 	case "--version", "-version":
 		fmt.Println(versionOutput)
 	case "mcp":
-		if !hasMCPFlags(os.Args[2:]) {
+		dbPath, ok := parseMCPFlags(os.Args[2:])
+		if !ok {
 			fmt.Fprintln(os.Stderr, "stub: expected mcp --db <path> --bank default")
 			os.Exit(2)
 		}
 		if failMsg := os.Getenv("STUB_MCP_FAIL"); failMsg != "" {
 			fmt.Fprintln(os.Stderr, failMsg)
+			os.Exit(1)
+		}
+		if err := openDB(dbPath); err != nil {
+			fmt.Fprintf(os.Stderr, "stub: %v\n", err)
 			os.Exit(1)
 		}
 		serve()
@@ -68,18 +74,58 @@ func main() {
 	}
 }
 
-func hasMCPFlags(args []string) bool {
-	db := false
+func parseMCPFlags(args []string) (string, bool) {
+	dbPath := ""
 	bank := false
 	for i := 0; i+1 < len(args); i++ {
 		switch args[i] {
 		case "--db":
-			db = strings.TrimSpace(args[i+1]) != ""
+			dbPath = args[i+1]
 		case "--bank":
 			bank = args[i+1] == "default"
 		}
 	}
-	return db && bank
+	return dbPath, strings.TrimSpace(dbPath) != "" && bank
+}
+
+// openDB simulates sqlite opening --db as passed: relative paths resolve
+// against the child's cwd and a missing parent directory is an error.
+func openDB(path string) error {
+	if strings.TrimSpace(path) == "" {
+		return fmt.Errorf("empty --db path")
+	}
+	resolved := path
+	if !filepath.IsAbs(resolved) {
+		abs, err := filepath.Abs(resolved)
+		if err != nil {
+			return fmt.Errorf("resolve --db %q: %w", path, err)
+		}
+		resolved = abs
+	}
+	if info, err := os.Stat(filepath.Dir(resolved)); err != nil || !info.IsDir() {
+		return fmt.Errorf("open --db %q: parent directory missing", path)
+	}
+	f, err := os.OpenFile(resolved, os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return fmt.Errorf("open --db %q: %w", path, err)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("close --db %q: %w", path, err)
+	}
+	if logPath := os.Getenv("STUB_DB_LOG"); logPath != "" {
+		lf, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+		if err != nil {
+			return fmt.Errorf("open STUB_DB_LOG %q: %w", logPath, err)
+		}
+		if _, err := fmt.Fprintln(lf, resolved); err != nil {
+			_ = lf.Close()
+			return fmt.Errorf("write STUB_DB_LOG %q: %w", logPath, err)
+		}
+		if err := lf.Close(); err != nil {
+			return fmt.Errorf("close STUB_DB_LOG %q: %w", logPath, err)
+		}
+	}
+	return nil
 }
 
 func serve() {

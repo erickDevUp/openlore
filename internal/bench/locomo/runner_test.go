@@ -12,9 +12,11 @@ import (
 	"time"
 )
 
-func buildStub(t *testing.T) string {
+func buildStubTo(t *testing.T, bin string) {
 	t.Helper()
-	bin := filepath.Join(t.TempDir(), "openlore")
+	if err := os.MkdirAll(filepath.Dir(bin), 0o755); err != nil {
+		t.Fatalf("create stub dir: %v", err)
+	}
 	goBin := filepath.Join(runtime.GOROOT(), "bin", "go")
 	if _, err := os.Stat(goBin); err != nil {
 		goBin = "go"
@@ -24,7 +26,27 @@ func buildStub(t *testing.T) string {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("build stub MCP server: %v\n%s", err, out)
 	}
+}
+
+func buildStub(t *testing.T) string {
+	t.Helper()
+	bin := filepath.Join(t.TempDir(), "openlore")
+	buildStubTo(t, bin)
 	return bin
+}
+
+func copyExecutable(t *testing.T, src, dst string) {
+	t.Helper()
+	data, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatalf("read %q: %v", src, err)
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		t.Fatalf("create dir for %q: %v", dst, err)
+	}
+	if err := os.WriteFile(dst, data, 0o755); err != nil {
+		t.Fatalf("write %q: %v", dst, err)
+	}
 }
 
 func TestStubEndToEnd(t *testing.T) {
@@ -228,6 +250,113 @@ func TestStubEndToEnd(t *testing.T) {
 		if !strings.Contains(md, want) {
 			t.Errorf("markdown report missing %q", want)
 		}
+	}
+}
+
+func TestRunRelativeOpenLoreBinary(t *testing.T) {
+	stub := buildStub(t)
+	fixture, err := filepath.Abs(filepath.Join("testdata", "synthetic.json"))
+	if err != nil {
+		t.Fatalf("abs fixture: %v", err)
+	}
+	fixtureSHA := testFileSHA(t, fixture)
+	workspace := t.TempDir()
+	copyExecutable(t, stub, filepath.Join(workspace, "bin", "stub"))
+	t.Chdir(workspace)
+
+	for _, binary := range []string{"bin/stub", "./bin/stub"} {
+		t.Run(binary, func(t *testing.T) {
+			report, err := Run(Config{
+				OpenLoreBinary: binary,
+				DatasetPath:    fixture,
+				DatasetSHA256:  fixtureSHA,
+				WorkDir:        "relwork",
+			})
+			if err != nil {
+				t.Fatalf("Run with relative --openlore %q: %v", binary, err)
+			}
+			if report.Metadata.OpenLoreVersion != "openlore stub-0.1" {
+				t.Fatalf("openlore_version = %q", report.Metadata.OpenLoreVersion)
+			}
+			if report.Overall.Questions != 5 || report.Metadata.Counts.TurnsIngested != 4 {
+				t.Fatalf("unexpected counts/questions: %+v overall=%+v", report.Metadata.Counts, report.Overall)
+			}
+		})
+	}
+}
+
+func TestRunWorkDirPathsAreAbsoluteAndCleaned(t *testing.T) {
+	stub := buildStub(t)
+	fixture, err := filepath.Abs(filepath.Join("testdata", "synthetic.json"))
+	if err != nil {
+		t.Fatalf("abs fixture: %v", err)
+	}
+	fixtureSHA := testFileSHA(t, fixture)
+
+	cases := []struct {
+		name    string
+		workDir string
+		base    func(workspace string) string
+	}{
+		{name: "relative", workDir: "relwork", base: func(ws string) string { return filepath.Join(ws, "relwork") }},
+		{name: "dot-relative-nested", workDir: "./nested/relwork", base: func(ws string) string { return filepath.Join(ws, "nested", "relwork") }},
+		{name: "default", workDir: "", base: nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			workspace := t.TempDir()
+			t.Chdir(workspace)
+			logPath := filepath.Join(t.TempDir(), "db.log")
+			t.Setenv("STUB_DB_LOG", logPath)
+
+			report, err := Run(Config{
+				OpenLoreBinary: stub,
+				DatasetPath:    fixture,
+				DatasetSHA256:  fixtureSHA,
+				WorkDir:        tc.workDir,
+			})
+			if err != nil {
+				t.Fatalf("Run with --work-dir %q: %v", tc.workDir, err)
+			}
+			if report.Overall.Questions != 5 {
+				t.Fatalf("overall questions = %d, want 5", report.Overall.Questions)
+			}
+
+			data, err := os.ReadFile(logPath)
+			if err != nil {
+				t.Fatalf("read stub db log: %v", err)
+			}
+			lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+			if len(lines) != 1 {
+				t.Fatalf("stub opened %d db paths (%q), want 1", len(lines), string(data))
+			}
+			dbPath := strings.TrimSpace(lines[0])
+			if !filepath.IsAbs(dbPath) {
+				t.Fatalf("stub --db path %q is not absolute", dbPath)
+			}
+			if filepath.Base(dbPath) != "openlore.db" {
+				t.Fatalf("stub --db path = %q, want .../openlore.db", dbPath)
+			}
+			convDir := filepath.Dir(dbPath)
+			if _, err := os.Stat(convDir); !os.IsNotExist(err) {
+				t.Fatalf("conversation temp dir %q not cleaned (err=%v)", convDir, err)
+			}
+			if tc.base != nil {
+				base := tc.base(workspace)
+				if !strings.HasPrefix(dbPath, base+string(filepath.Separator)) {
+					t.Fatalf("db path %q not under work dir base %q", dbPath, base)
+				}
+				entries, err := os.ReadDir(base)
+				if err != nil {
+					t.Fatalf("read work dir base %q: %v", base, err)
+				}
+				if len(entries) != 0 {
+					t.Fatalf("work dir base %q not empty after cleanup: %v", base, entries)
+				}
+			} else if !strings.HasPrefix(filepath.Base(convDir), "openlore-bench-locomo-") {
+				t.Fatalf("default temp dir %q does not look like os.MkdirTemp default", convDir)
+			}
+		})
 	}
 }
 

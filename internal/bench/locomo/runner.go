@@ -78,9 +78,9 @@ func Run(cfg Config) (*Report, error) {
 		return nil, err
 	}
 
-	binaryPath, err := exec.LookPath(cfg.OpenLoreBinary)
+	binaryPath, err := resolveBinary(cfg.OpenLoreBinary)
 	if err != nil {
-		return nil, fmt.Errorf("locomo: openlore binary %q not found: %w", cfg.OpenLoreBinary, err)
+		return nil, err
 	}
 	version, err := openloreVersion(binaryPath)
 	if err != nil {
@@ -367,14 +367,45 @@ func computeLatency(values []float64) LatencyStats {
 	return stats
 }
 
+// resolveBinary resolves the openlore binary to an absolute path using the
+// harness process cwd for relative names/paths (including relative PATH
+// entries), so spawning from a temp conversation cwd always finds it.
+func resolveBinary(name string) (string, error) {
+	resolved, err := exec.LookPath(name)
+	if err != nil {
+		return "", fmt.Errorf("locomo: openlore binary %q not found: %w", name, err)
+	}
+	abs, err := filepath.Abs(resolved)
+	if err != nil {
+		return "", fmt.Errorf("locomo: resolve openlore binary %q: %w", name, err)
+	}
+	return abs, nil
+}
+
+// newConversationDir returns an absolute per-conversation temp dir so the
+// child's --db path stays absolute even though its cwd is that directory.
 func newConversationDir(workDir string) (string, error) {
-	if strings.TrimSpace(workDir) == "" {
-		return os.MkdirTemp("", "openlore-bench-locomo-")
+	base := ""
+	if trimmed := strings.TrimSpace(workDir); trimmed != "" {
+		absBase, err := filepath.Abs(trimmed)
+		if err != nil {
+			return "", fmt.Errorf("resolve work dir %q: %w", workDir, err)
+		}
+		if err := os.MkdirAll(absBase, 0o755); err != nil {
+			return "", fmt.Errorf("create work dir %q: %w", absBase, err)
+		}
+		base = absBase
 	}
-	if err := os.MkdirAll(workDir, 0o755); err != nil {
-		return "", fmt.Errorf("create work dir %q: %w", workDir, err)
+	dir, err := os.MkdirTemp(base, "openlore-bench-locomo-")
+	if err != nil {
+		return "", err
 	}
-	return os.MkdirTemp(workDir, "locomo-conv-")
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		_ = os.RemoveAll(dir)
+		return "", fmt.Errorf("resolve conversation dir %q: %w", dir, err)
+	}
+	return abs, nil
 }
 
 func openloreVersion(binary string) (string, error) {
