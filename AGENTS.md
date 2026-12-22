@@ -77,8 +77,10 @@ agent skill bundle, not Go internal code.
 
 **History rule:** committed reports/articles are immutable snapshots (moving
 is allowed; rewriting bytes is not, and historical reports keep the generated
-metadata paths from when produced). Datasets, model files, tokenizers, and
-databases are never committed; caches/temp files live outside the repo.
+metadata paths from when produced). Small curated eval datasets under
+`internal/evals/datasets/` are tracked, but raw/external datasets (e.g. LoCoMo
+`locomo10.json`), model files, tokenizers, and databases are never committed;
+caches/temp files live outside the repo.
 
 ## Commands
 
@@ -124,8 +126,10 @@ then create/upload the GitHub release).
 
 - Bench/eval harness code uses the Go standard library (plus `internal/evals`
   metrics); do not add third-party dependencies for measurement tooling.
-- Never commit datasets, model/tokenizer files, databases, caches, or scratch
-  output. Keep them outside the repo (OS temp dir, `OPENLORE_MODEL_CACHE`).
+- Never commit raw/external benchmark datasets (e.g. LoCoMo), model/tokenizer
+  files, databases, caches, or scratch output; only the small curated eval
+  datasets under `internal/evals/datasets/` are tracked. Keep the rest outside
+  the repo (OS temp dir, `OPENLORE_MODEL_CACHE`).
 - Committed reports/articles are immutable: never overwrite or hand-edit past
   bytes. A new run writes new files (e.g. a new versioned/dated name) and is
   recorded with a dated entry; historical metadata paths stay as generated.
