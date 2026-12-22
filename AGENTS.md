@@ -64,10 +64,10 @@ cmd/openlore (CLI + MCP entrypoint)
 | `internal/bench/locomo/articles/` | Committed comparison article(s) |
 | `docs/design/` | Design docs: `v1-design.md`, ADRs, db-model and evals diagrams |
 | `docs/plan/` | Roadmap/plan docs (`00-` … `04-` numbered) |
+| `docs/brand/` | Visual identity assets; owner-side, do not edit unless asked |
 | `skills/openlore/SKILL.md` | Agent skill bundle: how agents should use OpenLore via MCP |
 | `scripts/` | `build-release.sh`, `install.sh` |
 | `.github/workflows/release.yml` | Release workflow, triggered on `v*` tags |
-| `brand/` | Visual identity assets; owner-side, do not edit unless asked |
 | `.gitignore` | Ignores `dist/` only; everything else must be kept out by discipline |
 
 **Reorg decision (post-reorg layout):** evals and bench now live only under
@@ -137,7 +137,7 @@ then create/upload the GitHub release).
   bench artifacts under `internal/bench/locomo/{reports,articles}`.
 - MCP contract source of truth: `internal/mcp/tools.go`, mirrored for agents
   by `skills/openlore/SKILL.md`. Change both together when tools change.
-- Do not touch owner-side `brand/` (or `site/`, if present) unless asked.
+- Do not touch owner-side `docs/brand/` (or `site/`, if present) unless asked.
 - No secrets in the repo, reports, or commit messages.
 - This `AGENTS.md` is the root quick map: keep it concise and update it when
   the layout, commands, or defaults change.
