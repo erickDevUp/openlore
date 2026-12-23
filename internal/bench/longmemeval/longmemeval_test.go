@@ -609,6 +609,62 @@ func TestNoNeighborsAblationStub(t *testing.T) {
 	}
 }
 
+func TestHybridNoNeighborsAblationStub(t *testing.T) {
+	stub := buildStub(t)
+	fixture, fixtureSHA := makeFixture(t)
+	tokenizerPath := filepath.Join("..", "locomo", "testdata", "tiny-qwen-tokenizer.json")
+	workDir := t.TempDir()
+	t.Setenv("STUB_ALLOW_NO_TURN_ID", "1")
+	t.Setenv("STUB_REQUIRE_NO_TURN_ID", "1")
+
+	report, err := Run(Config{
+		OpenLoreBinary: stub,
+		DatasetPath:    fixture,
+		DatasetSHA256:  fixtureSHA,
+		TokenizerPath:  tokenizerPath,
+		WorkDir:        workDir,
+		EngineLabel:    "hybrid-no-neighbors-test",
+		NoNeighbors:    true,
+	})
+	if err != nil {
+		t.Fatalf("Run hybrid no-neighbors: %v", err)
+	}
+	meta := report.Metadata
+	if meta.RetrievalMode != RetrievalModeHybrid || meta.LexicalOnly || !meta.NoNeighbors || meta.Ablation != AblationNoNeighbors || meta.ModeNote != NoNeighborsModeNote {
+		t.Fatalf("hybrid ablation metadata = mode %q lexical %t no_neighbors %t ablation %q note %q", meta.RetrievalMode, meta.LexicalOnly, meta.NoNeighbors, meta.Ablation, meta.ModeNote)
+	}
+	if meta.Model.Name != "intfloat/multilingual-e5-small" || meta.Rules.IngestMapping != IngestMappingNoNeighbors {
+		t.Fatalf("hybrid ablation model/mapping = %+v / %q", meta.Model, meta.Rules.IngestMapping)
+	}
+	if report.CompleteEvidence.Overall.Five.Hits != 24 || report.Ranking.Overall.Questions != 30 {
+		t.Fatalf("ablation metrics = complete %+v ranking %+v", report.CompleteEvidence.Overall, report.Ranking.Overall)
+	}
+	for _, q := range report.Questions {
+		if len(q.ReturnedTop) == 0 || q.ReturnedTop[0].Session == "" || q.ReturnedTop[0].TurnID != "" {
+			t.Fatalf("question %s returned_top10 = %+v, want session with empty turn_id", q.QuestionID, q.ReturnedTop)
+		}
+	}
+	mdPath := filepath.Join(t.TempDir(), "hybrid-no-neighbors.md")
+	if err := WriteReports(report, filepath.Join(t.TempDir(), "hybrid-no-neighbors.json"), mdPath); err != nil {
+		t.Fatalf("WriteReports: %v", err)
+	}
+	mdData, err := os.ReadFile(mdPath)
+	if err != nil {
+		t.Fatalf("read hybrid no-neighbors md: %v", err)
+	}
+	md := string(mdData)
+	for _, want := range []string{
+		"# OpenLore LongMemEval-S cleaned retrieval-only diagnostic — hybrid-no-neighbors-test",
+		"**Ablation:** no-neighbors",
+		"Ablation: `no-neighbors`",
+		"not a normal configuration",
+	} {
+		if !strings.Contains(md, want) {
+			t.Errorf("hybrid ablation markdown missing %q", want)
+		}
+	}
+}
+
 func TestReadBackMismatchFailsLoudly(t *testing.T) {
 	stub := buildStub(t)
 	fixture, fixtureSHA := makeFixture(t)
