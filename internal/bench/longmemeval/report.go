@@ -27,7 +27,16 @@ const (
 	HybridModeNote = "hybrid default (new bank on fresh DB with intfloat/multilingual-e5-small; no explicit config)"
 	// LexicalModeNote documents the preliminary lexical-only mode.
 	LexicalModeNote = "preliminary lexical-only run: no embedding model loaded; each fresh question bank cleared with `openlore bank set-embedding --db <tmp> --bank default --clear` before ingest/search; not the hybrid benchmark"
+	// LexicalNoNeighborsModeNote documents the lexical-only no-neighbors ablation.
+	LexicalNoNeighborsModeNote = "preliminary lexical-only ablation (no-neighbors): no embedding model loaded; turn_id tag omitted during ingest so FTS5 v3 +/-1 neighbor expansion is inactive; not the normal configuration"
+	// NoNeighborsModeNote documents the no-neighbors ablation in any mode.
+	NoNeighborsModeNote = "ablation (no-neighbors): turn_id tag omitted during ingest so FTS5 v3 +/-1 neighbor expansion is inactive; not the normal configuration"
+	// AblationNoNeighbors is the ablation label recorded in report metadata.
+	AblationNoNeighbors = "no-neighbors"
 )
+
+// IngestMappingNoNeighbors documents the ablation mapping without turn_id.
+const IngestMappingNoNeighbors = "ingest every turn of haystack_sessions in order via memory_remember with content = turn content verbatim (read back via memory_read and verified byte-identical) and tags session = haystack_session_ids[i] only; turn_id is omitted (ablation no-neighbors: FTS5 v3 +/-1 neighbor expansion is inactive); kind = turn"
 
 // DatasetMeta records the pinned dataset identity in the report.
 type DatasetMeta struct {
@@ -90,6 +99,8 @@ type Metadata struct {
 	Model                locomo.ModelMeta     `json:"model"`
 	RetrievalMode        string               `json:"retrieval_mode"`
 	LexicalOnly          bool                 `json:"lexical_only"`
+	NoNeighbors          bool                 `json:"no_neighbors"`
+	Ablation             string               `json:"ablation,omitempty"`
 	ModeNote             string               `json:"mode_note"`
 	TopK                 int                  `json:"top_k"`
 	Limit                int                  `json:"limit"`
@@ -205,6 +216,9 @@ func RenderMarkdown(report *Report) string {
 	b.WriteString("\n\n")
 	fmt.Fprintf(&b, "> **Caveat:** %s\n\n", Caveat)
 	fmt.Fprintf(&b, "> **Mode:** %s\n\n", meta.ModeNote)
+	if meta.NoNeighbors {
+		b.WriteString("> **Ablation:** no-neighbors — `turn_id` tag omitted at ingest so FTS5 v3 ±1 neighbor expansion is inactive; not a normal configuration.\n\n")
+	}
 
 	fmt.Fprintf(&b, "- Generated (UTC): `%s`\n", meta.GeneratedAt)
 	if meta.EngineLabel != "" {
@@ -220,6 +234,9 @@ func RenderMarkdown(report *Report) string {
 	fmt.Fprintf(&b, "- Dataset subset sha256 (30-question file): `%s`\n", ds.SubsetSHA256)
 	fmt.Fprintf(&b, "- Model: `%s` (%s)\n", meta.Model.Name, meta.Model.BankMode)
 	fmt.Fprintf(&b, "- Retrieval mode: `%s`; bank `top_k=%d`, `memory_search` `limit=%d`\n", meta.RetrievalMode, meta.TopK, meta.Limit)
+	if meta.Ablation != "" {
+		fmt.Fprintf(&b, "- Ablation: `%s` (turn_id omitted at ingest; not a normal configuration)\n", meta.Ablation)
+	}
 	fmt.Fprintf(&b, "- Tokenizer: `%s` @ `%s` (%s sha256 `%s`, mode `%s`, special tokens=%t, separator `%s`)\n",
 		meta.Tokenizer.Name, meta.Tokenizer.Revision, meta.Tokenizer.File, meta.Tokenizer.SHA256,
 		meta.Tokenizer.Mode, meta.Tokenizer.SpecialTokens, meta.Tokenizer.Separator)

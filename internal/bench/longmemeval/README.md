@@ -12,9 +12,8 @@ code is involved or tuned.
 
 This is a second benchmark beside LoCoMo to check whether FTS5 v3 retrieval
 changes generalize instead of overfitting LoCoMo. The default hybrid v2/v3 runs
-are **paused pending owner approval** because the measured ingest cost would
-put the sequential pair around 3.5–4 hours on this host; they have not been
-executed.
+were paused while the owner reviewed the ingest cost; they are now authorized
+and their status is recorded in the hybrid reports/README once executed.
 
 A **preliminary lexical-only** v2 vs v3 diagnostic (no embeddings) was run
 first on the same frozen 30-question subset, mapping/tags and scoring rules.
@@ -84,14 +83,47 @@ Ranking by `question_type`:
 | knowledge-update | 0.5 / 1 / 1 / 1 / 1 | 0.5 / 1 / 1 / 1 / 1 |
 | multi-session | 0.3 / 0.7 / 0.8 / 0.8222 / 0.7697 | 0.4 / 0.85 / 0.95 / 1 / 0.9575 |
 
-Reading of this preliminary lexical-only diagnostic: session ranking improved
-for v3 overall (driven by single-session-preference, temporal-reasoning and
-multi-session), while complete-evidence cutoffs dropped overall, especially
-`short`/`long` and in knowledge-update/multi-session; v2 and v3 tie on three
-types and v3 is not uniformly better. With n=30 per engine (5 per type) this is
-a directional signal only, and it is **lexical-only**, not the hybrid default;
-the hybrid v2/v3 runs remain paused pending owner approval and no retrieval
-behavior was tuned.
+## Cheap ablation: v3 lexical-only without neighbor expansion
+
+`--no-neighbors` (ablation only, not a normal configuration) omits the
+`turn_id` tag at ingest while keeping the `session` tag; FTS5 v3 neighbor
+expansion needs both tags, so ±1 neighbor insertion is inactive. Everything
+else is identical (same subset30, tags minus `turn_id`, limit 100, top_k 10,
+rules/tokenizer). The report metadata records `no_neighbors=true`,
+`ablation=no-neighbors` and the ablated ingest mapping.
+
+v3 no-neighbors report: [reports/longmemeval-lexical-v3-no-neighbors.md](reports/longmemeval-lexical-v3-no-neighbors.md)
+(harness binary sha256 `2801f2e18f6dbfa3077c528ea068d1c5217a8a409beae3be87410f686878d5e2`,
+runtime 241.08 s; that run happened under heavy host load from an unrelated
+process, so latency/runtime is not comparable to the earlier runs, scores are
+deterministic).
+
+| Engine / mode | five | short | long | Recall@1 | Recall@3 | Recall@10 | MRR | nDCG@10 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| v2 lexical | 19/30 (63.33%) | 12/30 (40.00%) | 19/30 (63.33%) | 0.6417 | 0.8500 | 0.9417 | 0.9037 | 0.8887 |
+| v3 lexical (neighbors) | 18/30 (60.00%) | 10/30 (33.33%) | 15/30 (50.00%) | 0.6917 | 0.8750 | 0.9833 | 0.9500 | 0.9407 |
+| v3 lexical no-neighbors | 20/30 (66.67%) | 14/30 (46.67%) | 19/30 (63.33%) | 0.6917 | 0.8750 | 0.9833 | 0.9500 | 0.9407 |
+
+Complete evidence by `question_type` (five / short / long hits out of 5):
+
+| question_type | v2 lexical | v3 lexical (neighbors) | v3 lexical no-neighbors |
+| --- | --- | --- | --- |
+| single-session-user | 4 / 3 / 4 | 4 / 3 / 4 | 4 / 3 / 4 |
+| single-session-assistant | 5 / 4 / 4 | 5 / 4 / 4 | 5 / 4 / 5 |
+| single-session-preference | 2 / 1 / 3 | 2 / 1 / 2 | 2 / 1 / 2 |
+| temporal-reasoning | 3 / 2 / 3 | 3 / 2 / 3 | 3 / 2 / 2 |
+| knowledge-update | 4 / 1 / 4 | 3 / 0 / 2 | 4 / 2 / 4 |
+| multi-session | 1 / 1 / 1 | 1 / 0 / 0 | 2 / 2 / 2 |
+
+Ablation reading: v3 ±1 neighbor expansion explains the lexical-only
+complete-evidence drop. With neighbors off, v3 recovers +2/+4/+4 hits
+(five/short/long) over v3-with-neighbors (+6.67/+13.33/+13.33 pp) and is +1/+2/0
+vs v2 lexical; knowledge-update and multi-session recover the most, with one
+temporal-reasoning long regression. Session ranking is identical with or
+without neighbors here (overall and per type), so this metric did not show the
+neighbor-driven ranking inflation on this subset mapping. The optional v3
+without-stemming ablation was not run: the engine exposes no switch and
+changing retrieval code is out of scope. n=30 directional diagnostic only.
 
 ## Dataset (not committed)
 

@@ -50,6 +50,9 @@ type Config struct {
 	// LexicalOnly clears each fresh bank's embedding config before ingest and
 	// search (no embedding model loaded); preliminary lexical-only diagnostic.
 	LexicalOnly bool
+	// NoNeighbors omits the turn_id tag during ingest so FTS5 v3 +/-1 neighbor
+	// expansion is inactive; ablation only, not a normal configuration.
+	NoNeighbors bool
 	// Now is an optional clock for generated_at; default time.Now.
 	Now func() time.Time
 }
@@ -113,7 +116,7 @@ func Run(cfg Config) (*Report, error) {
 	for _, q := range selection.Questions {
 		sessionsTotal += len(q.Sessions)
 		expectedEvidenceTurns += len(q.EvidenceTurns())
-		res, ingested, err := runQuestion(q, binaryPath, cfg.WorkDir, cfg.LexicalOnly, scorer)
+		res, ingested, err := runQuestion(q, binaryPath, cfg.WorkDir, cfg.LexicalOnly, cfg.NoNeighbors, scorer)
 		if err != nil {
 			return nil, err
 		}
@@ -160,6 +163,17 @@ func Run(cfg Config) (*Report, error) {
 		retrievalMode = RetrievalModeLexicalOnly
 		modeNote = LexicalModeNote
 	}
+	ingestMapping := IngestMapping
+	ablation := ""
+	if cfg.NoNeighbors {
+		ablation = AblationNoNeighbors
+		ingestMapping = IngestMappingNoNeighbors
+		if cfg.LexicalOnly {
+			modeNote = LexicalNoNeighborsModeNote
+		} else {
+			modeNote = NoNeighborsModeNote
+		}
+	}
 
 	now := time.Now
 	if cfg.Now != nil {
@@ -189,6 +203,8 @@ func Run(cfg Config) (*Report, error) {
 			Model:                model,
 			RetrievalMode:        retrievalMode,
 			LexicalOnly:          cfg.LexicalOnly,
+			NoNeighbors:          cfg.NoNeighbors,
+			Ablation:             ablation,
 			ModeNote:             modeNote,
 			TopK:                 TopK,
 			Limit:                SearchLimit,
@@ -217,7 +233,7 @@ func Run(cfg Config) (*Report, error) {
 				QuestionSet:   SelectionRule,
 				HitRule:       HitRule,
 				RankingRule:   RankingRule,
-				IngestMapping: IngestMapping,
+				IngestMapping: ingestMapping,
 				Cutoffs: map[string]string{
 					"five":  "first 5 results",
 					"short": "first 400 tokens",
@@ -253,7 +269,7 @@ func Run(cfg Config) (*Report, error) {
 	return report, nil
 }
 
-func runQuestion(q Question, binary, workDir string, lexicalOnly bool, scorer *locomo.CompleteEvidenceScorer) (QuestionResult, int, error) {
+func runQuestion(q Question, binary, workDir string, lexicalOnly, noNeighbors bool, scorer *locomo.CompleteEvidenceScorer) (QuestionResult, int, error) {
 	result := QuestionResult{
 		QuestionID:   q.ID,
 		QuestionType: q.Type,
@@ -287,7 +303,7 @@ func runQuestion(q Question, binary, workDir string, lexicalOnly bool, scorer *l
 		}
 	}()
 
-	turnsIngested, err := ingestQuestion(client, q)
+	turnsIngested, err := ingestQuestion(client, q, noNeighbors)
 	if err != nil {
 		return result, 0, err
 	}
@@ -390,12 +406,17 @@ func readRecordCached(client *mcpClient, id string, cache map[string]readRecord)
 
 // ingestQuestion stores every turn of q in session/turn order and verifies
 // each stored record read back byte-identical with the expected tags.
-func ingestQuestion(client *mcpClient, q Question) (int, error) {
+func ingestQuestion(client *mcpClient, q Question, noNeighbors bool) (int, error) {
 	turns := 0
 	for i, session := range q.Sessions {
 		for j, turn := range session.Turns {
 			turnTag := TurnTag(j)
-			tags := map[string]string{"session": session.ID, "turn_id": turnTag}
+			tags := map[string]string{"session": session.ID}
+			expectedTurnID := ""
+			if !noNeighbors {
+				tags["turn_id"] = turnTag
+				expectedTurnID = turnTag
+			}
 			var rem struct {
 				EventIDs []string `json:"event_ids"`
 			}
@@ -420,8 +441,8 @@ func ingestQuestion(client *mcpClient, q Question) (int, error) {
 			if readOut.Content != turn.Content {
 				return 0, fmt.Errorf("longmemeval: question %s: read-back content mismatch at session %d (%s) turn %d: got %d bytes, want %d bytes", q.ID, i, session.ID, j, len(readOut.Content), len(turn.Content))
 			}
-			if readOut.Tags["session"] != session.ID || readOut.Tags["turn_id"] != turnTag {
-				return 0, fmt.Errorf("longmemeval: question %s: read-back tags mismatch at session %d (%s) turn %d: got session=%q turn_id=%q, want session=%q turn_id=%q", q.ID, i, session.ID, j, readOut.Tags["session"], readOut.Tags["turn_id"], session.ID, turnTag)
+			if readOut.Tags["session"] != session.ID || readOut.Tags["turn_id"] != expectedTurnID {
+				return 0, fmt.Errorf("longmemeval: question %s: read-back tags mismatch at session %d (%s) turn %d: got session=%q turn_id=%q, want session=%q turn_id=%q", q.ID, i, session.ID, j, readOut.Tags["session"], readOut.Tags["turn_id"], session.ID, expectedTurnID)
 			}
 			turns++
 		}

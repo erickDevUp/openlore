@@ -309,8 +309,16 @@ func (st *state) callTool(name string, rawArgs json.RawMessage) (any, string) {
 		if strings.TrimSpace(args.Tags["session"]) == "" {
 			return nil, "memory_remember: missing tag \"session\""
 		}
-		if !validTurnTag(args.Tags["turn_id"]) {
-			return nil, fmt.Sprintf("memory_remember: invalid turn_id %q (want turn-<digits>)", args.Tags["turn_id"])
+		turnID := args.Tags["turn_id"]
+		if os.Getenv("STUB_REQUIRE_NO_TURN_ID") == "1" && turnID != "" {
+			return nil, fmt.Sprintf("memory_remember: turn_id %q present, want omitted for no-neighbors ablation", turnID)
+		}
+		if turnID == "" {
+			if os.Getenv("STUB_ALLOW_NO_TURN_ID") != "1" {
+				return nil, "memory_remember: missing tag \"turn_id\""
+			}
+		} else if !validTurnTag(turnID) {
+			return nil, fmt.Sprintf("memory_remember: invalid turn_id %q (want turn-<digits>)", turnID)
 		}
 		st.nextID++
 		rec := &record{

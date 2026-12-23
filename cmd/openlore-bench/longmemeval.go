@@ -37,6 +37,7 @@ func runLongMemEval(args []string, stdout, stderr io.Writer) int {
 	engineLabel := ""
 	engineCommit := ""
 	lexicalOnly := false
+	noNeighbors := false
 	fs.StringVar(&openlorePath, "openlore", openlorePath, "openlore binary path or PATH name")
 	fs.StringVar(&datasetPath, "dataset", datasetPath, "LongMemEval-S cleaned 30-question subset JSON path (required; sha256 verified)")
 	fs.StringVar(&tokenizerPath, "tokenizer", tokenizerPath, "Qwen3-0.6B tokenizer.json path outside the repo (required)")
@@ -46,6 +47,7 @@ func runLongMemEval(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&engineLabel, "engine-label", engineLabel, "optional engine label recorded in the report (e.g. v2)")
 	fs.StringVar(&engineCommit, "engine-commit", engineCommit, "optional engine git commit recorded in the report")
 	fs.BoolVar(&lexicalOnly, "lexical-only", lexicalOnly, "clear each fresh bank embedding config before ingest/search (no embedding model loaded; preliminary lexical-only run)")
+	fs.BoolVar(&noNeighbors, "no-neighbors", noNeighbors, "ablation: omit turn_id tag at ingest so neighbor expansion is inactive (not a normal configuration)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -77,6 +79,7 @@ func runLongMemEval(args []string, stdout, stderr io.Writer) int {
 		EngineLabel:    engineLabel,
 		EngineCommit:   engineCommit,
 		LexicalOnly:    lexicalOnly,
+		NoNeighbors:    noNeighbors,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "openlore-bench longmemeval: %v\n", err)
@@ -135,6 +138,7 @@ func printLongMemEvalUsage(w io.Writer) {
 	fmt.Fprintln(w, "  --engine-label <label>  Optional engine label recorded in the report (e.g. v2)")
 	fmt.Fprintln(w, "  --engine-commit <sha>   Optional engine git commit recorded in the report")
 	fmt.Fprintln(w, "  --lexical-only          Clear bank embeddings per fresh DB (no model loaded; preliminary lexical-only, not hybrid)")
+	fmt.Fprintln(w, "  --no-neighbors          Ablation: omit turn_id tag at ingest so neighbor expansion is inactive (not normal config)")
 	fmt.Fprintln(w, "  -h, --help              Show this help")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Example:")
