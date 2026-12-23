@@ -21,15 +21,16 @@ import (
 const (
 	// EngramSearchRequestedLimit is the search limit requested for every question.
 	EngramSearchRequestedLimit = 100
-	// EngramEffectiveMaxResults is Engram v3.8.0's hard search result cap:
-	// mem_search's schema says "Max results (default: 10, max: 20)" and the
-	// CLI/HTTP API clamp limit=100 to 20.
+	// EngramEffectiveMaxResults is Engram v3.9.0's hard search result cap:
+	// the MCP mem_search schema says "Max results (default: 10, max: 20)" and
+	// the HTTP /search endpoint clamps limit=100 to 20 (verified empirically
+	// against an isolated v3.9.0 server with 41 matching observations).
 	EngramEffectiveMaxResults = 20
 	// EngramObservationType is the stable observation type used for turns.
 	EngramObservationType = "manual"
 )
 
-const engramLimitNote = "Engram v3.8.0 hard-caps search results at 20 (MCP mem_search schema: 'Max results (default: 10, max: 20)'; CLI and HTTP clamp limit=100 to 20); scoring uses the returned items (up to 20), no tuning applied"
+const engramLimitNote = "Engram v3.9.0 hard-caps search results at 20 (MCP mem_search schema: 'Max results (default: 10, max: 20)'; HTTP /search clamps limit=100 to 20, verified empirically); scoring uses the returned items (up to 20), no tuning applied"
 
 // EngramConfig configures one LoCoMo retrieval-only benchmark run against Engram.
 type EngramConfig struct {
@@ -164,8 +165,9 @@ func (c *engramHTTPClient) saveObservation(sessionID string, in engramObservatio
 }
 
 func (c *engramHTTPClient) search(query, project string, limit int) ([]engramSearchItem, error) {
-	// match_mode is intentionally omitted so Engram's default search
-	// behaviour (FTS5 AND, "all") is used; no dataset tuning.
+	// match_mode is intentionally omitted so Engram v3.9.0's default search
+	// behaviour (relevance-ranked: full-query matches first, then relevance/OR)
+	// is used; no dataset tuning.
 	params := url.Values{}
 	params.Set("q", query)
 	params.Set("project", project)
@@ -422,9 +424,9 @@ func runEngramBenchmark(cfg EngramConfig, started time.Time, dataset *Dataset, t
 				if err != nil {
 					return nil, fmt.Errorf("locomo engram: conversation %s: ingest turn %s: %w", conv.SampleID, turn.DiaID, err)
 				}
-				// Engram v3.8.0 trims leading/trailing whitespace from content on
-				// save; every other byte (including internal whitespace) must match
-				// with no truncation.
+				// Engram v3.9.0 trims leading/trailing whitespace from content on
+				// save (verified empirically); every other byte (including internal
+				// whitespace) must match with no truncation.
 				wantContent := strings.TrimSpace(turn.Text)
 				if stored.Title != turn.DiaID || stored.Content != wantContent ||
 					stored.Type != EngramObservationType || stored.Project != conv.SampleID {
@@ -583,18 +585,18 @@ func runEngramBenchmark(cfg EngramConfig, started time.Time, dataset *Dataset, t
 		LiveDataTouched:            false,
 		SessionCreation:            "POST /sessions {id: locomo-<sample_id>, project: <sample_id>, directory: <isolated data dir>}",
 		IngestRequest:              "POST /observations {session_id, title: dia_id, content: turn text as sent, type: manual, project: <sample_id>, scope: project}",
-		SearchRequest:              "GET /search?q=<url-encoded question>&project=<sample_id>&limit=100 (match_mode omitted -> Engram default)",
+		SearchRequest:              "GET /search?q=<url-encoded question>&project=<sample_id>&limit=100 (match_mode omitted -> Engram default relevance)",
 		ObservationType:            EngramObservationType,
 		ObservationMapping:         map[string]string{"title": "dia_id", "content": "turn text sent verbatim (text-only; blip_caption and img_url ignored; Engram trims boundary whitespace on save, see content_verification)", "type": EngramObservationType, "project": "conversation sample_id", "session": "locomo-<sample_id>"},
-		ContentVerification:        fmt.Sprintf("each saved observation read back with GET /observations/<id>; title, type and project exact; content matches turn text with no truncation except Engram v3.8.0 trims leading/trailing whitespace on save (%d/%d turns had boundary whitespace trimmed; internal whitespace preserved); %d/%d verified", trimmedTurns, turnsIngested, verifiedObs, turnsIngested),
+		ContentVerification:        fmt.Sprintf("each saved observation read back with GET /observations/<id>; title, type and project exact; content matches turn text with no truncation except Engram v3.9.0 trims leading/trailing whitespace on save (%d/%d turns had boundary whitespace trimmed; internal whitespace preserved); %d/%d verified", trimmedTurns, turnsIngested, verifiedObs, turnsIngested),
 		VerifiedObservations:       verifiedObs,
 		BoundaryTrimmedTurns:       trimmedTurns,
 		RequestedLimit:             EngramSearchRequestedLimit,
 		EffectiveMaxResults:        EngramEffectiveMaxResults,
 		ObservedMaxResultsReturned: observedMax,
 		EffectiveLimitNote:         engramLimitNote,
-		MatchMode:                  "all (Engram default; FTS5 AND; match_mode omitted)",
-		EmbeddingPath:              "none: Engram v3.8.0 search is keyword FTS5 (SQLite observations_fts with trigram tokenizer); no embedding/semantic model configured or invoked",
+		MatchMode:                  "default relevance (match_mode omitted): first half of results reserved for full-query matches, remainder ordered by relevance/OR (Engram v3.9.0 default, PR #2629)",
+		EmbeddingPath:              "none: Engram v3.9.0 search is keyword FTS5 (SQLite observations_fts with trigram tokenizer, remove_diacritics); no embedding/semantic model configured or invoked",
 	}
 
 	report := &EngramReport{
