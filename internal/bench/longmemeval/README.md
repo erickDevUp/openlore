@@ -21,17 +21,24 @@ embeddings), plus a cheap lexical-only ablation without neighbor expansion.
 | --- | --- | --- | --- |
 | v2 (`openlore` from `main` @ `61c04791699452062634884971cf5867db66e8d2`) | default engine before FTS5 v3 | hybrid (C) | [reports/longmemeval-retrieval-v2.md](reports/longmemeval-retrieval-v2.md) |
 | v3 (`openlore` from `erickDevUp/openlore-fts5-v3` @ `b4213d1527c238fd60a59016b2299f0a2ffbfeb6`) | FTS5 v3 retrieval candidate | hybrid (C) | [reports/longmemeval-retrieval-v3.md](reports/longmemeval-retrieval-v3.md) |
+| v3 (`openlore-fts5-v3` @ `b4213d1`) | FTS5 v3 retrieval candidate | hybrid ablation, no-neighbors | [reports/longmemeval-retrieval-v3-no-neighbors.md](reports/longmemeval-retrieval-v3-no-neighbors.md) |
 | v2 (`main` @ `61c0479`) | default engine before FTS5 v3 | preliminary lexical-only (B), no embeddings | [reports/longmemeval-lexical-v2.md](reports/longmemeval-lexical-v2.md) |
 | v3 (`openlore-fts5-v3` @ `b4213d1`) | FTS5 v3 retrieval candidate | preliminary lexical-only (B), no embeddings | [reports/longmemeval-lexical-v3.md](reports/longmemeval-lexical-v3.md) |
 | v3 (`openlore-fts5-v3` @ `b4213d1`) | FTS5 v3 retrieval candidate | lexical-only ablation, no-neighbors | [reports/longmemeval-lexical-v3-no-neighbors.md](reports/longmemeval-lexical-v3-no-neighbors.md) |
 
 ## Hybrid results (C: v2 vs v3, n=30)
 
-Both hybrid runs are sequential on the same host, one question at a time,
-1-a-1 MCP ingest/search (no batching), with the default new-bank hybrid
+The two normal hybrid runs are sequential on the same host, one question at a
+time, 1-a-1 MCP ingest/search (no batching), with the default new-bank hybrid
 configuration (`intfloat/multilingual-e5-small`, `top_k=10`, `memory_search`
 limit 100) and no explicit bank config. Run order: v2 02:19:27Z→07:24:29Z,
-v3 07:24:29Z→12:41:21Z. Hybrid reports record harness binary sha256
+v3 07:24:29Z→12:41:21Z. The hybrid `hybrid-v3-no-neighbors` ablation
+(2026-12-23T14:22:31Z→20:17:51Z, same rules/settings but `--no-neighbors`
+omits `turn_id` at ingest) overlapped with the LoCoMo v3 no-neighbors run
+(16:30:14Z→17:08:02Z) on the same 2-core host; its complete-evidence and
+ranking scores are valid deterministic metrics, while its runtime and latency
+are contaminated by CPU contention and must not be used for latency claims.
+Hybrid reports record harness binary sha256
 `8d9507b8c692ec943baf31c31e0133a31e397f8a0b315fc22a25fc3999fc971b`; lexical
 reports used `6a54c3ba...` (before the optional `--no-neighbors` flag was
 added) and the no-neighbors report used `2801f2e1...`; normal mapping/tags and
@@ -47,6 +54,7 @@ sessions, 15,061 turns read-back verified and 52 expected evidence turns.
 | --- | --- | --- | --- | --- |
 | hybrid-v2 | `61c04791699452062634884971cf5867db66e8d2` | `97afbbabc9c20411f99bc7c44dafa7310e788e4b2c3b56cd8a664809eb30a58f` | 18293.78 s (~5 h 05 m) | 157.561 / 140.988 / 289.690 |
 | hybrid-v3 | `b4213d1527c238fd60a59016b2299f0a2ffbfeb6` | `e82bcc82b3327f22e03851cf7237c2582c8ab8c5988c6f511952bec1a84bd576` | 19012.19 s (~5 h 17 m) | 177.355 / 165.092 / 298.429 |
+| hybrid-v3-no-neighbors | `b4213d1527c238fd60a59016b2299f0a2ffbfeb6` | `e82bcc82b3327f22e03851cf7237c2582c8ab8c5988c6f511952bec1a84bd576` | 21319.26 s (~5 h 55 m; parallel-run caveat) | 357.773 / 181.155 / 412.999 (contaminated) |
 
 Complete evidence (overall, n=30; hits/percent):
 
@@ -55,17 +63,20 @@ Complete evidence (overall, n=30; hits/percent):
 | hybrid-v2 | 22/30 (73.33%) | 13/30 (43.33%) | 22/30 (73.33%) |
 | hybrid-v3 | 16/30 (53.33%) | 8/30 (26.67%) | 15/30 (50.00%) |
 | v3 − v2 | −6 (−20.00 pp) | −5 (−16.67 pp) | −7 (−23.33 pp) |
+| hybrid-v3-no-neighbors | 21/30 (70.00%) | 13/30 (43.33%) | 21/30 (70.00%) |
+| v3 no-neighbors − v3 | +5 (+16.67 pp) | +5 (+16.67 pp) | +6 (+20.00 pp) |
+| v3 no-neighbors − v2 | −1 (−3.33 pp) | 0 (0.00 pp) | −1 (−3.33 pp) |
 
 Complete evidence by `question_type` (five / short / long hits out of 5 each):
 
-| question_type | hybrid-v2 | hybrid-v3 |
-| --- | --- | --- |
-| single-session-user | 3 / 2 / 3 | 3 / 2 / 3 |
-| single-session-assistant | 5 / 4 / 5 | 5 / 4 / 5 |
-| single-session-preference | 3 / 2 / 3 | 2 / 1 / 2 |
-| temporal-reasoning | 4 / 1 / 3 | 2 / 1 / 2 |
-| knowledge-update | 5 / 2 / 5 | 3 / 0 / 3 |
-| multi-session | 2 / 2 / 3 | 1 / 0 / 0 |
+| question_type | hybrid-v2 | hybrid-v3 | hybrid-v3-no-neighbors |
+| --- | --- | --- | --- |
+| single-session-user | 3 / 2 / 3 | 3 / 2 / 3 | 3 / 2 / 3 |
+| single-session-assistant | 5 / 4 / 5 | 5 / 4 / 5 | 5 / 4 / 5 |
+| single-session-preference | 3 / 2 / 3 | 2 / 1 / 2 | 3 / 1 / 3 |
+| temporal-reasoning | 4 / 1 / 3 | 2 / 1 / 2 | 3 / 1 / 3 |
+| knowledge-update | 5 / 2 / 5 | 3 / 0 / 3 | 5 / 3 / 5 |
+| multi-session | 2 / 2 / 3 | 1 / 0 / 0 | 2 / 2 / 2 |
 
 Ranking overall (top-10; n=30):
 
@@ -74,17 +85,18 @@ Ranking overall (top-10; n=30):
 | hybrid-v2 | 0.6917 | 0.9333 | 0.9917 | 0.9583 | 0.9552 |
 | hybrid-v3 | 0.6417 | 0.9333 | 0.9917 | 0.9178 | 0.9297 |
 | v3 − v2 | −0.0500 | 0 | 0 | −0.0406 | −0.0255 |
+| hybrid-v3-no-neighbors | 0.6417 | 0.9333 | 0.9917 | 0.9178 | 0.9297 |
 
 Ranking by `question_type`:
 
-| question_type | hybrid-v2 (R@1 / R@3 / R@10 / MRR / nDCG@10) | hybrid-v3 (R@1 / R@3 / R@10 / MRR / nDCG@10) |
-| --- | --- | --- |
-| single-session-user | 1 / 1 / 1 / 1 / 1 | 0.8 / 0.8 / 1 / 0.84 / 0.8774 |
-| single-session-assistant | 1 / 1 / 1 / 1 / 1 | 1 / 1 / 1 / 1 / 1 |
-| single-session-preference | 0.6 / 0.8 / 1 / 0.75 / 0.8123 | 0.6 / 1 / 1 / 0.7667 / 0.8262 |
-| temporal-reasoning | 0.65 / 0.9 / 0.95 / 1 / 0.9347 | 0.55 / 0.9 / 0.95 / 0.9 / 0.8938 |
-| knowledge-update | 0.5 / 1 / 1 / 1 / 1 | 0.5 / 1 / 1 / 1 / 1 |
-| multi-session | 0.4 / 0.9 / 1 / 1 / 0.9839 | 0.4 / 0.9 / 1 / 1 / 0.9805 |
+| question_type | hybrid-v2 (R@1 / R@3 / R@10 / MRR / nDCG@10) | hybrid-v3 (R@1 / R@3 / R@10 / MRR / nDCG@10) | hybrid-v3-no-neighbors (R@1 / R@3 / R@10 / MRR / nDCG@10) |
+| --- | --- | --- | --- |
+| single-session-user | 1 / 1 / 1 / 1 / 1 | 0.8 / 0.8 / 1 / 0.84 / 0.8774 | 0.8 / 0.8 / 1 / 0.84 / 0.8774 |
+| single-session-assistant | 1 / 1 / 1 / 1 / 1 | 1 / 1 / 1 / 1 / 1 | 1 / 1 / 1 / 1 / 1 |
+| single-session-preference | 0.6 / 0.8 / 1 / 0.75 / 0.8123 | 0.6 / 1 / 1 / 0.7667 / 0.8262 | 0.6 / 1 / 1 / 0.7667 / 0.8262 |
+| temporal-reasoning | 0.65 / 0.9 / 0.95 / 1 / 0.9347 | 0.55 / 0.9 / 0.95 / 0.9 / 0.8938 | 0.55 / 0.9 / 0.95 / 0.9 / 0.8938 |
+| knowledge-update | 0.5 / 1 / 1 / 1 / 1 | 0.5 / 1 / 1 / 1 / 1 | 0.5 / 1 / 1 / 1 / 1 |
+| multi-session | 0.4 / 0.9 / 1 / 1 / 0.9839 | 0.4 / 0.9 / 1 / 1 / 0.9805 | 0.4 / 0.9 / 1 / 1 / 0.9805 |
 
 Lexical (B) vs hybrid (C) on the same engines/subset:
 
@@ -112,6 +124,17 @@ rank 2→7 and extra turns 1→2; `993da5e2` evidence 5→8 and extra 4→8;
 `6a27ffc2` evidence ranks 2,3→4,6 and extra 6→8), the same neighbor pattern
 seen in the lexical no-neighbors ablation. With n=30 and 5 questions per type
 this is a directional diagnostic; no retrieval behavior was tuned.
+
+Hybrid v3 no-neighbors comparison: disabling ±1 neighbors recovers +5/+5/+6
+complete-evidence hits over hybrid-v3 (five/short/long; +16.67/+16.67/+20.00
+pp), bringing it close to hybrid-v2 (−1/0/−1 hits vs v2). Its ranking is
+identical to hybrid-v3 overall and by type (vs v2 hybrid: R@1 −0.0500, R@3 0,
+R@10 0, MRR −0.0406, nDCG@10 −0.0255). This run overlapped with the LoCoMo v3
+no-neighbors run (16:30:14Z→17:08:02Z) on the same 2-core host, so its reported
+runtime/latency are contaminated by CPU contention and must not be used for
+latency claims; complete-evidence and ranking remain deterministic and valid.
+Owner direction: keep v2; v3 is out (stemming not needed); this report is
+committed as evidence.
 
 ## Probe: why batched embedding ingest was not used
 
