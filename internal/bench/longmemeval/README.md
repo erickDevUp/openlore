@@ -11,21 +11,134 @@ code is involved or tuned.
 > English-only; no LLM judge.
 
 This is a second benchmark beside LoCoMo to check whether FTS5 v3 retrieval
-changes generalize instead of overfitting LoCoMo. The default hybrid v2/v3 runs
-were paused while the owner reviewed the ingest cost; they are now authorized
-and their status is recorded in the hybrid reports/README once executed.
-
-A **preliminary lexical-only** v2 vs v3 diagnostic (no embeddings) was run
-first on the same frozen 30-question subset, mapping/tags and scoring rules.
-It is reported separately and clearly labelled lexical-only, not hybrid:
+changes generalize instead of overfitting LoCoMo. On the same frozen
+30-question subset, mapping/tags and scoring rules, two configurations are
+reported separately: the default **hybrid** benchmark (C: e5-small embeddings,
+sequential 1-a-1 ingest) and a **preliminary lexical-only** diagnostic (B: no
+embeddings), plus a cheap lexical-only ablation without neighbor expansion.
 
 | Engine | Source | Mode | Report |
 | --- | --- | --- | --- |
-| v2 (`openlore` from `main` @ `61c04791699452062634884971cf5867db66e8d2`) | default engine before FTS5 v3 | preliminary lexical-only, no embeddings | [reports/longmemeval-lexical-v2.md](reports/longmemeval-lexical-v2.md) |
-| v3 (`openlore` from `erickDevUp/openlore-fts5-v3` @ `b4213d1527c238fd60a59016b2299f0a2ffbfeb6`) | FTS5 v3 retrieval candidate | preliminary lexical-only, no embeddings | [reports/longmemeval-lexical-v3.md](reports/longmemeval-lexical-v3.md) |
+| v2 (`openlore` from `main` @ `61c04791699452062634884971cf5867db66e8d2`) | default engine before FTS5 v3 | hybrid (C) | [reports/longmemeval-retrieval-v2.md](reports/longmemeval-retrieval-v2.md) |
+| v3 (`openlore` from `erickDevUp/openlore-fts5-v3` @ `b4213d1527c238fd60a59016b2299f0a2ffbfeb6`) | FTS5 v3 retrieval candidate | hybrid (C) | [reports/longmemeval-retrieval-v3.md](reports/longmemeval-retrieval-v3.md) |
+| v2 (`main` @ `61c0479`) | default engine before FTS5 v3 | preliminary lexical-only (B), no embeddings | [reports/longmemeval-lexical-v2.md](reports/longmemeval-lexical-v2.md) |
+| v3 (`openlore-fts5-v3` @ `b4213d1`) | FTS5 v3 retrieval candidate | preliminary lexical-only (B), no embeddings | [reports/longmemeval-lexical-v3.md](reports/longmemeval-lexical-v3.md) |
+| v3 (`openlore-fts5-v3` @ `b4213d1`) | FTS5 v3 retrieval candidate | lexical-only ablation, no-neighbors | [reports/longmemeval-lexical-v3-no-neighbors.md](reports/longmemeval-lexical-v3-no-neighbors.md) |
 
-Planned hybrid report names (not produced yet): `longmemeval-retrieval-v2.{json,md}`
-and `longmemeval-retrieval-v3.{json,md}`.
+## Hybrid results (C: v2 vs v3, n=30)
+
+Both hybrid runs are sequential on the same host, one question at a time,
+1-a-1 MCP ingest/search (no batching), with the default new-bank hybrid
+configuration (`intfloat/multilingual-e5-small`, `top_k=10`, `memory_search`
+limit 100) and no explicit bank config. Run order: v2 02:19:27Z→07:24:29Z,
+v3 07:24:29Z→12:41:21Z. Hybrid reports record harness binary sha256
+`8d9507b8c692ec943baf31c31e0133a31e397f8a0b315fc22a25fc3999fc971b`; lexical
+reports used `6a54c3ba...` (before the optional `--no-neighbors` flag was
+added) and the no-neighbors report used `2801f2e1...`; normal mapping/tags and
+scoring rules are identical across them. All runs use the same frozen subset30
+sha256 `a424bb884bc4e14d39ab49afb8a76e2e2a0d98a4192a72f328e3112ddbac76ae`,
+source full-file sha256
+`d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442`, Qwen3-0.6B
+tokenizer sha256
+`aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4`, 1,463
+sessions, 15,061 turns read-back verified and 52 expected evidence turns.
+
+| Engine | Engine commit | Engine binary sha256 | Runtime | Latency mean / p50 / p95 (ms) |
+| --- | --- | --- | --- | --- |
+| hybrid-v2 | `61c04791699452062634884971cf5867db66e8d2` | `97afbbabc9c20411f99bc7c44dafa7310e788e4b2c3b56cd8a664809eb30a58f` | 18293.78 s (~5 h 05 m) | 157.561 / 140.988 / 289.690 |
+| hybrid-v3 | `b4213d1527c238fd60a59016b2299f0a2ffbfeb6` | `e82bcc82b3327f22e03851cf7237c2582c8ab8c5988c6f511952bec1a84bd576` | 19012.19 s (~5 h 17 m) | 177.355 / 165.092 / 298.429 |
+
+Complete evidence (overall, n=30; hits/percent):
+
+| Engine | five (first 5 results) | short (400 tokens) | long (1200 tokens) |
+| --- | --- | --- | --- |
+| hybrid-v2 | 22/30 (73.33%) | 13/30 (43.33%) | 22/30 (73.33%) |
+| hybrid-v3 | 16/30 (53.33%) | 8/30 (26.67%) | 15/30 (50.00%) |
+| v3 − v2 | −6 (−20.00 pp) | −5 (−16.67 pp) | −7 (−23.33 pp) |
+
+Complete evidence by `question_type` (five / short / long hits out of 5 each):
+
+| question_type | hybrid-v2 | hybrid-v3 |
+| --- | --- | --- |
+| single-session-user | 3 / 2 / 3 | 3 / 2 / 3 |
+| single-session-assistant | 5 / 4 / 5 | 5 / 4 / 5 |
+| single-session-preference | 3 / 2 / 3 | 2 / 1 / 2 |
+| temporal-reasoning | 4 / 1 / 3 | 2 / 1 / 2 |
+| knowledge-update | 5 / 2 / 5 | 3 / 0 / 3 |
+| multi-session | 2 / 2 / 3 | 1 / 0 / 0 |
+
+Ranking overall (top-10; n=30):
+
+| Engine | Recall@1 | Recall@3 | Recall@10 | MRR | nDCG@10 |
+| --- | --- | --- | --- | --- | --- |
+| hybrid-v2 | 0.6917 | 0.9333 | 0.9917 | 0.9583 | 0.9552 |
+| hybrid-v3 | 0.6417 | 0.9333 | 0.9917 | 0.9178 | 0.9297 |
+| v3 − v2 | −0.0500 | 0 | 0 | −0.0406 | −0.0255 |
+
+Ranking by `question_type`:
+
+| question_type | hybrid-v2 (R@1 / R@3 / R@10 / MRR / nDCG@10) | hybrid-v3 (R@1 / R@3 / R@10 / MRR / nDCG@10) |
+| --- | --- | --- |
+| single-session-user | 1 / 1 / 1 / 1 / 1 | 0.8 / 0.8 / 1 / 0.84 / 0.8774 |
+| single-session-assistant | 1 / 1 / 1 / 1 / 1 | 1 / 1 / 1 / 1 / 1 |
+| single-session-preference | 0.6 / 0.8 / 1 / 0.75 / 0.8123 | 0.6 / 1 / 1 / 0.7667 / 0.8262 |
+| temporal-reasoning | 0.65 / 0.9 / 0.95 / 1 / 0.9347 | 0.55 / 0.9 / 0.95 / 0.9 / 0.8938 |
+| knowledge-update | 0.5 / 1 / 1 / 1 / 1 | 0.5 / 1 / 1 / 1 / 1 |
+| multi-session | 0.4 / 0.9 / 1 / 1 / 0.9839 | 0.4 / 0.9 / 1 / 1 / 0.9805 |
+
+Lexical (B) vs hybrid (C) on the same engines/subset:
+
+| Engine | Mode | five | short | long | R@1 | R@3 | R@10 | MRR | nDCG@10 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| v2 | B lexical | 19/30 (63.33%) | 12/30 (40.00%) | 19/30 (63.33%) | 0.6417 | 0.8500 | 0.9417 | 0.9037 | 0.8887 |
+| v2 | C hybrid | 22/30 (73.33%) | 13/30 (43.33%) | 22/30 (73.33%) | 0.6917 | 0.9333 | 0.9917 | 0.9583 | 0.9552 |
+| v2 C − B | — | +3 (+10.00 pp) | +1 (+3.33 pp) | +3 (+10.00 pp) | +0.0500 | +0.0833 | +0.0500 | +0.0546 | +0.0664 |
+| v3 | B lexical | 18/30 (60.00%) | 10/30 (33.33%) | 15/30 (50.00%) | 0.6917 | 0.8750 | 0.9833 | 0.9500 | 0.9407 |
+| v3 | C hybrid | 16/30 (53.33%) | 8/30 (26.67%) | 15/30 (50.00%) | 0.6417 | 0.9333 | 0.9917 | 0.9178 | 0.9297 |
+| v3 C − B | — | −2 (−6.67 pp) | −2 (−6.67 pp) | 0 (0.00 pp) | −0.0500 | +0.0583 | +0.0083 | −0.0322 | −0.0110 |
+
+Hybrid reading: with e5-small hybrid retrieval, v2 complete evidence is
++3/+1/+3 hits over v2 lexical and all five ranking metrics improve; v3 hybrid
+is −2/−2/0 hits vs v3 lexical and below v2 hybrid on complete evidence
+(−6/−5/−7 hits) and on Recall@1/MRR/nDCG@10, while Recall@3/Recall@10 tie v2
+hybrid. Complete-evidence drops for v3 hybrid come from preference,
+temporal-reasoning, knowledge-update and multi-session, with user/assistant
+unchanged. With n=30 and 5 questions per type this is a directional
+diagnostic; no retrieval behavior was tuned.
+
+## Probe: why batched embedding ingest was not used
+
+Before the hybrid runs, one question (`18bc8abd`, knowledge-update, 44
+sessions / 436 turns) was used to compare the normal 1-a-1 hybrid path against
+a candidate faster path: fresh bank in lexical mode (`openlore bank
+set-embedding --db <tmp> --bank default --clear`), MCP ingest without
+embeddings, close MCP, run `openlore bank set-embedding --db <tmp> --bank
+default` to reindex in batches (`embeddingBatchSize=16`), then restart MCP and
+query hybrid, using isolated DBs per path/engine.
+
+Result: **results were exactly equivalent, but the batched path was 2.8×
+slower**, so it was not used for any official hybrid number (official runs are
+1-a-1 sequential). On v2:
+- Canonical top-100 comparison: 0/100 differences in ordered
+  `kind`/`session`/`turn_id`/`content` (and content sha256); top-10 prefix,
+  complete-evidence five/short/long (true/false/true) and ranking metrics were
+  identical. Raw item IDs differ 100/100 because IDs are per-DB ULIDs, while
+  their tag/content mapping is identical in all 100 positions.
+- Batch path timings: clear 0.025 s; lexical MCP startup 0.006 s; lexical
+  ingest 0.917 s (436 memories/events, 0 embeddings); `bank set-embedding`
+  batch16 reindex **1579.330 s** (26.3 min; indexed 436 memories, 0 chunks;
+  436 embeddings after); second MCP startup 1.842 s; query 0.266 s + reads
+  0.038 s; total **1582.6 s**.
+- Current 1-a-1 path timings: startup 0.946 s; ingest **569.926 s** (9.5 min;
+  1.307 s/turn); query 0.112 s + reads 0.021 s; total **571.1 s** (436/436/436
+  memories/events/embeddings).
+
+The batch16 reindex uses padded ONNX batches, which is costlier than 1-a-1
+embedding on LongMemEval's long turns (~1090 chars average vs ~124 in LoCoMo);
+v3's equivalent batch probe was not run because batch was rejected as slower.
+Raw probe evidence (scratch, not committed):
+`/tmp/opencode/longmemeval-bench/probe/{v2-batch,v2-current}.json` and
+`/tmp/opencode/longmemeval-bench/probe-v2.log`.
 
 ## Preliminary lexical-only results (v2 vs v3, n=30)
 
@@ -232,6 +345,8 @@ Flags: `--openlore`, `--dataset` (required; SHA-256 verified), `--tokenizer`
 (required; Qwen3-0.6B `tokenizer.json`), `--out-json`, `--out-md`,
 `--work-dir`, optional `--engine-label` and `--engine-commit`, `-h/--help`.
 Paths default to `internal/bench/longmemeval/reports/longmemeval-retrieval.{json,md}`.
+The official hybrid runs use the defaults (no `--lexical-only`/`--no-neighbors`);
+`--no-neighbors` exists only for the ablation described above.
 For the preliminary lexical-only mode, add `--lexical-only` (the harness then
 executes `openlore bank set-embedding --db <tmp> --bank default --clear` on
 each fresh per-question DB before starting MCP/ingest/search; the report
