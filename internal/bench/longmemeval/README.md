@@ -103,8 +103,15 @@ is −2/−2/0 hits vs v3 lexical and below v2 hybrid on complete evidence
 (−6/−5/−7 hits) and on Recall@1/MRR/nDCG@10, while Recall@3/Recall@10 tie v2
 hybrid. Complete-evidence drops for v3 hybrid come from preference,
 temporal-reasoning, knowledge-update and multi-session, with user/assistant
-unchanged. With n=30 and 5 questions per type this is a directional
-diagnostic; no retrieval behavior was tuned.
+unchanged. A spot-check of the per-question v2→v3 hybrid diffs found 6
+complete-evidence `five` losses and 0 gains (temporal-reasoning 2,
+knowledge-update 2, single-session-preference 1, multi-session 1); in the
+lost cases the expected evidence falls in rank and extra neighbor turns from
+the expected sessions occupy more of the top-10 (examples: `505af2f5` evidence
+rank 2→7 and extra turns 1→2; `993da5e2` evidence 5→8 and extra 4→8;
+`6a27ffc2` evidence ranks 2,3→4,6 and extra 6→8), the same neighbor pattern
+seen in the lexical no-neighbors ablation. With n=30 and 5 questions per type
+this is a directional diagnostic; no retrieval behavior was tuned.
 
 ## Probe: why batched embedding ingest was not used
 
