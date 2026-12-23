@@ -44,6 +44,7 @@ SHA-256 `910b5cf12a143dceca802b1c85fc888006e6441c9047c2f0a316ae1ee0342519`), re-
 | System | Source | 1,200 tokens | 400 tokens | 5 results |
 | --- | --- | --- | --- | --- |
 | **OpenLore** | this report (v2) | **877 (57.28%)** | **662 (43.24%)** | **457 (29.85%)** |
+| Engram (v3.9.0) | this repo ([external adapter run](../reports/locomo-retrieval-engram-v2.md)) | 792 (51.73%) | 736 (48.07%) | 613 (40.04%) |
 | Mem0 | external snapshot | 1,081 (70.61%) | 914 (59.70%) | 822 (53.69%) |
 | LangGraph InMemoryStore | external snapshot | 1,055 (68.91%) | 833 (54.41%) | 671 (43.83%) |
 | Supermemory | external snapshot | 1,035 (67.60%) | 850 (55.52%) | 680 (44.42%) |
@@ -55,6 +56,12 @@ _System definitions from the run record:_ `LangGraph InMemoryStore`: LangGraph I
 OpenLore trails all five external systems shown at 1,200 tokens (closest: SQLite FTS5 (keyword baseline),
 −62 hits / −4.05 pp) and sits above only Hindsight at 400 tokens and 5 results (+107 / +6.99 pp). Coverage
 grows with the budget: 457 → 662 → 877 hits (+205 five→short, +215 short→long).
+
+Engram v3.9.0 is our own parallel external adapter run under the same 1,531-question rules (not the
+2026-12-12 external snapshot): it scores 792 (51.73%) / 736 (48.07%) / 613 (40.04%) at long / short / five
+and ranks R@1 0.2524, R@3 0.3814, R@10 0.5061, MRR 0.3650, nDCG@10 0.3841; see its
+[report](../reports/locomo-retrieval-engram-v2.md). Its default search is relevance-ranked keyword FTS5,
+capped at 20 returned results per query.
 
 ## Per-category reading (long cutoff, 1,200 tokens)
 
@@ -87,6 +94,10 @@ not the latency stat. Run details (binary SHA-256 `0b75c8d6...`, dataset `79fa87
 
 ## Caveats
 
+- Engram is an external system run by our adapter (`title` = `dia_id`, `content` = turn text, `type` =
+  `manual`, one search per question with `limit: 100` requested, hard-capped at 20 results by Engram
+  v3.9.0; keyword FTS5 relevance default, no embeddings), not the external snapshot; see its
+  [report](../reports/locomo-retrieval-engram-v2.md).
 - External rows are a published snapshot (2026-12-12), not re-run by us. Same rules, different systems:
   OpenLore returns one turn per memory item (raw turn text, no chunking, passage expansion or reranking);
   external systems use their own chunking/expansion, so this is not an equal-retrieval-unit comparison.
@@ -110,6 +121,7 @@ never rewriting past numbers.
 | --- | --- | --- |
 | 2026-12-22 | [`locomo-retrieval-v1.{json,md}`](../reports/locomo-retrieval-v1.md) | Initial retrieval-only baseline (v1 rules, 1,536 questions): R@10 0.4241, MRR 0.2399, nDCG@10 0.2737. |
 | 2026-12-22 | [`locomo-retrieval-v2.{json,md}`](../reports/locomo-retrieval-v2.md) + this article | AgentMemory complete-evidence replication (1,531 questions): five 457 (29.85%), short 662 (43.24%), long 877 (57.28%); ranking unchanged from v1. |
+| 2026-12-23 | [`locomo-retrieval-engram-v2.{json,md}`](../reports/locomo-retrieval-engram-v2.md) | Engram v3.9.0 external adapter run (relevance-default search): five 613 (40.04%), short 736 (48.07%), long 792 (51.73%); ranking R@1 0.2524, R@3 0.3814, R@10 0.5061, MRR 0.3650, nDCG@10 0.3841. |
 
 ## Reproduce and citations
 

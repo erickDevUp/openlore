@@ -1,0 +1,766 @@
+{
+  "schema_version": 2,
+  "metadata": {
+    "generated_at": "2026-12-23T21:56:46Z",
+    "dataset": {
+      "name": "locomo10",
+      "source": "snap-research/locomo",
+      "url": "https://raw.githubusercontent.com/snap-research/locomo/cbfbc1dba6bc53d00625212a0f22d55ffee7c1fc/data/locomo10.json",
+      "commit": "cbfbc1dba6bc53d00625212a0f22d55ffee7c1fc",
+      "sha256": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
+      "bytes": 2805274
+    },
+    "harness": "openlore-bench locomo-engram",
+    "engram_version": "v3.9.0",
+    "engram_binary_sha256": "fa02585f0b173d6d0670ee436cc37cd1d439dca647bc369e236a25276fe1cdc3",
+    "adapter": {
+      "mode": "persistent local HTTP server (`engram serve \u003cport\u003e`)",
+      "server_command": "engram serve \u003clocal-port\u003e",
+      "environment": {
+        "ENGRAM_DATA_DIR": "\u003cisolated temporary directory outside the repository; removed after run\u003e",
+        "ENGRAM_NO_UPDATE_CHECK": "1"
+      },
+      "isolated_data_dir": "isolated temporary ENGRAM_DATA_DIR outside the repository (under --work-dir); removed after run; live/default Engram data directory never opened",
+      "live_data_touched": false,
+      "session_creation": "POST /sessions {id: locomo-\u003csample_id\u003e, project: \u003csample_id\u003e, directory: \u003cisolated data dir\u003e}",
+      "ingest_request": "POST /observations {session_id, title: dia_id, content: turn text as sent, type: manual, project: \u003csample_id\u003e, scope: project}",
+      "search_request": "GET /search?q=\u003curl-encoded question\u003e\u0026project=\u003csample_id\u003e\u0026limit=100 (match_mode omitted -\u003e Engram default relevance)",
+      "observation_type": "manual",
+      "observation_mapping": {
+        "content": "turn text sent verbatim (text-only; blip_caption and img_url ignored; Engram trims boundary whitespace on save, see content_verification)",
+        "project": "conversation sample_id",
+        "session": "locomo-\u003csample_id\u003e",
+        "title": "dia_id",
+        "type": "manual"
+      },
+      "content_verification": "each saved observation read back with GET /observations/\u003cid\u003e; title, type and project exact; content matches turn text with no truncation except Engram v3.9.0 trims leading/trailing whitespace on save (209/5882 turns had boundary whitespace trimmed; internal whitespace preserved); 5882/5882 verified",
+      "verified_observations": 5882,
+      "boundary_trimmed_turns": 209,
+      "requested_limit": 100,
+      "effective_max_results": 20,
+      "observed_max_results_returned": 20,
+      "effective_limit_note": "Engram v3.9.0 hard-caps search results at 20 (MCP mem_search schema: 'Max results (default: 10, max: 20)'; HTTP /search clamps limit=100 to 20, verified empirically); scoring uses the returned items (up to 20), no tuning applied",
+      "match_mode": "default relevance (match_mode omitted): first half of results reserved for full-query matches, remainder ordered by relevance/OR (Engram v3.9.0 default, PR #2629)",
+      "embedding_path": "none: Engram v3.9.0 search is keyword FTS5 (SQLite observations_fts with trigram tokenizer, remove_diacritics); no embedding/semantic model configured or invoked"
+    },
+    "tokenizer": {
+      "name": "Qwen/Qwen3-0.6B",
+      "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+      "file": "tokenizer.json",
+      "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+      "mode": "exact",
+      "special_tokens": false,
+      "separator": "newline"
+    },
+    "counts": {
+      "conversations": 10,
+      "sessions": 272,
+      "turns_ingested": 5882,
+      "questions_total": 1986,
+      "excluded_category_5": 446,
+      "questions_considered": 1540,
+      "questions_scored": 1531,
+      "questions_excluded": 9,
+      "excluded_empty_evidence": 4,
+      "excluded_unresolved_evidence": 5,
+      "unresolved_evidence_tokens": 5,
+      "unresolved_evidence_questions": 5,
+      "ranking_questions_scored": 1536
+    },
+    "rules": {
+      "question_set": "1,540 non-adversarial questions minus 4 with empty evidence minus 5 with unresolved turn IDs under strict raw evidence matching (split on ';' and whitespace, raw token compared to ingested dia_ids, no zero-pad canonicalization)",
+      "hit_rule": "returned text (whitespace-normalized) must contain every cited evidence turn in full; identical text can satisfy multiple citations; no LLM answerer or judge",
+      "cutoffs": {
+        "five": "first 5 results",
+        "long": "first 1200 tokens",
+        "short": "first 400 tokens"
+      },
+      "max_results": 100
+    },
+    "runtime_seconds": 32.417082277,
+    "host": {
+      "goos": "linux",
+      "goarch": "amd64"
+    }
+  },
+  "complete_evidence": {
+    "overall": {
+      "questions": 1531,
+      "five": {
+        "hits": 613,
+        "percent": 40.039190071848466
+      },
+      "short": {
+        "hits": 736,
+        "percent": 48.073154800783804
+      },
+      "long": {
+        "hits": 792,
+        "percent": 51.73089483997387
+      }
+    },
+    "by_category": {
+      "1": {
+        "name": "multi-hop",
+        "questions": 279,
+        "five": {
+          "hits": 9,
+          "percent": 3.225806451612903
+        },
+        "short": {
+          "hits": 19,
+          "percent": 6.810035842293907
+        },
+        "long": {
+          "hits": 31,
+          "percent": 11.11111111111111
+        }
+      },
+      "2": {
+        "name": "temporal",
+        "questions": 320,
+        "five": {
+          "hits": 164,
+          "percent": 51.25
+        },
+        "short": {
+          "hits": 189,
+          "percent": 59.0625
+        },
+        "long": {
+          "hits": 200,
+          "percent": 62.5
+        }
+      },
+      "3": {
+        "name": "open-domain",
+        "questions": 92,
+        "five": {
+          "hits": 11,
+          "percent": 11.956521739130435
+        },
+        "short": {
+          "hits": 14,
+          "percent": 15.217391304347826
+        },
+        "long": {
+          "hits": 16,
+          "percent": 17.391304347826086
+        }
+      },
+      "4": {
+        "name": "single-hop",
+        "questions": 840,
+        "five": {
+          "hits": 429,
+          "percent": 51.07142857142857
+        },
+        "short": {
+          "hits": 514,
+          "percent": 61.19047619047619
+        },
+        "long": {
+          "hits": 545,
+          "percent": 64.88095238095238
+        }
+      }
+    },
+    "by_conversation": {
+      "conv-26": {
+        "questions": 150,
+        "five": {
+          "hits": 62,
+          "percent": 41.333333333333336
+        },
+        "short": {
+          "hits": 75,
+          "percent": 50
+        },
+        "long": {
+          "hits": 80,
+          "percent": 53.333333333333336
+        }
+      },
+      "conv-30": {
+        "questions": 81,
+        "five": {
+          "hits": 37,
+          "percent": 45.67901234567901
+        },
+        "short": {
+          "hits": 47,
+          "percent": 58.02469135802469
+        },
+        "long": {
+          "hits": 49,
+          "percent": 60.49382716049383
+        }
+      },
+      "conv-41": {
+        "questions": 152,
+        "five": {
+          "hits": 65,
+          "percent": 42.76315789473684
+        },
+        "short": {
+          "hits": 79,
+          "percent": 51.973684210526315
+        },
+        "long": {
+          "hits": 82,
+          "percent": 53.94736842105263
+        }
+      },
+      "conv-42": {
+        "questions": 197,
+        "five": {
+          "hits": 73,
+          "percent": 37.055837563451774
+        },
+        "short": {
+          "hits": 95,
+          "percent": 48.223350253807105
+        },
+        "long": {
+          "hits": 106,
+          "percent": 53.807106598984774
+        }
+      },
+      "conv-43": {
+        "questions": 177,
+        "five": {
+          "hits": 83,
+          "percent": 46.89265536723164
+        },
+        "short": {
+          "hits": 93,
+          "percent": 52.54237288135593
+        },
+        "long": {
+          "hits": 100,
+          "percent": 56.49717514124294
+        }
+      },
+      "conv-44": {
+        "questions": 123,
+        "five": {
+          "hits": 45,
+          "percent": 36.58536585365854
+        },
+        "short": {
+          "hits": 53,
+          "percent": 43.08943089430894
+        },
+        "long": {
+          "hits": 58,
+          "percent": 47.15447154471545
+        }
+      },
+      "conv-47": {
+        "questions": 149,
+        "five": {
+          "hits": 55,
+          "percent": 36.91275167785235
+        },
+        "short": {
+          "hits": 68,
+          "percent": 45.63758389261745
+        },
+        "long": {
+          "hits": 72,
+          "percent": 48.32214765100671
+        }
+      },
+      "conv-48": {
+        "questions": 191,
+        "five": {
+          "hits": 74,
+          "percent": 38.7434554973822
+        },
+        "short": {
+          "hits": 91,
+          "percent": 47.64397905759162
+        },
+        "long": {
+          "hits": 96,
+          "percent": 50.261780104712045
+        }
+      },
+      "conv-49": {
+        "questions": 156,
+        "five": {
+          "hits": 57,
+          "percent": 36.53846153846154
+        },
+        "short": {
+          "hits": 67,
+          "percent": 42.94871794871795
+        },
+        "long": {
+          "hits": 77,
+          "percent": 49.35897435897436
+        }
+      },
+      "conv-50": {
+        "questions": 155,
+        "five": {
+          "hits": 62,
+          "percent": 40
+        },
+        "short": {
+          "hits": 68,
+          "percent": 43.87096774193548
+        },
+        "long": {
+          "hits": 72,
+          "percent": 46.45161290322581
+        }
+      }
+    }
+  },
+  "ranking": {
+    "note": "v1-compatible ranking metrics: same 1,536 questions and canonical evidence resolution as v1, computed from the top 10 of the search response; returned titles map to turns only when title equals an ingested dia_id (adapter stores dia_id as title)",
+    "overall": {
+      "questions": 1536,
+      "recall_at_1": 0.2524424631358224,
+      "recall_at_3": 0.381373105784296,
+      "recall_at_10": 0.5061339098725116,
+      "mrr": 0.36499901827050246,
+      "ndcg_at_10": 0.38407852258372405
+    },
+    "by_category": {
+      "1": {
+        "name": "multi-hop",
+        "questions": 282,
+        "recall_at_1": 0.03989937367596942,
+        "recall_at_3": 0.0977432634347528,
+        "recall_at_10": 0.1919764958818711,
+        "mrr": 0.18796296296296305,
+        "ndcg_at_10": 0.1434460269425114
+      },
+      "2": {
+        "name": "temporal",
+        "questions": 321,
+        "recall_at_1": 0.3187954309449636,
+        "recall_at_3": 0.47377985462097616,
+        "recall_at_10": 0.6092938733125649,
+        "mrr": 0.4353557830193345,
+        "ndcg_at_10": 0.46659202861429083
+      },
+      "3": {
+        "name": "open-domain",
+        "questions": 92,
+        "recall_at_1": 0.06521739130434782,
+        "recall_at_3": 0.14466112531969308,
+        "recall_at_10": 0.22863384484228472,
+        "mrr": 0.16366890959282265,
+        "ndcg_at_10": 0.1559295133117357
+      },
+      "4": {
+        "name": "single-hop",
+        "questions": 841,
+        "recall_at_1": 0.31886642885453825,
+        "recall_at_3": 0.4671026555687674,
+        "recall_at_10": 0.6024573919936584,
+        "mrr": 0.4195317365947565,
+        "ndcg_at_10": 0.45822981531622387
+      }
+    },
+    "by_conversation": {
+      "conv-26": {
+        "questions": 150,
+        "recall_at_1": 0.21666666666666667,
+        "recall_at_3": 0.37166666666666665,
+        "recall_at_10": 0.515,
+        "mrr": 0.3251375661375662,
+        "ndcg_at_10": 0.3649689891469072
+      },
+      "conv-30": {
+        "questions": 81,
+        "recall_at_1": 0.302880658436214,
+        "recall_at_3": 0.44588477366255147,
+        "recall_at_10": 0.5631687242798353,
+        "mrr": 0.4168528316676465,
+        "ndcg_at_10": 0.4383939381947993
+      },
+      "conv-41": {
+        "questions": 152,
+        "recall_at_1": 0.2730263157894737,
+        "recall_at_3": 0.41798245614035084,
+        "recall_at_10": 0.5523026315789474,
+        "mrr": 0.3906302213868004,
+        "ndcg_at_10": 0.4148680494065432
+      },
+      "conv-42": {
+        "questions": 199,
+        "recall_at_1": 0.24867193108399135,
+        "recall_at_3": 0.33889287708383187,
+        "recall_at_10": 0.49483129935391235,
+        "mrr": 0.345726649118609,
+        "ndcg_at_10": 0.3665453685473984
+      },
+      "conv-43": {
+        "questions": 178,
+        "recall_at_1": 0.28370786516853935,
+        "recall_at_3": 0.4573970037453183,
+        "recall_at_10": 0.5692883895131086,
+        "mrr": 0.42116327804530057,
+        "ndcg_at_10": 0.4415433313754019
+      },
+      "conv-44": {
+        "questions": 123,
+        "recall_at_1": 0.22892953929539295,
+        "recall_at_3": 0.33191056910569106,
+        "recall_at_10": 0.4409891598915989,
+        "mrr": 0.3224125693637889,
+        "ndcg_at_10": 0.33663434689991273
+      },
+      "conv-47": {
+        "questions": 150,
+        "recall_at_1": 0.20944444444444446,
+        "recall_at_3": 0.3538888888888889,
+        "recall_at_10": 0.46277777777777773,
+        "mrr": 0.32248677248677254,
+        "ndcg_at_10": 0.34136961296052926
+      },
+      "conv-48": {
+        "questions": 191,
+        "recall_at_1": 0.27460732984293196,
+        "recall_at_3": 0.3947643979057592,
+        "recall_at_10": 0.5207678883071554,
+        "mrr": 0.4009681708634589,
+        "ndcg_at_10": 0.4073068478979377
+      },
+      "conv-49": {
+        "questions": 156,
+        "recall_at_1": 0.2491938616938617,
+        "recall_at_3": 0.35827611930553105,
+        "recall_at_10": 0.47655079268856365,
+        "mrr": 0.37176943426943443,
+        "ndcg_at_10": 0.37272667532163856
+      },
+      "conv-50": {
+        "questions": 156,
+        "recall_at_1": 0.2457264957264957,
+        "recall_at_3": 0.3611111111111111,
+        "recall_at_10": 0.4700854700854701,
+        "mrr": 0.3355743793243794,
+        "ndcg_at_10": 0.36243418317811577
+      }
+    }
+  },
+  "latency": {
+    "queries": 1536,
+    "mean_ms": 7.038378906250013,
+    "p50_ms": 6.698,
+    "p95_ms": 12.262
+  },
+  "excluded_questions": [
+    {
+      "sample_id": "conv-26",
+      "category": 3,
+      "question": "Would Melanie be considered a member of the LGBTQ community?",
+      "raw_evidence": [],
+      "reason": "evidence is empty"
+    },
+    {
+      "sample_id": "conv-26",
+      "category": 3,
+      "question": "Would Melanie be considered an ally to the transgender community?",
+      "raw_evidence": [],
+      "reason": "evidence is empty"
+    },
+    {
+      "sample_id": "conv-50",
+      "category": 3,
+      "question": "Would Dave prefer working on a Dodge Charger or a Subaru Forester?",
+      "raw_evidence": [],
+      "reason": "evidence is empty"
+    },
+    {
+      "sample_id": "conv-50",
+      "category": 3,
+      "question": "Based on the conversation, did Calvin and Dave have a meeting in Boston between August and November 2023? Answer in yes or no.",
+      "raw_evidence": [],
+      "reason": "evidence is empty"
+    }
+  ],
+  "unresolved_evidence": [
+    {
+      "sample_id": "conv-42",
+      "category": 1,
+      "question": "What things has Nate reccomended to Joanna?",
+      "token": "D10:19",
+      "reason": "not found in conversation turns"
+    },
+    {
+      "sample_id": "conv-42",
+      "category": 4,
+      "question": "What is one of Joanna's favorite movies?",
+      "token": "D",
+      "reason": "malformed token"
+    },
+    {
+      "sample_id": "conv-43",
+      "category": 1,
+      "question": "What authors has Tim read books from?",
+      "token": "D:11:26",
+      "reason": "malformed token"
+    },
+    {
+      "sample_id": "conv-47",
+      "category": 1,
+      "question": "What happened to John's job situation in 2022?",
+      "token": "D4:36",
+      "reason": "not found in conversation turns"
+    },
+    {
+      "sample_id": "conv-50",
+      "category": 2,
+      "question": "When did Dave buy a vintage camera?",
+      "token": "D30:05",
+      "reason": "not found in conversation turns"
+    }
+  ],
+  "openlore_v2_reference": {
+    "report": "internal/bench/locomo/reports/locomo-retrieval-v2.json",
+    "sha256": "6a9409c4a91a87562ab7f42c88f1e0c34edb1a7663d94a1bd8609e4f67b4eac3",
+    "questions": 1531,
+    "overall": {
+      "five": 457,
+      "short": 662,
+      "long": 877
+    },
+    "by_category": {
+      "1": {
+        "five": 4,
+        "short": 15,
+        "long": 37
+      },
+      "2": {
+        "five": 121,
+        "short": 173,
+        "long": 218
+      },
+      "3": {
+        "five": 8,
+        "short": 11,
+        "long": 20
+      },
+      "4": {
+        "five": 324,
+        "short": 463,
+        "long": 602
+      }
+    }
+  },
+  "external_snapshot": {
+    "label": "external published snapshot, not re-run by this harness (AgentMemory hybrid row omitted from presentation tables by owner request; committed v2 report retains the full original snapshot including it)",
+    "article_url": "https://www.agent-memory.dev/research/locomo-retrieval",
+    "run_record_url": "https://www.agent-memory.dev/comparison-runs.json",
+    "run_record_revision": "b1bf403b4a255fe4e617e3639e28fa17106edd61",
+    "run_record_sha256": "910b5cf12a143dceca802b1c85fc888006e6441c9047c2f0a316ae1ee0342519",
+    "overlap_url": "https://www.agent-memory.dev/locomo-overlap-2026-12-12.json",
+    "overlap_sha256": "8f34eeeed7645ee7fc39de7eddc4e706380100564998f6f67b9970128af51977",
+    "snapshot_date": "2026-12-12",
+    "questions": 1531,
+    "cutoffs": {
+      "five": "first 5 results",
+      "long": "first 1200 tokens",
+      "short": "first 400 tokens"
+    },
+    "systems": [
+      {
+        "key": "mem0",
+        "name": "Mem0",
+        "five": 822,
+        "short": 914,
+        "long": 1081
+      },
+      {
+        "key": "langgraph",
+        "name": "LangGraph InMemoryStore",
+        "five": 671,
+        "short": 833,
+        "long": 1055
+      },
+      {
+        "key": "supermemory",
+        "name": "Supermemory",
+        "five": 680,
+        "short": 850,
+        "long": 1035
+      },
+      {
+        "key": "hindsight",
+        "name": "Hindsight",
+        "five": 350,
+        "short": 555,
+        "long": 952
+      },
+      {
+        "key": "sqlite",
+        "name": "SQLite FTS5 (keyword baseline)",
+        "five": 655,
+        "short": 768,
+        "long": 939
+      }
+    ],
+    "category_questions": {
+      "multi-hop": 279,
+      "open-domain": 92,
+      "single-hop": 840,
+      "temporal": 320
+    },
+    "by_category": {
+      "multi-hop": [
+        {
+          "key": "mem0",
+          "name": "Mem0",
+          "five": 37,
+          "short": 56,
+          "long": 97
+        },
+        {
+          "key": "langgraph",
+          "name": "LangGraph InMemoryStore",
+          "five": 29,
+          "short": 51,
+          "long": 93
+        },
+        {
+          "key": "supermemory",
+          "name": "Supermemory",
+          "five": 29,
+          "short": 54,
+          "long": 94
+        },
+        {
+          "key": "hindsight",
+          "name": "Hindsight",
+          "five": 8,
+          "short": 19,
+          "long": 67
+        },
+        {
+          "key": "sqlite",
+          "name": "SQLite FTS5 (keyword baseline)",
+          "five": 14,
+          "short": 22,
+          "long": 57
+        }
+      ],
+      "open-domain": [
+        {
+          "key": "mem0",
+          "name": "Mem0",
+          "five": 21,
+          "short": 23,
+          "long": 40
+        },
+        {
+          "key": "langgraph",
+          "name": "LangGraph InMemoryStore",
+          "five": 19,
+          "short": 27,
+          "long": 42
+        },
+        {
+          "key": "supermemory",
+          "name": "Supermemory",
+          "five": 21,
+          "short": 30,
+          "long": 41
+        },
+        {
+          "key": "hindsight",
+          "name": "Hindsight",
+          "five": 12,
+          "short": 18,
+          "long": 31
+        },
+        {
+          "key": "sqlite",
+          "name": "SQLite FTS5 (keyword baseline)",
+          "five": 11,
+          "short": 16,
+          "long": 25
+        }
+      ],
+      "single-hop": [
+        {
+          "key": "mem0",
+          "name": "Mem0",
+          "five": 543,
+          "short": 601,
+          "long": 682
+        },
+        {
+          "key": "langgraph",
+          "name": "LangGraph InMemoryStore",
+          "five": 434,
+          "short": 544,
+          "long": 667
+        },
+        {
+          "key": "supermemory",
+          "name": "Supermemory",
+          "five": 437,
+          "short": 549,
+          "long": 644
+        },
+        {
+          "key": "hindsight",
+          "name": "Hindsight",
+          "five": 244,
+          "short": 369,
+          "long": 608
+        },
+        {
+          "key": "sqlite",
+          "name": "SQLite FTS5 (keyword baseline)",
+          "five": 448,
+          "short": 529,
+          "long": 625
+        }
+      ],
+      "temporal": [
+        {
+          "key": "mem0",
+          "name": "Mem0",
+          "five": 221,
+          "short": 234,
+          "long": 262
+        },
+        {
+          "key": "langgraph",
+          "name": "LangGraph InMemoryStore",
+          "five": 189,
+          "short": 211,
+          "long": 253
+        },
+        {
+          "key": "supermemory",
+          "name": "Supermemory",
+          "five": 193,
+          "short": 217,
+          "long": 256
+        },
+        {
+          "key": "hindsight",
+          "name": "Hindsight",
+          "five": 86,
+          "short": 149,
+          "long": 246
+        },
+        {
+          "key": "sqlite",
+          "name": "SQLite FTS5 (keyword baseline)",
+          "five": 182,
+          "short": 201,
+          "long": 232
+        }
+      ]
+    }
+  }
+}
