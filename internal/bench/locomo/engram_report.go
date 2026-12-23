@@ -8,7 +8,7 @@ import (
 )
 
 // EngramSchemaVersion is the JSON report schema version for the Engram report.
-const EngramSchemaVersion = 1
+const EngramSchemaVersion = 2
 
 // EngramAdapterMeta records the Engram adapter mechanism, mapping and search
 // configuration so the report is reproducible and interpretable.
@@ -200,7 +200,7 @@ func RenderMarkdownEngram(report *EngramReport) string {
 	ad := meta.Adapter
 	ce := report.CompleteEvidence
 
-	b.WriteString("# Engram LoCoMo retrieval-only benchmark — v1 (complete-evidence rules)\n\n")
+	b.WriteString("# Engram LoCoMo retrieval-only benchmark — v2 (complete-evidence rules)\n\n")
 	fmt.Fprintf(&b, "- Generated (UTC): `%s`\n", meta.GeneratedAt)
 	fmt.Fprintf(&b, "- Harness: `%s`\n", meta.Harness)
 	fmt.Fprintf(&b, "- External system: Engram `%s` (binary sha256 `%s`)\n", meta.EngramVersion, meta.EngramBinarySHA256)
@@ -232,8 +232,8 @@ func RenderMarkdownEngram(report *EngramReport) string {
 	b.WriteString("## Complete-evidence rules\n\n")
 	fmt.Fprintf(&b, "- Question set: %s.\n", meta.Rules.QuestionSet)
 	fmt.Fprintf(&b, "- Hit: %s.\n", meta.Rules.HitRule)
-	fmt.Fprintf(&b, "- Cutoffs: `five` = %s; `short` = %s; `long` = %s; one Engram search per question with `limit: %d` requested; returned text is the `content` field of each result in rank order (up to %d results returned by Engram v3.8.0's hard cap).\n",
-		meta.Rules.Cutoffs["five"], meta.Rules.Cutoffs["short"], meta.Rules.Cutoffs["long"], meta.Rules.MaxResults, ad.EffectiveMaxResults)
+	fmt.Fprintf(&b, "- Cutoffs: `five` = %s; `short` = %s; `long` = %s; one Engram search per question with `limit: %d` requested; returned text is the `content` field of each result in rank order (up to %d results returned by Engram %s's hard cap).\n",
+		meta.Rules.Cutoffs["five"], meta.Rules.Cutoffs["short"], meta.Rules.Cutoffs["long"], meta.Rules.MaxResults, ad.EffectiveMaxResults, meta.EngramVersion)
 	b.WriteString("- Token cutoffs join the returned results with newline separators and take the first N tokens of the joined text.\n\n")
 
 	b.WriteString("## Complete evidence — overall\n\n")
@@ -403,7 +403,7 @@ func RenderMarkdownEngram(report *EngramReport) string {
 
 	b.WriteString("## Caveats\n\n")
 	b.WriteString("- Engram is an agent-memory store, not a raw turn bank; our adapter maps `title` = `dia_id`, `content` = turn text (text-only; `blip_caption` and `img_url` ignored), `type` = `manual`, project = conversation `sample_id`, one Engram session per conversation. That mapping is our adapter choice and may affect results.\n")
-	fmt.Fprintf(&b, "- Engram v3.8.0 trims leading/trailing whitespace from observation content on save (%d/%d turns had boundary whitespace; all other bytes and internal whitespace were preserved with no truncation, verified by read-back). The complete-evidence hit rule whitespace-normalizes, so boundary trimming does not change hit evaluation.\n", ad.BoundaryTrimmedTurns, counts.TurnsIngested)
+	fmt.Fprintf(&b, "- Engram %s trims leading/trailing whitespace from observation content on save (%d/%d turns had boundary whitespace; all other bytes and internal whitespace were preserved with no truncation, verified by read-back). The complete-evidence hit rule whitespace-normalizes, so boundary trimming does not change hit evaluation.\n", meta.EngramVersion, ad.BoundaryTrimmedTurns, counts.TurnsIngested)
 	b.WriteString("- Single run; 10 conversations; retrieval-only (no LLM answerer or judge), so this is not LoCoMo QA F1 or vendor \"J\". Category 5 (adversarial) is excluded from scoring and never queried.\n")
 	b.WriteString("- Complete-evidence hit: whitespace-normalized returned text must contain every cited evidence turn in full; identical text can satisfy multiple citations.\n")
 	b.WriteString("- Strict raw evidence matching: tokens are split on ';' and whitespace and compared verbatim to ingested `dia_id`s, with no zero-pad canonicalization (so `D30:05` is unresolved). Any unresolved token excludes the question from the 1,531-question set; 4 empty-evidence questions are also excluded (9 exclusions listed above).\n")
@@ -411,7 +411,7 @@ func RenderMarkdownEngram(report *EngramReport) string {
 	fmt.Fprintf(&b, "- Effective Engram search limit: %s. The returned text (and ranking) can contain at most %d results, so the `short`/`long` token cutoffs are computed over at most %d results; the request still uses `limit: %d` with no tuning.\n",
 		ad.EffectiveLimitNote, ad.EffectiveMaxResults, ad.EffectiveMaxResults, ad.RequestedLimit)
 	fmt.Fprintf(&b, "- Search behaviour: %s; %s.\n", ad.MatchMode, ad.EmbeddingPath)
-	b.WriteString("- Engram's default FTS5 `all` matching requires every query token to match within the project, so natural-language questions can return zero results; this is Engram's default behaviour and was not tuned.\n")
+	b.WriteString("- Engram v3.9.0's default `match_mode` (omitted) is relevance-ranked: the first half of the result window is reserved for memories matching the full query, and the remainder are ordered by relevance (OR); a query sharing no words with any memory still returns nothing. No `match_mode` or `limit` tuning is applied.\n")
 	b.WriteString("- Each Engram invocation used an isolated temporary `ENGRAM_DATA_DIR` under `--work-dir` (never the live/default Engram data directory or running processes), with `ENGRAM_NO_UPDATE_CHECK=1` and no cloud/network sync. The isolated data directory is removed after the run; the dataset (CC BY-NC) and tokenizer asset are never committed.\n")
 	b.WriteString("- Latency is Engram search HTTP GET wall time in milliseconds, nearest-rank p50/p95; host and load dependent.\n")
 	b.WriteString("- External comparison figures are the published 2026-12-12 snapshot (not re-run here); the committed v2 report retains the full original snapshot including the AgentMemory hybrid row, which is omitted from presentation tables here by owner request.\n")

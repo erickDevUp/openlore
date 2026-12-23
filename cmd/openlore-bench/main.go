@@ -17,8 +17,8 @@ const (
 	defaultOutMD         = "internal/bench/locomo/reports/locomo-retrieval.md"
 	defaultOutJSONV2     = "internal/bench/locomo/reports/locomo-retrieval-v2.json"
 	defaultOutMDV2       = "internal/bench/locomo/reports/locomo-retrieval-v2.md"
-	defaultOutJSONEngram = "internal/bench/locomo/reports/locomo-retrieval-engram-v1.json"
-	defaultOutMDEngram   = "internal/bench/locomo/reports/locomo-retrieval-engram-v1.md"
+	defaultOutJSONEngram = "internal/bench/locomo/reports/locomo-retrieval-engram-v2.json"
+	defaultOutMDEngram   = "internal/bench/locomo/reports/locomo-retrieval-engram-v2.md"
 )
 
 func main() {
@@ -380,8 +380,10 @@ func printLocomoEngramUsage(w io.Writer) {
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Every Engram invocation sets ENGRAM_DATA_DIR to a temp dir under --work-dir")
 	fmt.Fprintln(w, "(removed after the run) and ENGRAM_NO_UPDATE_CHECK=1; no cloud/network sync.")
-	fmt.Fprintln(w, "Engram v3.8.0 hard-caps search results at 20 even when limit 100 is requested;")
-	fmt.Fprintln(w, "the report records both the requested limit and the effective cap.")
+	fmt.Fprintln(w, "Engram v3.9.0 hard-caps search results at 20 even when limit 100 is requested;")
+	fmt.Fprintln(w, "with match_mode omitted its default search is relevance-ranked (full-query")
+	fmt.Fprintln(w, "matches first, then relevance). The report records the requested limit and")
+	fmt.Fprintln(w, "the effective cap.")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Flags:")
 	fmt.Fprintln(w, "  --engram <path>       engram binary path or PATH name (default \"engram\")")
@@ -398,6 +400,6 @@ func printLocomoEngramUsage(w io.Writer) {
 	fmt.Fprintln(w, "    --dataset /tmp/locomo10.json \\")
 	fmt.Fprintln(w, "    --tokenizer /tmp/qwen3-tokenizer/tokenizer.json \\")
 	fmt.Fprintln(w, "    --work-dir /tmp/engram-locomo-work \\")
-	fmt.Fprintln(w, "    --out-json internal/bench/locomo/reports/locomo-retrieval-engram-v1.json \\")
-	fmt.Fprintln(w, "    --out-md internal/bench/locomo/reports/locomo-retrieval-engram-v1.md")
+	fmt.Fprintln(w, "    --out-json internal/bench/locomo/reports/locomo-retrieval-engram-v2.json \\")
+	fmt.Fprintln(w, "    --out-md internal/bench/locomo/reports/locomo-retrieval-engram-v2.md")
 }

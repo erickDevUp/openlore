@@ -117,8 +117,10 @@ func TestLocomoEngramHelpAndRequiredFlags(t *testing.T) {
 	help := stdout.String()
 	for _, want := range []string{
 		"--engram", "--dataset", "--tokenizer", "--out-json", "--out-md", "--work-dir",
-		"internal/bench/locomo/reports/locomo-retrieval-engram-v1.json",
-		"internal/bench/locomo/reports/locomo-retrieval-engram-v1.md",
+		"internal/bench/locomo/reports/locomo-retrieval-engram-v2.json",
+		"internal/bench/locomo/reports/locomo-retrieval-engram-v2.md",
+		"v3.9.0",
+		"relevance-ranked",
 		DatasetSHAForTest,
 		"Qwen/Qwen3-0.6B",
 		"c1899de289a04d12100db370d81485cdf75e47ca",

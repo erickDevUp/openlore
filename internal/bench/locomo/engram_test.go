@@ -71,7 +71,7 @@ func TestEngramHTTPClientFakeServer(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/health":
-			_, _ = w.Write([]byte(`{"status":"ok","version":"3.8.0"}`))
+			_, _ = w.Write([]byte(`{"status":"ok","version":"3.9.0"}`))
 		case r.Method == http.MethodPost && r.URL.Path == "/sessions":
 			_ = json.NewDecoder(r.Body).Decode(&sessionPayload)
 			_, _ = w.Write([]byte(`{"id":"locomo-conv-1","status":"created"}`))
@@ -189,7 +189,7 @@ func TestEngramSyntheticEndToEnd(t *testing.T) {
 	backend := newFakeEngramBackend(searches)
 	fixedNow := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
 	cfg := EngramConfig{DatasetPath: fixture, Now: func() time.Time { return fixedNow }}
-	report, err := runEngramBenchmark(cfg, fixedNow, dataset, tokenizer, backend, "/tmp/isolated", "v3.8.0", "binary-sha", testFileSHA(t, tokenizerPath))
+	report, err := runEngramBenchmark(cfg, fixedNow, dataset, tokenizer, backend, "/tmp/isolated", "v3.9.0", "binary-sha", testFileSHA(t, tokenizerPath))
 	if err != nil {
 		t.Fatalf("runEngramBenchmark: %v", err)
 	}
@@ -209,7 +209,7 @@ func TestEngramSyntheticEndToEnd(t *testing.T) {
 		t.Fatalf("schema_version = %d, want %d", report.SchemaVersion, EngramSchemaVersion)
 	}
 	meta := report.Metadata
-	if meta.GeneratedAt != "2026-12-22T12:00:00Z" || meta.EngramVersion != "v3.8.0" ||
+	if meta.GeneratedAt != "2026-12-22T12:00:00Z" || meta.EngramVersion != "v3.9.0" ||
 		meta.EngramBinarySHA256 != "binary-sha" || meta.Harness != "openlore-bench locomo-engram" {
 		t.Fatalf("metadata = %+v", meta)
 	}
@@ -220,7 +220,7 @@ func TestEngramSyntheticEndToEnd(t *testing.T) {
 	if ad.LiveDataTouched || ad.VerifiedObservations != 4 || ad.ObservationType != EngramObservationType {
 		t.Fatalf("adapter verification metadata = %+v", ad)
 	}
-	if !strings.Contains(ad.MatchMode, "all") || !strings.Contains(ad.EmbeddingPath, "none") {
+	if !strings.Contains(ad.MatchMode, "relevance") || strings.Contains(ad.MatchMode, "FTS5 AND") || !strings.Contains(ad.EmbeddingPath, "none") || !strings.Contains(ad.EmbeddingPath, "v3.9.0") {
 		t.Fatalf("adapter search metadata = %+v", ad)
 	}
 	wantCounts := V2Counts{
@@ -313,7 +313,7 @@ func TestEngramSyntheticEndToEnd(t *testing.T) {
 	}
 	md := string(mdData)
 	for _, want := range []string{
-		"# Engram LoCoMo retrieval-only benchmark — v1",
+		"# Engram LoCoMo retrieval-only benchmark — v2",
 		"## Complete evidence — overall",
 		"## Complete evidence — by category",
 		"## Complete evidence — by conversation",
@@ -333,6 +333,7 @@ func TestEngramSyntheticEndToEnd(t *testing.T) {
 		"D9:9",
 		"max 20",
 		"FTS5",
+		"relevance-ranked",
 	} {
 		if !strings.Contains(md, want) {
 			t.Errorf("markdown missing %q", want)
