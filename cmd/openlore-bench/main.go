@@ -154,12 +154,14 @@ func runLocomoV2(args []string, stdout, stderr io.Writer) int {
 	outMD := defaultOutMDV2
 	workDir := ""
 	tokenizerPath := ""
+	noNeighbors := false
 	fs.StringVar(&openlorePath, "openlore", openlorePath, "openlore binary path or PATH name")
 	fs.StringVar(&datasetPath, "dataset", datasetPath, "locomo10.json path (required; sha256 verified)")
 	fs.StringVar(&tokenizerPath, "tokenizer", tokenizerPath, "Qwen3-0.6B tokenizer.json path outside the repo (required)")
 	fs.StringVar(&outJSON, "out-json", outJSON, "JSON report path")
 	fs.StringVar(&outMD, "out-md", outMD, "Markdown report path")
 	fs.StringVar(&workDir, "work-dir", workDir, "base dir for per-conversation temp DBs (default OS temp dir)")
+	fs.BoolVar(&noNeighbors, "no-neighbors", noNeighbors, "ablation: omit turn_id tag at ingest so neighbor expansion is inactive (not a normal configuration)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -188,6 +190,7 @@ func runLocomoV2(args []string, stdout, stderr io.Writer) int {
 		DatasetPath:    datasetPath,
 		WorkDir:        workDir,
 		TokenizerPath:  tokenizerPath,
+		NoNeighbors:    noNeighbors,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "openlore-bench locomo-v2: %v\n", err)
@@ -240,6 +243,7 @@ func printLocomoV2Usage(w io.Writer) {
 	fmt.Fprintf(w, "  --out-json <path>     JSON report path (default %q)\n", defaultOutJSONV2)
 	fmt.Fprintf(w, "  --out-md <path>       Markdown report path (default %q)\n", defaultOutMDV2)
 	fmt.Fprintln(w, "  --work-dir <dir>      Base dir for per-conversation temp DBs (default OS temp dir)")
+	fmt.Fprintln(w, "  --no-neighbors        Ablation: omit turn_id tag at ingest so neighbor expansion is inactive (not normal config)")
 	fmt.Fprintln(w, "  -h, --help            Show this help")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Example:")

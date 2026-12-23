@@ -24,6 +24,11 @@ const (
 
 	v2HitRule = "returned text (whitespace-normalized) must contain every cited evidence turn in full; identical text can satisfy multiple citations; no LLM answerer or judge"
 	v2SetRule = "1,540 non-adversarial questions minus 4 with empty evidence minus 5 with unresolved turn IDs under strict raw evidence matching (split on ';' and whitespace, raw token compared to ingested dia_ids, no zero-pad canonicalization)"
+
+	// AblationNoNeighbors is the ablation label recorded in v2 report metadata.
+	AblationNoNeighbors = "no-neighbors"
+	// V2NoNeighborsModeNote documents the no-neighbors ablation in v2 reports.
+	V2NoNeighborsModeNote = "ablation (no-neighbors): turn_id tag omitted at ingest (session kept; FTS5 v3 +/-1 neighbor expansion is inactive); ranking maps returned items via memory_read tags.dia_id; not the normal configuration"
 )
 
 // V2Config configures one LoCoMo v2 benchmark run.
@@ -38,6 +43,10 @@ type V2Config struct {
 	DatasetSHA256 string
 	// TokenizerPath is the Qwen3 tokenizer.json path outside the repository.
 	TokenizerPath string
+	// NoNeighbors omits the turn_id tag at ingest (keeping session) so FTS5 v3
+	// +/-1 neighbor expansion is inactive; ranking uses the dia_id tag for the
+	// ablated mapping. Ablation only, not a normal configuration.
+	NoNeighbors bool
 	// Now is an optional clock for generated_at; default time.Now.
 	Now func() time.Time
 }
@@ -252,7 +261,7 @@ func RunV2(cfg V2Config) (*V2Report, error) {
 		emptyExcluded     int
 	)
 	for _, conv := range dataset.Conversations {
-		res, err := runConversationV2(conv, binaryPath, cfg.WorkDir, scorer)
+		res, err := runConversationV2(conv, binaryPath, cfg.WorkDir, cfg.NoNeighbors, scorer)
 		if err != nil {
 			return nil, err
 		}
@@ -301,6 +310,13 @@ func RunV2(cfg V2Config) (*V2Report, error) {
 		rankingByConvReport[conv.SampleID] = aggregateScores(rankingByConv[conv.SampleID])
 	}
 
+	ablation := ""
+	modeNote := ""
+	if cfg.NoNeighbors {
+		ablation = AblationNoNeighbors
+		modeNote = V2NoNeighborsModeNote
+	}
+
 	now := time.Now
 	if cfg.Now != nil {
 		now = cfg.Now
@@ -312,6 +328,9 @@ func RunV2(cfg V2Config) (*V2Report, error) {
 			Dataset:              DatasetMeta{Name: DatasetName, Source: DatasetSource, URL: DatasetURL, Commit: DatasetCommit, SHA256: dataset.SHA256, Bytes: dataset.Bytes},
 			OpenLoreVersion:      version,
 			OpenLoreBinarySHA256: binarySHA,
+			NoNeighbors:          cfg.NoNeighbors,
+			Ablation:             ablation,
+			ModeNote:             modeNote,
 			Model:                ModelMeta{Name: ModelName, BankMode: ModelBankMode},
 			TopK:                 TopK,
 			Limit:                V2SearchLimit,
@@ -371,7 +390,7 @@ func RunV2(cfg V2Config) (*V2Report, error) {
 	return report, nil
 }
 
-func runConversationV2(conv Conversation, binary, workDir string, scorer *CompleteEvidenceScorer) (res conversationResultV2, err error) {
+func runConversationV2(conv Conversation, binary, workDir string, noNeighbors bool, scorer *CompleteEvidenceScorer) (res conversationResultV2, err error) {
 	dir, err := newConversationDir(workDir)
 	if err != nil {
 		return res, fmt.Errorf("locomo: conversation %s: %w", conv.SampleID, err)
@@ -393,7 +412,7 @@ func runConversationV2(conv Conversation, binary, workDir string, scorer *Comple
 		}
 	}()
 
-	diaIDs, turnsIngested, err := ingestConversation(client, conv)
+	diaIDs, turnsIngested, err := ingestConversation(client, conv, noNeighbors)
 	if err != nil {
 		return res, err
 	}
@@ -405,6 +424,10 @@ func runConversationV2(conv Conversation, binary, workDir string, scorer *Comple
 		}
 	}
 
+	rankingTagKey := "turn_id"
+	if noNeighbors {
+		rankingTagKey = "dia_id"
+	}
 	readCache := make(map[string]string)
 	for _, qa := range conv.QA {
 		if qa.Category == CategoryAdversarial {
@@ -476,7 +499,7 @@ func runConversationV2(conv Conversation, binary, workDir string, scorer *Comple
 				if err := client.callTool("memory_read", map[string]any{"id": item.ID}, &readOut); err != nil {
 					return res, fmt.Errorf("locomo: conversation %s: read result %q: %w", conv.SampleID, item.ID, err)
 				}
-				turnID = readOut.Tags["turn_id"]
+				turnID = readOut.Tags[rankingTagKey]
 				readCache[item.ID] = turnID
 			}
 			if turnID == "" {

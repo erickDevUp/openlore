@@ -202,7 +202,7 @@ func runConversation(conv Conversation, binary, workDir string) (res conversatio
 	}()
 
 	// Ingestion: sessions in numeric order, turns in order.
-	diaIDs, turnsIngested, err := ingestConversation(client, conv)
+	diaIDs, turnsIngested, err := ingestConversation(client, conv, false)
 	if err != nil {
 		return res, err
 	}
@@ -302,20 +302,25 @@ func runConversation(conv Conversation, binary, workDir string) (res conversatio
 
 // ingestConversation remembers every turn of conv in session/turn order via
 // memory_remember and returns the set of ingested dia_ids and turn count.
-func ingestConversation(client *mcpClient, conv Conversation) (map[string]struct{}, int, error) {
+func ingestConversation(client *mcpClient, conv Conversation, noNeighbors bool) (map[string]struct{}, int, error) {
 	diaIDs := make(map[string]struct{})
 	turns := 0
 	for _, session := range conv.Sessions {
 		for _, turn := range session.Turns {
+			tags := map[string]string{
+				"session":      strconv.Itoa(session.Number),
+				"speaker":      turn.Speaker,
+				"session_date": session.DateTime,
+			}
+			if noNeighbors {
+				tags["dia_id"] = turn.DiaID
+			} else {
+				tags["turn_id"] = turn.DiaID
+			}
 			args := map[string]any{
 				"content": turn.Text,
 				"kind":    "turn",
-				"tags": map[string]string{
-					"turn_id":      turn.DiaID,
-					"session":      strconv.Itoa(session.Number),
-					"speaker":      turn.Speaker,
-					"session_date": session.DateTime,
-				},
+				"tags":    tags,
 			}
 			var out struct {
 				EventIDs []string `json:"event_ids"`

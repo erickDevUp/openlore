@@ -230,10 +230,24 @@ func (st *state) callTool(name string, rawArgs json.RawMessage) (any, string) {
 		if strings.TrimSpace(args.Content) == "" {
 			return nil, "memory_remember: content must be non-empty"
 		}
-		for _, key := range []string{"turn_id", "session", "speaker", "session_date"} {
+		for _, key := range []string{"session", "speaker", "session_date"} {
 			if strings.TrimSpace(args.Tags[key]) == "" {
 				return nil, fmt.Sprintf("memory_remember: missing tag %q", key)
 			}
+		}
+		turnID := args.Tags["turn_id"]
+		if os.Getenv("STUB_REQUIRE_NO_TURN_ID") == "1" && turnID != "" {
+			return nil, fmt.Sprintf("memory_remember: turn_id %q present, want omitted for no-neighbors ablation", turnID)
+		}
+		if turnID == "" {
+			if os.Getenv("STUB_ALLOW_NO_TURN_ID") != "1" {
+				return nil, `memory_remember: missing tag "turn_id"`
+			}
+			diaID := args.Tags["dia_id"]
+			if strings.TrimSpace(diaID) == "" {
+				return nil, `memory_remember: missing tag "dia_id"`
+			}
+			turnID = diaID
 		}
 		st.nextID++
 		rec := &record{
@@ -243,7 +257,7 @@ func (st *state) callTool(name string, rawArgs json.RawMessage) (any, string) {
 		}
 		st.records = append(st.records, rec)
 		st.byID[rec.ID] = rec
-		st.byTurnID[args.Tags["turn_id"]] = rec
+		st.byTurnID[turnID] = rec
 		return map[string]any{"event_ids": []string{fmt.Sprintf("evt-%d", st.nextID)}}, ""
 
 	case "memory_search":

@@ -52,6 +52,9 @@ type V2Metadata struct {
 	Dataset              DatasetMeta   `json:"dataset"`
 	OpenLoreVersion      string        `json:"openlore_version"`
 	OpenLoreBinarySHA256 string        `json:"openlore_binary_sha256"`
+	NoNeighbors          bool          `json:"no_neighbors"`
+	Ablation             string        `json:"ablation,omitempty"`
+	ModeNote             string        `json:"mode_note,omitempty"`
 	Model                ModelMeta     `json:"model"`
 	TopK                 int           `json:"top_k"`
 	Limit                int           `json:"limit"`
@@ -240,7 +243,11 @@ func RenderMarkdownV2(report *V2Report) string {
 	counts := meta.Counts
 	ce := report.CompleteEvidence
 
-	b.WriteString("# OpenLore LoCoMo retrieval-only benchmark — v2 (complete-evidence rules)\n\n")
+	b.WriteString("# OpenLore LoCoMo retrieval-only benchmark — v2 (complete-evidence rules)")
+	if meta.NoNeighbors {
+		b.WriteString(" — no-neighbors ablation")
+	}
+	b.WriteString("\n\n")
 	fmt.Fprintf(&b, "- Generated (UTC): `%s`\n", meta.GeneratedAt)
 	fmt.Fprintf(&b, "- OpenLore version: `%s`\n", meta.OpenLoreVersion)
 	fmt.Fprintf(&b, "- OpenLore binary sha256: `%s`\n", meta.OpenLoreBinarySHA256)
@@ -248,6 +255,9 @@ func RenderMarkdownV2(report *V2Report) string {
 	fmt.Fprintf(&b, "- Dataset URL: %s\n", ds.URL)
 	fmt.Fprintf(&b, "- Model: `%s` (%s)\n", meta.Model.Name, meta.Model.BankMode)
 	fmt.Fprintf(&b, "- Retrieval: bank `top_k=%d`, `memory_search` `limit=%d`\n", meta.TopK, meta.Limit)
+	if meta.NoNeighbors {
+		fmt.Fprintf(&b, "- Ablation: `%s` — %s\n", meta.Ablation, meta.ModeNote)
+	}
 	fmt.Fprintf(&b, "- Tokenizer: `%s` @ `%s` (%s sha256 `%s`, mode `%s`, special tokens=%t, separator `%s`)\n",
 		meta.Tokenizer.Name, meta.Tokenizer.Revision, meta.Tokenizer.File, meta.Tokenizer.SHA256,
 		meta.Tokenizer.Mode, meta.Tokenizer.SpecialTokens, meta.Tokenizer.Separator)
@@ -382,7 +392,11 @@ func RenderMarkdownV2(report *V2Report) string {
 	b.WriteString("- Category 5 (adversarial) is excluded from scoring and never queried; this is retrieval-only (no LLM answerer or judge) and is not LoCoMo QA F1 or vendor \"J\".\n")
 	b.WriteString("- Complete-evidence hit: whitespace-normalized returned text must contain every cited evidence turn in full; identical text can satisfy multiple citations.\n")
 	b.WriteString("- Strict raw evidence matching: tokens are split on ';' and whitespace and compared verbatim to ingested `dia_id`s, with no zero-pad canonicalization (so `D30:05` is unresolved). Any unresolved token excludes the question from the 1,531-question set; 4 empty-evidence questions are also excluded (9 exclusions listed above).\n")
-	b.WriteString("- Ranking metrics keep the v1 definition (Recall@k, MRR, nDCG@10 over top 10) on the v1-compatible 1,536-question set using canonical resolution; returned items map to turns only through `memory_read` `tags.turn_id`.\n")
+	if meta.NoNeighbors {
+		b.WriteString("- Ranking metrics keep the v1 definition (Recall@k, MRR, nDCG@10 over top 10) on the v1-compatible 1,536-question set using canonical resolution; in this no-neighbors ablation the `turn_id` tag is omitted at ingest so returned items map to turns only through `memory_read` `tags.dia_id`, never by content.\n")
+	} else {
+		b.WriteString("- Ranking metrics keep the v1 definition (Recall@k, MRR, nDCG@10 over top 10) on the v1-compatible 1,536-question set using canonical resolution; returned items map to turns only through `memory_read` `tags.turn_id`.\n")
+	}
 	b.WriteString("- The 5 unresolved-evidence questions are still queried with `memory_search` for the ranking section; the 4 empty-evidence questions are never queried.\n")
 	b.WriteString("- Latency is `memory_search` wall time in milliseconds, nearest-rank p50/p95; host and load dependent.\n")
 	b.WriteString("- External comparison figures are the published 2026-12-12 snapshot (not re-run here); see the comparison article for the per-category reading.\n")

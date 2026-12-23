@@ -333,6 +333,66 @@ func TestV2StubEndToEnd(t *testing.T) {
 	}
 }
 
+func TestV2NoNeighborsAblationStub(t *testing.T) {
+	stub := buildStub(t)
+	fixture := filepath.Join("testdata", "synthetic.json")
+	fixtureSHA := testFileSHA(t, fixture)
+	tokenizerPath := filepath.Join("testdata", "tiny-qwen-tokenizer.json")
+	workDir := t.TempDir()
+	t.Setenv("STUB_ALLOW_NO_TURN_ID", "1")
+	t.Setenv("STUB_REQUIRE_NO_TURN_ID", "1")
+
+	report, err := RunV2(V2Config{
+		OpenLoreBinary: stub,
+		DatasetPath:    fixture,
+		DatasetSHA256:  fixtureSHA,
+		TokenizerPath:  tokenizerPath,
+		WorkDir:        workDir,
+		NoNeighbors:    true,
+	})
+	if err != nil {
+		t.Fatalf("RunV2 no-neighbors: %v", err)
+	}
+	meta := report.Metadata
+	if !meta.NoNeighbors || meta.Ablation != AblationNoNeighbors || meta.ModeNote != V2NoNeighborsModeNote {
+		t.Fatalf("ablation metadata = no_neighbors %t ablation %q note %q", meta.NoNeighbors, meta.Ablation, meta.ModeNote)
+	}
+	ce := report.CompleteEvidence.Overall
+	if ce.Questions != 3 || ce.Five.Hits != 3 || ce.Short.Hits != 3 || ce.Long.Hits != 3 {
+		t.Fatalf("ablation complete evidence = %+v, want 3/3/3", ce)
+	}
+	ndcgTemporal := 1 / math.Log2(3)
+	if report.Ranking.Overall.Questions != 5 {
+		t.Fatalf("ablation ranking questions = %d, want 5", report.Ranking.Overall.Questions)
+	}
+	assertNear(t, "ablation ranking recall_at_1", report.Ranking.Overall.RecallAt1, 0.7)
+	assertNear(t, "ablation ranking mrr", report.Ranking.Overall.MRR, 0.9)
+	assertNear(t, "ablation ranking ndcg_at_10", report.Ranking.Overall.NDCGAt10, (4+ndcgTemporal)/5)
+
+	outDir := t.TempDir()
+	jsonPath := filepath.Join(outDir, "ablation.json")
+	mdPath := filepath.Join(outDir, "ablation.md")
+	if err := WriteReportsV2(report, jsonPath, mdPath); err != nil {
+		t.Fatalf("WriteReportsV2 ablation: %v", err)
+	}
+	mdData, err := os.ReadFile(mdPath)
+	if err != nil {
+		t.Fatalf("read ablation md: %v", err)
+	}
+	md := string(mdData)
+	for _, want := range []string{
+		"# OpenLore LoCoMo retrieval-only benchmark — v2 (complete-evidence rules) — no-neighbors ablation",
+		"Ablation: `no-neighbors`",
+		"turn_id tag omitted at ingest",
+		"tags.dia_id",
+		"not the normal configuration",
+	} {
+		if !strings.Contains(md, want) {
+			t.Errorf("ablation markdown missing %q", want)
+		}
+	}
+}
+
 // Gated real smoke for v2: OPENLORE_BENCH_LOCOMO=1 with OPENLORE_BENCH_DATASET,
 // OPENLORE_BENCH_TOKENIZER and OPENLORE_BENCH_OPENLORE plus a pre-populated
 // OPENLORE_MODEL_CACHE. Skipped by default (slow, real model).
