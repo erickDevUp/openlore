@@ -154,6 +154,7 @@ func runLocomoV2(args []string, stdout, stderr io.Writer) int {
 	outMD := defaultOutMDV2
 	workDir := ""
 	tokenizerPath := ""
+	queriesJSONPath := ""
 	noNeighbors := false
 	fs.StringVar(&openlorePath, "openlore", openlorePath, "openlore binary path or PATH name")
 	fs.StringVar(&datasetPath, "dataset", datasetPath, "locomo10.json path (required; sha256 verified)")
@@ -161,6 +162,7 @@ func runLocomoV2(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&outJSON, "out-json", outJSON, "JSON report path")
 	fs.StringVar(&outMD, "out-md", outMD, "Markdown report path")
 	fs.StringVar(&workDir, "work-dir", workDir, "base dir for per-conversation temp DBs (default OS temp dir)")
+	fs.StringVar(&queriesJSONPath, "queries-json", queriesJSONPath, "optional frozen query-writer JSON file (replaces raw question query; evidence/ranking rules unchanged)")
 	fs.BoolVar(&noNeighbors, "no-neighbors", noNeighbors, "ablation: omit turn_id tag at ingest so neighbor expansion is inactive (not a normal configuration)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -186,11 +188,12 @@ func runLocomoV2(args []string, stdout, stderr io.Writer) int {
 	}
 
 	report, err := locomo.RunV2(locomo.V2Config{
-		OpenLoreBinary: openlorePath,
-		DatasetPath:    datasetPath,
-		WorkDir:        workDir,
-		TokenizerPath:  tokenizerPath,
-		NoNeighbors:    noNeighbors,
+		OpenLoreBinary:  openlorePath,
+		DatasetPath:     datasetPath,
+		WorkDir:         workDir,
+		TokenizerPath:   tokenizerPath,
+		QueriesJSONPath: queriesJSONPath,
+		NoNeighbors:     noNeighbors,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "openlore-bench locomo-v2: %v\n", err)
@@ -243,6 +246,7 @@ func printLocomoV2Usage(w io.Writer) {
 	fmt.Fprintf(w, "  --out-json <path>     JSON report path (default %q)\n", defaultOutJSONV2)
 	fmt.Fprintf(w, "  --out-md <path>       Markdown report path (default %q)\n", defaultOutMDV2)
 	fmt.Fprintln(w, "  --work-dir <dir>      Base dir for per-conversation temp DBs (default OS temp dir)")
+	fmt.Fprintln(w, "  --queries-json <path> Optional frozen query-writer JSON (replaces raw question as memory_search query; same evidence/ranking rules)")
 	fmt.Fprintln(w, "  --no-neighbors        Ablation: omit turn_id tag at ingest so neighbor expansion is inactive (not normal config)")
 	fmt.Fprintln(w, "  -h, --help            Show this help")
 	fmt.Fprintln(w)

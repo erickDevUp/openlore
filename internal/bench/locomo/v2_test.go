@@ -192,6 +192,9 @@ func TestV2StubEndToEnd(t *testing.T) {
 	if meta.Limit != 100 || meta.TopK != 10 {
 		t.Fatalf("limit=%d top_k=%d, want 100/10", meta.Limit, meta.TopK)
 	}
+	if meta.QueryMode != "raw-question" || meta.QueriesJSON != nil {
+		t.Fatalf("query metadata = mode %q queries %+v, want raw-question/nil", meta.QueryMode, meta.QueriesJSON)
+	}
 	if meta.Tokenizer.Name != QwenTokenizerName || meta.Tokenizer.Revision != QwenTokenizerRevision ||
 		meta.Tokenizer.SHA256 != tokenizerSHA || meta.Tokenizer.Mode != "exact" ||
 		meta.Tokenizer.SpecialTokens || meta.Tokenizer.Separator != "newline" {

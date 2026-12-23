@@ -59,7 +59,7 @@ func TestLocomoV2HelpAndRequiredFlags(t *testing.T) {
 	}
 	help := stdout.String()
 	for _, want := range []string{
-		"--openlore", "--dataset", "--tokenizer", "--out-json", "--out-md", "--work-dir", "--no-neighbors",
+		"--openlore", "--dataset", "--tokenizer", "--out-json", "--out-md", "--work-dir", "--no-neighbors", "--queries-json",
 		"internal/bench/locomo/reports/locomo-retrieval-v2.json",
 		"internal/bench/locomo/reports/locomo-retrieval-v2.md",
 		DatasetSHAForTest,

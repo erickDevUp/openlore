@@ -271,6 +271,19 @@ func (st *state) callTool(name string, rawArgs json.RawMessage) (any, string) {
 		if args.Limit == nil || (*args.Limit != 10 && *args.Limit != 100) {
 			return nil, fmt.Sprintf("memory_search: limit = %v, want 10 or 100", args.Limit)
 		}
+		if logPath := os.Getenv("STUB_QUERY_LOG"); logPath != "" {
+			lf, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+			if err != nil {
+				return nil, fmt.Sprintf("memory_search: open STUB_QUERY_LOG: %v", err)
+			}
+			if _, err := fmt.Fprintln(lf, args.Query); err != nil {
+				_ = lf.Close()
+				return nil, fmt.Sprintf("memory_search: write STUB_QUERY_LOG: %v", err)
+			}
+			if err := lf.Close(); err != nil {
+				return nil, fmt.Sprintf("memory_search: close STUB_QUERY_LOG: %v", err)
+			}
+		}
 		items := make([]map[string]any, 0)
 		for _, turnID := range rankMap[args.Query] {
 			rec, ok := st.byTurnID[turnID]

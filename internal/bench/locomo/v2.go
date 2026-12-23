@@ -43,6 +43,9 @@ type V2Config struct {
 	DatasetSHA256 string
 	// TokenizerPath is the Qwen3 tokenizer.json path outside the repository.
 	TokenizerPath string
+	// QueriesJSONPath is an optional frozen query-writer JSON file; when set,
+	// each memory_search uses its frozen query instead of the raw question.
+	QueriesJSONPath string
 	// NoNeighbors omits the turn_id tag at ingest (keeping session) so FTS5 v3
 	// +/-1 neighbor expansion is inactive; ranking uses the dia_id tag for the
 	// ablated mapping. Ablation only, not a normal configuration.
@@ -244,6 +247,18 @@ func RunV2(cfg V2Config) (*V2Report, error) {
 	if err != nil {
 		return nil, fmt.Errorf("locomo v2: hash openlore binary %q: %w", binaryPath, err)
 	}
+	queryMode := "raw-question"
+	var queries *FrozenQueries
+	var queriesMeta *QueriesJSONMeta
+	if strings.TrimSpace(cfg.QueriesJSONPath) != "" {
+		queries, err = LoadFrozenQueries(cfg.QueriesJSONPath, dataset.SHA256, dataset)
+		if err != nil {
+			return nil, err
+		}
+		meta := queries.Meta()
+		queriesMeta = &meta
+		queryMode = "frozen-json"
+	}
 
 	scorer := NewCompleteEvidenceScorer(tokenizer)
 	var (
@@ -261,7 +276,7 @@ func RunV2(cfg V2Config) (*V2Report, error) {
 		emptyExcluded     int
 	)
 	for _, conv := range dataset.Conversations {
-		res, err := runConversationV2(conv, binaryPath, cfg.WorkDir, cfg.NoNeighbors, scorer)
+		res, err := runConversationV2(conv, binaryPath, cfg.WorkDir, cfg.NoNeighbors, queries, scorer)
 		if err != nil {
 			return nil, err
 		}
@@ -328,6 +343,8 @@ func RunV2(cfg V2Config) (*V2Report, error) {
 			Dataset:              DatasetMeta{Name: DatasetName, Source: DatasetSource, URL: DatasetURL, Commit: DatasetCommit, SHA256: dataset.SHA256, Bytes: dataset.Bytes},
 			OpenLoreVersion:      version,
 			OpenLoreBinarySHA256: binarySHA,
+			QueryMode:            queryMode,
+			QueriesJSON:          queriesMeta,
 			NoNeighbors:          cfg.NoNeighbors,
 			Ablation:             ablation,
 			ModeNote:             modeNote,
@@ -390,7 +407,7 @@ func RunV2(cfg V2Config) (*V2Report, error) {
 	return report, nil
 }
 
-func runConversationV2(conv Conversation, binary, workDir string, noNeighbors bool, scorer *CompleteEvidenceScorer) (res conversationResultV2, err error) {
+func runConversationV2(conv Conversation, binary, workDir string, noNeighbors bool, queries *FrozenQueries, scorer *CompleteEvidenceScorer) (res conversationResultV2, err error) {
 	dir, err := newConversationDir(workDir)
 	if err != nil {
 		return res, fmt.Errorf("locomo: conversation %s: %w", conv.SampleID, err)
@@ -429,7 +446,7 @@ func runConversationV2(conv Conversation, binary, workDir string, noNeighbors bo
 		rankingTagKey = "dia_id"
 	}
 	readCache := make(map[string]string)
-	for _, qa := range conv.QA {
+	for qaIndex, qa := range conv.QA {
 		if qa.Category == CategoryAdversarial {
 			res.excludedCategory5++
 			continue
@@ -473,6 +490,13 @@ func runConversationV2(conv Conversation, binary, workDir string, noNeighbors bo
 			continue
 		}
 
+		searchQuery := qa.Question
+		if queries != nil {
+			searchQuery, err = queries.Query(conv.SampleID, qaIndex, qa.Question)
+			if err != nil {
+				return res, fmt.Errorf("locomo: conversation %s: question %q: %w", conv.SampleID, qa.Question, err)
+			}
+		}
 		start := time.Now()
 		var searchOut struct {
 			Items []struct {
@@ -480,7 +504,7 @@ func runConversationV2(conv Conversation, binary, workDir string, noNeighbors bo
 				Content string `json:"content"`
 			} `json:"items"`
 		}
-		if err := client.callTool("memory_search", map[string]any{"query": qa.Question, "limit": V2SearchLimit}, &searchOut); err != nil {
+		if err := client.callTool("memory_search", map[string]any{"query": searchQuery, "limit": V2SearchLimit}, &searchOut); err != nil {
 			return res, fmt.Errorf("locomo: conversation %s: question %q: %w", conv.SampleID, qa.Question, err)
 		}
 		res.latencies = append(res.latencies, float64(time.Since(start).Microseconds())/1000.0)
