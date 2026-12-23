@@ -70,6 +70,11 @@ Flags (v2; v1 has the same flags without `--tokenizer`):
   `internal/bench/locomo/reports/locomo-retrieval.{json,md}`).
 - `--work-dir <dir>`: optional base directory for per-conversation temp SQLite
   DBs (default OS temp dir). Each conversation's temp dir is removed afterwards.
+- `--no-neighbors` (v2 only, ablation): omit the `turn_id` tag at ingest while
+  keeping `session` (FTS5 v3 ±1 neighbor expansion is inactive); ranking maps
+  returned items through the `dia_id` tag instead, never by content. Report
+  metadata records `no_neighbors=true`, `ablation=no-neighbors` and a mode note
+  stating it is not the normal configuration.
 - `-h`, `--help`: usage.
 
 Preflight checks the dataset SHA-256, loads the tokenizer (v2) and records its
@@ -84,12 +89,15 @@ via `memory_remember`:
 - `content` = turn `text` only (`blip_caption` and `img_url` are ignored)
 - `kind` = `"turn"` (turns become embedded `memory` rows; source events are
   auto-created)
-- `tags` = `{turn_id: dia_id, session: "<n>", speaker, session_date}`
+- `tags` = `{turn_id: dia_id, session: "<n>", speaker, session_date}` (normal
+  configuration). Under the `--no-neighbors` ablation, `turn_id` is omitted
+  and `dia_id` is stored as the turn identity tag instead (see below).
 
 Sessions are ingested in numeric order and turns in file order. Every returned
 `memory_search` item id is resolved once per conversation through `memory_read`
-and mapped to a turn only via `tags.turn_id`; content is never used as a key
-for ranking because duplicate turn texts exist within a conversation.
+and mapped to a turn only via `tags.turn_id` (or `tags.dia_id` in the
+`--no-neighbors` ablation); content is never used as a key for ranking because
+duplicate turn texts exist within a conversation.
 
 ## Queries and scoring
 
@@ -236,6 +244,7 @@ binary SHA-256 and dataset SHA-256.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | [`locomo-retrieval-v1.json`](reports/locomo-retrieval-v1.json) / [`.md`](reports/locomo-retrieval-v1.md) | 2026-12-22 | `openlore dev` / `87e3e13858bc5da7aedab61deb8210eed0e446c0207046d4f4fd91f13fd07a1c` | — (v1 rules, 1,536 questions) | 0.1340 | 0.2606 | 0.4241 | 0.2399 | 0.2737 |
 | [`locomo-retrieval-v2.json`](reports/locomo-retrieval-v2.json) / [`.md`](reports/locomo-retrieval-v2.md) | 2026-12-22 | `openlore dev` / `0b75c8d69608bc4263128af903234d55115d4287f71f9c3b6eac0d1f87396df8` | 457 (29.85%) / 662 (43.24%) / 877 (57.28%) | 0.1340 | 0.2606 | 0.4241 | 0.2399 | 0.2737 |
+| [`locomo-retrieval-v3-no-neighbors.json`](reports/locomo-retrieval-v3-no-neighbors.json) / [`.md`](reports/locomo-retrieval-v3-no-neighbors.md) | 2026-12-23 | `openlore dev` / `e82bcc82b3327f22e03851cf7237c2582c8ab8c5988c6f511952bec1a84bd576` (v3, `--no-neighbors` ablation; parallel run caveat) | 451 (29.46%) / 676 (44.15%) / 917 (59.90%) | 0.1347 | 0.2536 | 0.4339 | 0.2405 | 0.2764 |
 
 v1 baseline details: 10 conversations, 5,882 turns ingested, 1,536/1,540
 questions scored (4 excluded), 4 unresolved evidence tokens; runtime 1258.82 s
@@ -243,6 +252,54 @@ on linux/amd64 with `GOMAXPROCS=2`; `memory_search` latency mean 108.652 ms,
 p50 105.651 ms, p95 145.336 ms.
 
 v2 details: 10 conversations, 5,882 turns ingested, 1,531/1,540 complete-evidence questions scored (9 excluded: 4 empty evidence, 5 unresolved raw tokens), 1,536 ranking questions scored; runtime 2460.06 s on linux/amd64 with `GOMAXPROCS=2`; `memory_search` latency mean 248.725 ms, p50 177.111 ms, p95 604.586 ms; exact Qwen3-0.6B tokenizer (`tokenizer.json` sha256 `aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4`); complete evidence overall five 457 (29.85%), short 662 (43.24%), long 877 (57.28%); ranking metrics match the v1 baseline exactly.
+
+## v3 no-neighbors ablation (hybrid, parallel-run caveat)
+
+The `--no-neighbors` ablation omits the `turn_id` tag at ingest (keeping
+`session`, `speaker`, `session_date`) so FTS5 v3 ±1 neighbor expansion is
+inactive; to keep the v1-compatible per-turn ranking rule unchanged, the turn
+identity is stored in a separate `dia_id` tag (used only by the harness to map
+returned items via `memory_read`, never by content). Retrieval otherwise uses
+the same default hybrid e5-small bank, fresh per-conversation DB, rules,
+`top_k=10`, `limit=100` and exact Qwen3-0.6B tokenizer as v2/v3. Report:
+[`reports/locomo-retrieval-v3-no-neighbors.json`](reports/locomo-retrieval-v3-no-neighbors.json)
+/ [`.md`](reports/locomo-retrieval-v3-no-neighbors.md)
+(`openlore` v3 binary sha256 `e82bcc82b3327f22e03851cf7237c2582c8ab8c5988c6f511952bec1a84bd576`,
+engine commit `b4213d1527c238fd60a59016b2299f0a2ffbfeb6`; harness binary sha256
+`2b1a8432263a1fe4aec980c6d952a60c73b8ab5d73ed33891da9984c84f54ec9`, commit
+`2bb69b3`; dataset sha256
+`79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4`;
+generated 2026-12-23T17:08:02Z).
+
+> **Concurrency caveat:** this run executed in parallel with the LongMemEval
+> v3 no-neighbors run on the same 2-core host (both `GOMAXPROCS=2`), while
+> LongMemEval was active. Complete-evidence and ranking scores are valid
+> deterministic retrieval metrics; **runtime and latency are contaminated by
+> CPU contention and must not be used for latency claims**. The run's reported
+> runtime was 2267.42 s (mean latency 194.478 ms, p50 187.366 ms, p95 266.918
+> ms) under that contention.
+
+Comparison (same 1,531-question complete-evidence set and 1,536-question
+ranking set; v3-with-neighbors numbers are from the HOLD branch
+`openlore-fts5-v3` committed report `locomo-retrieval-v3`, commit `b4213d1`,
+included here as reference only — that report is not present in this branch):
+
+| Run | Mode | five | short | long | R@1 | R@3 | R@10 | MRR | nDCG@10 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| v2 (`locomo-retrieval-v2`) | hybrid, normal | 457 (29.85%) | 662 (43.24%) | 877 (57.28%) | 0.1340 | 0.2606 | 0.4241 | 0.2399 | 0.2737 |
+| v3 (`locomo-retrieval-v3`, HOLD reference) | hybrid, normal | 567 (37.03%) | 767 (50.10%) | 1021 (66.69%) | 0.1347 | 0.3117 | 0.5114 | 0.2702 | 0.3166 |
+| v3 no-neighbors (this branch) | hybrid, `turn_id` omitted | 451 (29.46%) | 676 (44.15%) | 917 (59.90%) | 0.1347 | 0.2536 | 0.4339 | 0.2405 | 0.2764 |
+| v3 no-neighbors − v3 normal | — | −116 (−7.58 pp) | −91 (−5.94 pp) | −104 (−6.79 pp) | 0 | −0.0581 | −0.0776 | −0.0297 | −0.0402 |
+| v3 no-neighbors − v2 normal | — | −6 (−0.39 pp) | +14 (+0.91 pp) | +40 (+2.61 pp) | +0.0006 | −0.0070 | +0.0098 | +0.0006 | +0.0027 |
+
+By-category complete evidence for v3 no-neighbors (five / short / long):
+multi-hop 5 / 17 / 49, temporal 121 / 177 / 226, open-domain 11 / 13 / 21,
+single-hop 314 / 469 / 621. Reading: disabling ±1 neighbors drops v3 complete
+evidence well below v3 with neighbors and below v2 on `five` (but above v2 on
+`short`/`long`); ranking also drops vs v3 on R@3/R@10/MRR/nDCG@10, consistent
+with neighbor turns no longer displacing expected turns, while v2/v3 no-neighbors
+differences remain small. Treat latency/runtime as contaminated by the
+parallel run (see caveat above).
 
 ## Engram comparison run
 
@@ -287,10 +344,14 @@ retains the full original snapshot.
   which are ignored; only the turn `text` is stored.
 - **Turn storage shape**: turns are stored as `memory` records with
   `kind: "turn"` (with auto-created source events); ranking results map back
-  to turns only through `tags.turn_id`, never by content (duplicate texts
-  exist).
+  to turns only through `tags.turn_id` (or `tags.dia_id` under the
+  `--no-neighbors` ablation, where `turn_id` is omitted to disable v3 ±1
+  neighbor expansion), never by content (duplicate texts exist).
 - **Latency is host-dependent**: `memory_search` wall time depends on CPU,
-  model loading and host load; compare relative/order-of-magnitude only.
+  model loading and host load; compare relative/order-of-magnitude only. The
+  v3 no-neighbors report ran in parallel with LongMemEval v3 no-neighbors on
+  this 2-core host: its runtime/latency are contaminated by CPU contention and
+  must not be used for latency claims (CE/ranking remain valid).
 - **Retrieval configuration**: fresh DB bank with default hybrid retrieval
   (`intfloat/multilingual-e5-small`), no explicit bank config, `top_k=10`,
   `memory_search` `limit=100` in v2 (`limit=10` in v1).
