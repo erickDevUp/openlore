@@ -41,6 +41,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runLocomoV2(args[1:], stdout, stderr)
 	case "locomo-engram":
 		return runLocomoEngram(args[1:], stdout, stderr)
+	case "longmemeval":
+		return runLongMemEval(args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "openlore-bench: unknown subcommand %q\n\n", args[0])
 		printUsage(stderr)
@@ -129,6 +131,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  locomo      Run the LoCoMo v1 retrieval-only benchmark")
 	fmt.Fprintln(w, "  locomo-v2   Run the LoCoMo v2 complete-evidence benchmark (AgentMemory rules)")
 	fmt.Fprintln(w, "  locomo-engram  Run the LoCoMo complete-evidence benchmark against Engram (isolated data dir)")
+	fmt.Fprintln(w, "  longmemeval  Run the LongMemEval-S cleaned retrieval-only diagnostic (30-question subset)")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Run 'openlore-bench locomo --help' for flags and defaults.")
 }

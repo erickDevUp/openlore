@@ -218,6 +218,85 @@ func buildStubForCLI(t *testing.T) string {
 	return bin
 }
 
+func TestLongMemEvalHelpAndRequiredFlags(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"--help"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("--help exit = %d, want 0", code)
+	}
+	if !strings.Contains(stdout.String(), "longmemeval") {
+		t.Errorf("top-level help missing longmemeval:\n%s", stdout.String())
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"longmemeval", "--help"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("longmemeval --help exit = %d, want 0", code)
+	}
+	help := stdout.String()
+	for _, want := range []string{
+		"--openlore", "--dataset", "--tokenizer", "--out-json", "--out-md", "--work-dir",
+		"--engine-label", "--engine-commit",
+		"internal/bench/longmemeval/reports/longmemeval-retrieval.json",
+		"internal/bench/longmemeval/reports/longmemeval-retrieval.md",
+		"a424bb884bc4e14d39ab49afb8a76e2e2a0d98a4192a72f328e3112ddbac76ae",
+		"d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+		"Qwen/Qwen3-0.6B",
+		"c1899de289a04d12100db370d81485cdf75e47ca",
+		"OPENLORE_MODEL_CACHE",
+		"not comparable to official LongMemEval leaderboard numbers",
+	} {
+		if !strings.Contains(help, want) {
+			t.Errorf("longmemeval help missing %q:\n%s", want, help)
+		}
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"longmemeval"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("missing --dataset exit = %d, want 2", code)
+	}
+	if !strings.Contains(stderr.String(), "--dataset is required") {
+		t.Fatalf("stderr = %q, want --dataset is required", stderr.String())
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"longmemeval", "--dataset", "x.json"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("missing --tokenizer exit = %d, want 2", code)
+	}
+	if !strings.Contains(stderr.String(), "--tokenizer is required") {
+		t.Fatalf("stderr = %q, want --tokenizer is required", stderr.String())
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"longmemeval", "--dataset", "x.json", "--tokenizer", "t.json", "extra"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("extra arg exit = %d, want 2", code)
+	}
+	if !strings.Contains(stderr.String(), `unexpected argument "extra"`) {
+		t.Fatalf("stderr = %q", stderr.String())
+	}
+}
+
+func TestLongMemEvalRejectsSyntheticDatasetAgainstPinnedSHA(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := run([]string{
+		"longmemeval",
+		"--dataset", "../../internal/bench/locomo/testdata/synthetic.json",
+		"--tokenizer", "missing-tokenizer.json",
+		"--out-json", filepath.Join(t.TempDir(), "r.json"),
+		"--out-md", filepath.Join(t.TempDir(), "r.md"),
+	}, &stdout, &stderr)
+	if code != 1 {
+		t.Fatalf("exit = %d, want 1; stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+	}
+	for _, want := range []string{"sha256 mismatch", "a424bb884bc4e14d39ab49afb8a76e2e2a0d98a4192a72f328e3112ddbac76ae"} {
+		if !strings.Contains(stderr.String(), want) {
+			t.Fatalf("stderr = %q, want substring %q", stderr.String(), want)
+		}
+	}
+}
+
 func TestSyntheticDatasetRejectedAgainstPinnedSHA(t *testing.T) {
 	stub := buildStubForCLI(t)
 	var stdout, stderr bytes.Buffer
