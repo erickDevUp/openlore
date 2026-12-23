@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/erickDevUp/openlore/releases/tag/v0.1.0"><img src="https://img.shields.io/badge/version-v0.1.0%20beta-C67C1E?style=flat-square&labelColor=1C1610" alt="version v0.1.0 beta"></a>
+  <a href="https://openlore.pages.dev"><img src="https://img.shields.io/badge/site-openlore.pages.dev-C67C1E?style=flat-square&labelColor=1C1610" alt="website: openlore.pages.dev"></a>
   <img src="https://img.shields.io/badge/go-1.27.5-C67C1E?style=flat-square&labelColor=1C1610" alt="Go 1.27.5">
   <img src="https://img.shields.io/badge/storage-SQLite%20%2B%20FTS5-C67C1E?style=flat-square&labelColor=1C1610" alt="storage: SQLite + FTS5">
   <img src="https://img.shields.io/badge/interface-MCP%20over%20stdio-C67C1E?style=flat-square&labelColor=1C1610" alt="interface: MCP over stdio">
@@ -12,7 +13,7 @@
 
 OpenLore is a local-first memory engine in Go. It records events, saves memories linked to their source events, and serves them over MCP stdio to any MCP client. One Go binary, one SQLite file.
 
-Current status: **v0.1.0 beta**. Prebuilt archives for linux, darwin and windows (amd64 and arm64) are on the [v0.1.0 release](https://github.com/erickDevUp/openlore/releases/tag/v0.1.0).
+Current status: **v0.1.0 beta**. Website: [openlore.pages.dev](https://openlore.pages.dev). Prebuilt archives for linux, darwin and windows (amd64 and arm64) are on the [v0.1.0 release](https://github.com/erickDevUp/openlore/releases/tag/v0.1.0).
 
 ## Highlights
 
