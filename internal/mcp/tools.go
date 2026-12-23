@@ -50,7 +50,7 @@ func (h *ServiceHandler) Tools() []Tool {
 		},
 		{
 			Name:        "memory_search",
-			Description: "Search memories and events, hybrid lexical+semantic when the bank has an active embedding model.",
+			Description: "Search memories and events by relevant keywords; hybrid lexical+semantic when the bank has an active embedding model. Pass 2-3 distinctive keywords in the language of the memories (translate the user"s question if needed), not the full question. Results may be partial: returned items may not include everything; search again with different keywords if needed.",
 			InputSchema: json.RawMessage(`{
 				"type": "object",
 				"properties": {

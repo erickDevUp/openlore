@@ -100,7 +100,7 @@ openlore --version
 V1 no incluye extractor LLM, reranker, índice ANN, HTTP server ni herramientas fuera de esta lista. No prometas capacidades fuera de V1.
 
 - `memory_get_context` (`query`, `tokens?`): antes de responder algo que dependa de historial o preferencias; devuelve `{context, used_ids}` con líneas `- <contenido> (fuente: <id>)`. Usa `retrieval.context_tokens` del bank (default 800); si envías `tokens`, sobreescribe el default y no tiene tope máximo (solo debe ser >0).
-- `memory_search` (`query`, `tags?`, `limit?`): búsqueda puntual de memorias y eventos; devuelve `{items}` con `id`, `kind` (`"memory"` o `"event"`, tipo de registro, NO el kind de la memoria), `memory_kind` (kind de la memoria o `null` para events), `content`, `sources` (procedencia `memory_sources` en memories; siempre `[]` en events) y `score` (higher-is-better: `-bm25` léxico o score RRF fusionado si el bank tiene embeddings).
+- `memory_search` (`query`, `tags?`, `limit?`): búsqueda puntual de memorias y eventos por keywords relevantes; pasa 2-3 keywords distintivas en el idioma de las memorias (traduce la pregunta si hace falta), no la pregunta completa; los resultados pueden ser parciales y conviene volver a buscar con otras keywords si falta algo. Devuelve `{items}` con `id`, `kind` (`"memory"` o `"event"`, tipo de registro, NO el kind de la memoria), `memory_kind` (kind de la memoria o `null` para events), `content`, `sources` (procedencia `memory_sources` en memories; siempre `[]` en events) y `score` (higher-is-better: `-bm25` léxico o score RRF fusionado si el bank tiene embeddings).
 - `memory_read` (`id`): devuelve un envelope plano discriminado `{record_type: "memory"|"event", ...objeto completo..., tags, sources}`. Si `record_type` es `memory`, incluye campos completos de la memoria, `tags` y `sources` con detalle del evento fuente; si es `event`, incluye campos completos del evento y `tags`. Úsalo para profundizar un resultado de `memory_search`.
 - `memory_remember` (`content`, `kind?`, `tags?`): guarda el hecho. Contenido crudo (mensajes, resultados) va sin `kind` (solo evento). Un hecho/decisión/preferencia relevante va con `kind` (por ejemplo `fact`, `decision`, `preference`, `episode`) para crear también la memoria derivada con procedencia.
 - `memory_record_feedback` (`target_type`, `target_id`, `rating`, `comment?`): registra confirmaciones o correcciones sobre una memoria/evento (`target_type` = `memory` o `event`).
@@ -111,7 +111,7 @@ V1 no incluye extractor LLM, reranker, índice ANN, HTTP server ni herramientas 
 ## Protocolo de uso
 
 1. Antes de responder algo que dependa de historial o preferencias: `memory_get_context`.
-2. Para buscar un dato puntual: `memory_search`; para ver tags/fuentes completas del resultado: `memory_read`.
+2. Para buscar un dato puntual: `memory_search` con 2-3 keywords distintivas en el idioma de las memorias (no la pregunta completa; los resultados pueden ser parciales, reintentá con otras keywords si falta algo); para ver tags/fuentes completas del resultado: `memory_read`.
 3. Para consultar conocimiento curado: `kb_search`.
 4. Después de un hecho, decisión o preferencia relevante: `memory_remember` con `kind`.
 5. Contenido crudo (mensajes, resultados de herramientas, notas) va con `memory_remember` sin `kind`.
