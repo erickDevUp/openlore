@@ -200,6 +200,7 @@ tables are in [`reports/locomo-retrieval-v2.md`](reports/locomo-retrieval-v2.md)
 | System | Source | 1,200 tokens | 400 tokens | 5 results |
 | --- | --- | --- | --- | --- |
 | OpenLore | this repo (v2) | 877 (57.28%) | 662 (43.24%) | 457 (29.85%) |
+| Engram (v3.9.0) | this repo ([Engram adapter run](reports/locomo-retrieval-engram-v2.md), external system) | 792 (51.73%) | 736 (48.07%) | 613 (40.04%) |
 | Mem0 | external snapshot | 1,081 (70.61%) | 914 (59.70%) | 822 (53.69%) |
 | LangGraph InMemoryStore | external snapshot | 1,055 (68.91%) | 833 (54.41%) | 671 (43.83%) |
 | Supermemory | external snapshot | 1,035 (67.60%) | 850 (55.52%) | 680 (44.42%) |
@@ -236,6 +237,7 @@ binary SHA-256 and dataset SHA-256.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | [`locomo-retrieval-v1.json`](reports/locomo-retrieval-v1.json) / [`.md`](reports/locomo-retrieval-v1.md) | 2026-12-22 | `openlore dev` / `87e3e13858bc5da7aedab61deb8210eed0e446c0207046d4f4fd91f13fd07a1c` | — (v1 rules, 1,536 questions) | 0.1340 | 0.2606 | 0.4241 | 0.2399 | 0.2737 |
 | [`locomo-retrieval-v2.json`](reports/locomo-retrieval-v2.json) / [`.md`](reports/locomo-retrieval-v2.md) | 2026-12-22 | `openlore dev` / `0b75c8d69608bc4263128af903234d55115d4287f71f9c3b6eac0d1f87396df8` | 457 (29.85%) / 662 (43.24%) / 877 (57.28%) | 0.1340 | 0.2606 | 0.4241 | 0.2399 | 0.2737 |
+| [`locomo-retrieval-engram-v2.json`](reports/locomo-retrieval-engram-v2.json) / [`.md`](reports/locomo-retrieval-engram-v2.md) | 2026-12-23 | Engram `v3.9.0` / `fa02585f0b173d6d0670ee436cc37cd1d439dca647bc369e236a25276fe1cdc3` (external adapter) | 613 (40.04%) / 736 (48.07%) / 792 (51.73%) | 0.2524 | 0.3814 | 0.5061 | 0.3650 | 0.3841 |
 
 v1 baseline details: 10 conversations, 5,882 turns ingested, 1,536/1,540
 questions scored (4 excluded), 4 unresolved evidence tokens; runtime 1258.82 s
@@ -246,20 +248,39 @@ v2 details: 10 conversations, 5,882 turns ingested, 1,531/1,540 complete-evidenc
 
 ## Engram comparison run
 
-Engram (`v3.8.0`) is measured as a parallel external system on the same v2
+Engram is measured as a parallel external system on the same v2
 complete-evidence protocol with the additive `openlore-bench locomo-engram`
 command. Each conversation is ingested into its own Engram project inside an
 isolated temporary `ENGRAM_DATA_DIR` (never the live/default Engram data
 directory) via a local `engram serve` process; `title` = `dia_id`, `content` =
 turn text (text-only), `type` = `manual`. Search uses Engram's default
-behaviour (`match_mode` omitted; FTS5 `all`, no embedding path) with `limit:
-100` requested; Engram v3.8.0 hard-caps results at 20. The run scores the same
-1,531 complete-evidence questions (9 exclusions) and computes the
-v1-compatible ranking metrics through `title` → `dia_id` mapping. See
-[`reports/locomo-retrieval-engram-v1.md`](reports/locomo-retrieval-engram-v1.md)
-for metadata, full tables, exclusions and caveats. Presentation comparison
-tables omit the AgentMemory row by owner request; the committed v2 report
-retains the full original snapshot.
+behaviour (`match_mode` omitted) with `limit: 100` requested; Engram hard-caps
+results at 20. The run scores the same 1,531 complete-evidence questions (9
+exclusions) and computes the v1-compatible ranking metrics through
+`title` → `dia_id` mapping.
+
+- **v3.9.0 (current)**: report
+  [`reports/locomo-retrieval-engram-v2.json`](reports/locomo-retrieval-engram-v2.json)
+  / [`.md`](reports/locomo-retrieval-engram-v2.md). Default search is
+  relevance-ranked (first half of results reserved for full-query matches,
+  remainder ordered by relevance/OR; PR #2629), keyword FTS5 only (no
+  embedding path). Binary sha256
+  `fa02585f0b173d6d0670ee436cc37cd1d439dca647bc369e236a25276fe1cdc3`,
+  harness sha256
+  `e7b44c317b3c08b5f48266615170dbf73804da5037985eb40b8893600b98f1cf`,
+  generated 2026-12-23T21:56:46Z, runtime 32.42 s, observed max returned 20.
+  Complete evidence five 613 (40.04%), short 736 (48.07%), long 792 (51.73%);
+  ranking R@1 0.2524, R@3 0.3814, R@10 0.5061, MRR 0.3650, nDCG@10 0.3841;
+  search latency mean 7.038 ms, p50 6.698 ms, p95 12.262 ms.
+- **v3.8.0 (historical, immutable)**: report
+  [`reports/locomo-retrieval-engram-v1.json`](reports/locomo-retrieval-engram-v1.json)
+  / [`.md`](reports/locomo-retrieval-engram-v1.md). Default FTS5 `all`
+  (`match_mode` omitted) returned 0 hits at all three cutoffs (observed max
+  returned 1); kept as history.
+
+See the reports for metadata, full tables, exclusions and caveats.
+Presentation comparison tables omit the AgentMemory row by owner request; the
+committed v2 report retains the full original snapshot.
 
 ## Caveats
 
