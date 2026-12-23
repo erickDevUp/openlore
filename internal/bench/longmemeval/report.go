@@ -18,6 +18,17 @@ const SchemaVersion = 1
 // directional diagnostic, not a leaderboard-comparable benchmark.
 const Caveat = "30-question non-abstention stratified subset; directional diagnostic, not comparable to official LongMemEval leaderboard numbers; English-only; no LLM judge."
 
+// Retrieval mode values recorded in report metadata.
+const (
+	RetrievalModeHybrid      = "hybrid"
+	RetrievalModeLexicalOnly = "lexical-only"
+
+	// HybridModeNote documents the default hybrid bank behavior.
+	HybridModeNote = "hybrid default (new bank on fresh DB with intfloat/multilingual-e5-small; no explicit config)"
+	// LexicalModeNote documents the preliminary lexical-only mode.
+	LexicalModeNote = "preliminary lexical-only run: no embedding model loaded; each fresh question bank cleared with `openlore bank set-embedding --db <tmp> --bank default --clear` before ingest/search; not the hybrid benchmark"
+)
+
 // DatasetMeta records the pinned dataset identity in the report.
 type DatasetMeta struct {
 	Name         string `json:"name"`
@@ -77,6 +88,9 @@ type Metadata struct {
 	EngineLabel          string               `json:"engine_label"`
 	HarnessBinarySHA256  string               `json:"harness_binary_sha256"`
 	Model                locomo.ModelMeta     `json:"model"`
+	RetrievalMode        string               `json:"retrieval_mode"`
+	LexicalOnly          bool                 `json:"lexical_only"`
+	ModeNote             string               `json:"mode_note"`
 	TopK                 int                  `json:"top_k"`
 	Limit                int                  `json:"limit"`
 	Selection            SelectionMeta        `json:"selection"`
@@ -190,6 +204,7 @@ func RenderMarkdown(report *Report) string {
 	}
 	b.WriteString("\n\n")
 	fmt.Fprintf(&b, "> **Caveat:** %s\n\n", Caveat)
+	fmt.Fprintf(&b, "> **Mode:** %s\n\n", meta.ModeNote)
 
 	fmt.Fprintf(&b, "- Generated (UTC): `%s`\n", meta.GeneratedAt)
 	if meta.EngineLabel != "" {
@@ -204,7 +219,7 @@ func RenderMarkdown(report *Report) string {
 	fmt.Fprintf(&b, "- Dataset source sha256 (full 500-question file): `%s`\n", ds.SourceSHA256)
 	fmt.Fprintf(&b, "- Dataset subset sha256 (30-question file): `%s`\n", ds.SubsetSHA256)
 	fmt.Fprintf(&b, "- Model: `%s` (%s)\n", meta.Model.Name, meta.Model.BankMode)
-	fmt.Fprintf(&b, "- Retrieval: bank `top_k=%d`, `memory_search` `limit=%d`\n", meta.TopK, meta.Limit)
+	fmt.Fprintf(&b, "- Retrieval mode: `%s`; bank `top_k=%d`, `memory_search` `limit=%d`\n", meta.RetrievalMode, meta.TopK, meta.Limit)
 	fmt.Fprintf(&b, "- Tokenizer: `%s` @ `%s` (%s sha256 `%s`, mode `%s`, special tokens=%t, separator `%s`)\n",
 		meta.Tokenizer.Name, meta.Tokenizer.Revision, meta.Tokenizer.File, meta.Tokenizer.SHA256,
 		meta.Tokenizer.Mode, meta.Tokenizer.SpecialTokens, meta.Tokenizer.Separator)
@@ -298,7 +313,11 @@ func RenderMarkdown(report *Report) string {
 	b.WriteString("- This is retrieval-only with no LLM answerer or judge; abstention questions are excluded and never scored or queried; answers are not judged.\n")
 	b.WriteString("- Expected evidence turns are every turn with `has_answer == true` in the question; identical text can satisfy multiple evidence turns. Complete-evidence hit: whitespace-normalized returned text must contain every expected evidence turn in full.\n")
 	b.WriteString("- Ranking (v1-compatible top-10): expected evidence sessions are `answer_session_ids`; each returned item is mapped to its `session` tag via `memory_read`, deduplicating repeated session identities keeping first, and the first 10 returned identities of the limit-100 response are scored with Recall@1/3/10, MRR and nDCG@10. Returned items without a `session` tag occupy a rank slot but match nothing.\n")
-	b.WriteString("- Never changes or tunes retrieval behavior: no stemmer, stopword list, fusion or switch changes; default hybrid `intfloat/multilingual-e5-small` bank config.\n")
+	if meta.LexicalOnly {
+		b.WriteString("- Never changes or tunes retrieval behavior: no stemmer, stopword list, fusion or switch changes; no embedding model is loaded or called; each fresh per-question bank has its embedding config cleared with `openlore bank set-embedding --clear` before ingest and search. This is a preliminary lexical-only diagnostic, not the hybrid benchmark.\n")
+	} else {
+		b.WriteString("- Never changes or tunes retrieval behavior: no stemmer, stopword list, fusion or switch changes; default hybrid `intfloat/multilingual-e5-small` bank config.\n")
+	}
 	b.WriteString("- Latency is `memory_search` wall time in milliseconds, nearest-rank p50/p95; host and load dependent. Runtime covers ingest (with read-back verification), queries and per-question DB setup from the same host.\n")
 	b.WriteString("- Dataset, tokenizer, model weights, temp DBs and scratch work dirs are never committed. Dataset provenance, method and comparison table: [internal/bench/longmemeval/README.md](../README.md).\n")
 	return b.String()

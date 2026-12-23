@@ -47,6 +47,9 @@ type Config struct {
 	EngineLabel string
 	// EngineCommit optionally records the engine git commit in the report.
 	EngineCommit string
+	// LexicalOnly clears each fresh bank's embedding config before ingest and
+	// search (no embedding model loaded); preliminary lexical-only diagnostic.
+	LexicalOnly bool
 	// Now is an optional clock for generated_at; default time.Now.
 	Now func() time.Time
 }
@@ -110,7 +113,7 @@ func Run(cfg Config) (*Report, error) {
 	for _, q := range selection.Questions {
 		sessionsTotal += len(q.Sessions)
 		expectedEvidenceTurns += len(q.EvidenceTurns())
-		res, ingested, err := runQuestion(q, binaryPath, cfg.WorkDir, scorer)
+		res, ingested, err := runQuestion(q, binaryPath, cfg.WorkDir, cfg.LexicalOnly, scorer)
 		if err != nil {
 			return nil, err
 		}
@@ -146,6 +149,18 @@ func Run(cfg Config) (*Report, error) {
 		abstentionExcluded = SourceAbstentionCount
 	}
 
+	model := locomo.ModelMeta{Name: locomo.ModelName, BankMode: locomo.ModelBankMode}
+	retrievalMode := RetrievalModeHybrid
+	modeNote := HybridModeNote
+	if cfg.LexicalOnly {
+		model = locomo.ModelMeta{
+			Name:     "none (lexical-only; no embedding model loaded)",
+			BankMode: "lexical-only (fresh bank embedding config cleared via openlore bank set-embedding --clear before ingest)",
+		}
+		retrievalMode = RetrievalModeLexicalOnly
+		modeNote = LexicalModeNote
+	}
+
 	now := time.Now
 	if cfg.Now != nil {
 		now = cfg.Now
@@ -171,7 +186,10 @@ func Run(cfg Config) (*Report, error) {
 			EngineCommit:         cfg.EngineCommit,
 			EngineLabel:          cfg.EngineLabel,
 			HarnessBinarySHA256:  harnessSHA,
-			Model:                locomo.ModelMeta{Name: locomo.ModelName, BankMode: locomo.ModelBankMode},
+			Model:                model,
+			RetrievalMode:        retrievalMode,
+			LexicalOnly:          cfg.LexicalOnly,
+			ModeNote:             modeNote,
 			TopK:                 TopK,
 			Limit:                SearchLimit,
 			Selection: SelectionMeta{
@@ -235,7 +253,7 @@ func Run(cfg Config) (*Report, error) {
 	return report, nil
 }
 
-func runQuestion(q Question, binary, workDir string, scorer *locomo.CompleteEvidenceScorer) (QuestionResult, int, error) {
+func runQuestion(q Question, binary, workDir string, lexicalOnly bool, scorer *locomo.CompleteEvidenceScorer) (QuestionResult, int, error) {
 	result := QuestionResult{
 		QuestionID:   q.ID,
 		QuestionType: q.Type,
@@ -252,6 +270,11 @@ func runQuestion(q Question, binary, workDir string, scorer *locomo.CompleteEvid
 	}
 	defer os.RemoveAll(dir)
 	dbPath := filepath.Join(dir, "openlore.db")
+	if lexicalOnly {
+		if err := clearBankEmbedding(binary, dbPath, dir); err != nil {
+			return result, 0, fmt.Errorf("longmemeval: question %s: %w", q.ID, err)
+		}
+	}
 
 	client, err := startMCPClient(binary, dbPath, dir)
 	if err != nil {
@@ -475,6 +498,21 @@ func copyByType(in map[string][]string) map[string][]string {
 		out[key] = append([]string(nil), ids...)
 	}
 	return out
+}
+
+// clearBankEmbedding clears the fresh bank's embedding config so the MCP
+// server starts lexical-only without loading an embedding model.
+func clearBankEmbedding(binary, dbPath, dir string) error {
+	cmd := exec.Command(binary, "bank", "set-embedding", "--db", dbPath, "--bank", "default", "--clear")
+	cmd.Dir = dir
+	cmd.Env = os.Environ()
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("clear bank embedding (lexical-only): %w (stderr: %s)", err, strings.TrimSpace(stderr.String()))
+	}
+	return nil
 }
 
 func resolveBinary(name string) (string, error) {

@@ -323,6 +323,9 @@ func TestStubEndToEndAndReports(t *testing.T) {
 	if meta.Caveat != Caveat {
 		t.Fatalf("caveat = %q", meta.Caveat)
 	}
+	if meta.RetrievalMode != RetrievalModeHybrid || meta.LexicalOnly || meta.ModeNote != HybridModeNote {
+		t.Fatalf("retrieval mode metadata = mode %q lexical %t note %q", meta.RetrievalMode, meta.LexicalOnly, meta.ModeNote)
+	}
 	if meta.OpenLoreVersion != "openlore stub-0.1" {
 		t.Fatalf("openlore_version = %q", meta.OpenLoreVersion)
 	}
@@ -476,6 +479,75 @@ func TestStubEndToEndAndReports(t *testing.T) {
 	} {
 		if !strings.Contains(md, want) {
 			t.Errorf("markdown report missing %q", want)
+		}
+	}
+}
+
+func TestLexicalOnlyStubEndToEnd(t *testing.T) {
+	stub := buildStub(t)
+	fixture, fixtureSHA := makeFixture(t)
+	tokenizerPath := filepath.Join("..", "locomo", "testdata", "tiny-qwen-tokenizer.json")
+	workDir := t.TempDir()
+	dbLog := filepath.Join(t.TempDir(), "dbs.log")
+	clearLog := filepath.Join(t.TempDir(), "clears.log")
+	t.Setenv("STUB_DB_LOG", dbLog)
+	t.Setenv("STUB_CLEAR_LOG", clearLog)
+
+	report, err := Run(Config{
+		OpenLoreBinary: stub,
+		DatasetPath:    fixture,
+		DatasetSHA256:  fixtureSHA,
+		TokenizerPath:  tokenizerPath,
+		WorkDir:        workDir,
+		EngineLabel:    "lexical-test",
+		LexicalOnly:    true,
+	})
+	if err != nil {
+		t.Fatalf("Run lexical-only: %v", err)
+	}
+	meta := report.Metadata
+	if !meta.LexicalOnly || meta.RetrievalMode != RetrievalModeLexicalOnly || meta.ModeNote != LexicalModeNote {
+		t.Fatalf("lexical mode metadata = lexical %t mode %q note %q", meta.LexicalOnly, meta.RetrievalMode, meta.ModeNote)
+	}
+	if !strings.Contains(meta.Model.Name, "lexical-only") || !strings.Contains(meta.Model.BankMode, "lexical-only") {
+		t.Fatalf("lexical model metadata = %+v", meta.Model)
+	}
+	if report.CompleteEvidence.Overall.Five.Hits != 24 || report.Ranking.Overall.Questions != 30 {
+		t.Fatalf("lexical metrics = complete %+v ranking %+v", report.CompleteEvidence.Overall, report.Ranking.Overall)
+	}
+	clearData, err := os.ReadFile(clearLog)
+	if err != nil {
+		t.Fatalf("read clear log: %v", err)
+	}
+	dbData, err := os.ReadFile(dbLog)
+	if err != nil {
+		t.Fatalf("read db log: %v", err)
+	}
+	clearLines := strings.Fields(strings.TrimSpace(string(clearData)))
+	dbLines := strings.Fields(strings.TrimSpace(string(dbData)))
+	if len(clearLines) != 30 || len(dbLines) != 30 {
+		t.Fatalf("clear log lines = %d, db log lines = %d, want 30/30", len(clearLines), len(dbLines))
+	}
+	if !reflect.DeepEqual(clearLines, dbLines) {
+		t.Fatalf("clear paths != mcp db paths:\nclear=%v\ndb=%v", clearLines, dbLines)
+	}
+	mdPath := filepath.Join(t.TempDir(), "lexical.md")
+	if err := WriteReports(report, filepath.Join(t.TempDir(), "lexical.json"), mdPath); err != nil {
+		t.Fatalf("WriteReports: %v", err)
+	}
+	mdData, err := os.ReadFile(mdPath)
+	if err != nil {
+		t.Fatalf("read lexical md: %v", err)
+	}
+	md := string(mdData)
+	for _, want := range []string{
+		"# OpenLore LongMemEval-S cleaned retrieval-only diagnostic — lexical-test",
+		"**Mode:** " + LexicalModeNote,
+		"Retrieval mode: `lexical-only`",
+		"not the hybrid benchmark",
+	} {
+		if !strings.Contains(md, want) {
+			t.Errorf("lexical markdown missing %q", want)
 		}
 	}
 }

@@ -36,6 +36,7 @@ func runLongMemEval(args []string, stdout, stderr io.Writer) int {
 	tokenizerPath := ""
 	engineLabel := ""
 	engineCommit := ""
+	lexicalOnly := false
 	fs.StringVar(&openlorePath, "openlore", openlorePath, "openlore binary path or PATH name")
 	fs.StringVar(&datasetPath, "dataset", datasetPath, "LongMemEval-S cleaned 30-question subset JSON path (required; sha256 verified)")
 	fs.StringVar(&tokenizerPath, "tokenizer", tokenizerPath, "Qwen3-0.6B tokenizer.json path outside the repo (required)")
@@ -44,6 +45,7 @@ func runLongMemEval(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&workDir, "work-dir", workDir, "base dir for per-question temp DBs (default OS temp dir)")
 	fs.StringVar(&engineLabel, "engine-label", engineLabel, "optional engine label recorded in the report (e.g. v2)")
 	fs.StringVar(&engineCommit, "engine-commit", engineCommit, "optional engine git commit recorded in the report")
+	fs.BoolVar(&lexicalOnly, "lexical-only", lexicalOnly, "clear each fresh bank embedding config before ingest/search (no embedding model loaded; preliminary lexical-only run)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -74,6 +76,7 @@ func runLongMemEval(args []string, stdout, stderr io.Writer) int {
 		TokenizerPath:  tokenizerPath,
 		EngineLabel:    engineLabel,
 		EngineCommit:   engineCommit,
+		LexicalOnly:    lexicalOnly,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "openlore-bench longmemeval: %v\n", err)
@@ -97,6 +100,7 @@ func runLongMemEval(args []string, stdout, stderr io.Writer) int {
 	m := report.Ranking.Overall
 	fmt.Fprintf(stdout, "  ranking: recall@1=%.4f recall@3=%.4f recall@10=%.4f mrr=%.4f ndcg@10=%.4f latency_p50=%.3fms latency_p95=%.3fms\n",
 		m.RecallAt1, m.RecallAt3, m.RecallAt10, m.MRR, m.NDCGAt10, report.Latency.P50Ms, report.Latency.P95Ms)
+	fmt.Fprintf(stdout, "  retrieval mode: %s\n", report.Metadata.RetrievalMode)
 	fmt.Fprintf(stdout, "wrote %s\n", outJSON)
 	fmt.Fprintf(stdout, "wrote %s\n", outMD)
 	return 0
@@ -130,6 +134,7 @@ func printLongMemEvalUsage(w io.Writer) {
 	fmt.Fprintln(w, "  --work-dir <dir>        Base dir for per-question temp DBs (default OS temp dir)")
 	fmt.Fprintln(w, "  --engine-label <label>  Optional engine label recorded in the report (e.g. v2)")
 	fmt.Fprintln(w, "  --engine-commit <sha>   Optional engine git commit recorded in the report")
+	fmt.Fprintln(w, "  --lexical-only          Clear bank embeddings per fresh DB (no model loaded; preliminary lexical-only, not hybrid)")
 	fmt.Fprintln(w, "  -h, --help              Show this help")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Example:")

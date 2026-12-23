@@ -235,7 +235,7 @@ func TestLongMemEvalHelpAndRequiredFlags(t *testing.T) {
 	help := stdout.String()
 	for _, want := range []string{
 		"--openlore", "--dataset", "--tokenizer", "--out-json", "--out-md", "--work-dir",
-		"--engine-label", "--engine-commit",
+		"--engine-label", "--engine-commit", "--lexical-only",
 		"internal/bench/longmemeval/reports/longmemeval-retrieval.json",
 		"internal/bench/longmemeval/reports/longmemeval-retrieval.md",
 		"a424bb884bc4e14d39ab49afb8a76e2e2a0d98a4192a72f328e3112ddbac76ae",
