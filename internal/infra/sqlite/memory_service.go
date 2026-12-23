@@ -147,9 +147,14 @@ func (s *Store) SearchLexical(ctx context.Context, bankID string, input memory.S
 	if err != nil {
 		return empty, err
 	}
-	if len(items) > limit {
-		items = items[:limit]
+	var full []memory.SearchItem
+	if limit >= 2 {
+		full, err = s.fullMatchCandidates(ctx, bankID, input.Query, keys, input.Tags)
+		if err != nil {
+			return empty, err
+		}
 	}
+	items = reserveFullMatches(items, full, limit)
 	return memory.SearchResult{Items: items}, nil
 }
 
@@ -158,6 +163,21 @@ func (s *Store) lexicalCandidates(ctx context.Context, bankID, queryText string,
 	if !ok {
 		return []memory.SearchItem{}, nil
 	}
+	return s.lexicalCandidatesForMatch(ctx, bankID, matchQuery, keys, filter)
+}
+
+// fullMatchCandidates returns the same lexical branches, filters, source-event
+// dedupe and BM25 order as lexicalCandidates, restricted to records matching
+// every query token (FTS5 AND).
+func (s *Store) fullMatchCandidates(ctx context.Context, bankID, queryText string, keys []string, filter map[string]string) ([]memory.SearchItem, error) {
+	_, andQuery, ok := buildFTSQueries(queryText)
+	if !ok {
+		return []memory.SearchItem{}, nil
+	}
+	return s.lexicalCandidatesForMatch(ctx, bankID, andQuery, keys, filter)
+}
+
+func (s *Store) lexicalCandidatesForMatch(ctx context.Context, bankID, matchQuery string, keys []string, filter map[string]string) ([]memory.SearchItem, error) {
 	memoryItems, sourcesByID, err := s.searchMemoryItems(ctx, bankID, matchQuery, keys, filter)
 	if err != nil {
 		return nil, err
@@ -209,10 +229,70 @@ func (s *Store) lexicalCandidates(ctx context.Context, bankID, queryText string,
 	return items, nil
 }
 
+func searchItemKey(item memory.SearchItem) string {
+	return item.Kind + ":" + item.ID
+}
+
+// reserveFullMatches reserves the first floor(limit/2) slots for full-query
+// (FTS5 AND) matches, ordered by their relative position in general (the
+// current v2 ranking: hybrid RRF or lexical BM25). Remaining items stay in
+// general order. Fewer full matches do not pad slots; extra full matches stay
+// in their general position in the remainder. Dedupe is by (kind, id).
+func reserveFullMatches(general, full []memory.SearchItem, limit int) []memory.SearchItem {
+	if len(general) == 0 || limit <= 0 {
+		return []memory.SearchItem{}
+	}
+	if limit < 2 || len(full) == 0 {
+		if len(general) > limit {
+			return general[:limit]
+		}
+		return general
+	}
+	slots := limit / 2
+	fullKeys := make(map[string]struct{}, len(full))
+	for _, item := range full {
+		fullKeys[searchItemKey(item)] = struct{}{}
+	}
+	capacity := limit
+	if len(general) < capacity {
+		capacity = len(general)
+	}
+	out := make([]memory.SearchItem, 0, capacity)
+	selected := make(map[string]struct{}, capacity)
+	for _, item := range general {
+		if len(out) >= slots {
+			break
+		}
+		key := searchItemKey(item)
+		if _, ok := fullKeys[key]; !ok {
+			continue
+		}
+		if _, dup := selected[key]; dup {
+			continue
+		}
+		selected[key] = struct{}{}
+		out = append(out, item)
+	}
+	for _, item := range general {
+		if len(out) >= limit {
+			break
+		}
+		key := searchItemKey(item)
+		if _, dup := selected[key]; dup {
+			continue
+		}
+		selected[key] = struct{}{}
+		out = append(out, item)
+	}
+	return out
+}
+
 // Search is the MCP-facing memory search. With no active embedding model it
 // returns the lexical results unchanged (-bm25 scores and order). With an
 // active model it RRF-fuses the lexical branch (memories and events) with the
-// semantic branch (active memories with embeddings and matching tags).
+// semantic branch (active memories with embeddings and matching tags). The
+// first floor(limit/2) slots are reserved for lexical full-query (AND) matches;
+// the rest preserves this ranking order.
 func (s *Store) Search(ctx context.Context, bankID string, input memory.SearchInput) (memory.SearchResult, error) {
 	empty := memory.SearchResult{Items: []memory.SearchItem{}}
 	bank, err := s.GetBank(ctx, bankID)
@@ -242,12 +322,16 @@ func (s *Store) Search(ctx context.Context, bankID string, input memory.SearchIn
 	if err != nil {
 		return empty, err
 	}
+	var full []memory.SearchItem
+	if limit >= 2 {
+		full, err = s.fullMatchCandidates(ctx, bankID, input.Query, keys, input.Tags)
+		if err != nil {
+			return empty, err
+		}
+	}
 	active := bank.Config.ActiveEmbedding()
 	if active == nil {
-		if len(lexical) > limit {
-			lexical = lexical[:limit]
-		}
-		return memory.SearchResult{Items: lexical}, nil
+		return memory.SearchResult{Items: reserveFullMatches(lexical, full, limit)}, nil
 	}
 
 	embedder, err := s.embedderFor(active)
@@ -322,9 +406,7 @@ func (s *Store) Search(ctx context.Context, bankID string, input memory.SearchIn
 		}
 		return items[i].ID < items[j].ID
 	})
-	if len(items) > limit {
-		items = items[:limit]
-	}
+	items = reserveFullMatches(items, full, limit)
 	return memory.SearchResult{Items: items}, nil
 }
 
