@@ -61,14 +61,16 @@ type RetrievalConfig struct {
 
 // ReportMetadata is the reproducibility metadata attached to each report.
 type ReportMetadata struct {
-	GeneratedAt    string          `json:"generated_at"`
-	OpenLoreCommit string          `json:"openlore_commit"`
-	OpenLoreDirty  bool            `json:"openlore_dirty"`
-	Model          ModelInfo       `json:"model"`
-	Dataset        DatasetInfo     `json:"dataset"`
-	Systems        []string        `json:"systems"`
-	Retrieval      RetrievalConfig `json:"retrieval"`
-	RuntimeSeconds float64         `json:"runtime_seconds"`
+	GeneratedAt    string               `json:"generated_at"`
+	OpenLoreCommit string               `json:"openlore_commit"`
+	OpenLoreDirty  bool                 `json:"openlore_dirty"`
+	Model          ModelInfo            `json:"model"`
+	Dataset        DatasetInfo          `json:"dataset"`
+	QueryMode      string               `json:"query_mode,omitempty"`
+	QueriesJSON    *QueriesJSONMetadata `json:"queries_json,omitempty"`
+	Systems        []string             `json:"systems"`
+	Retrieval      RetrievalConfig      `json:"retrieval"`
+	RuntimeSeconds float64              `json:"runtime_seconds"`
 }
 
 // Report is the top-level JSON report payload.
@@ -207,6 +209,25 @@ func RenderMarkdown(report *Report) string {
 	b.WriteString("\n")
 	for _, f := range ds.Files {
 		fmt.Fprintf(&b, "  - file `%s` sha256 `%s` — %d cases\n", f.Path, f.SHA256, f.Cases)
+	}
+	if meta.QueryMode != "" || meta.QueriesJSON != nil {
+		mode := meta.QueryMode
+		if mode == "" {
+			mode = "custom"
+		}
+		path, sha, model := "n/a", "n/a", "n/a"
+		if meta.QueriesJSON != nil {
+			if meta.QueriesJSON.Path != "" {
+				path = meta.QueriesJSON.Path
+			}
+			if meta.QueriesJSON.SHA256 != "" {
+				sha = meta.QueriesJSON.SHA256
+			}
+			if meta.QueriesJSON.Model != "" {
+				model = "`" + meta.QueriesJSON.Model + "`"
+			}
+		}
+		fmt.Fprintf(&b, "- Queries: **frozen JSON override** (`query_mode=%s`, path `%s`, sha256 `%s`, generator model %s) — **evaluated queries are NOT the dataset queries**\n", mode, path, sha, model)
 	}
 	modelLabel := shortModelName(meta.Model.Name)
 	fmt.Fprintf(&b, "- Systems: %s\n", formatSystems(meta.Systems, modelLabel))

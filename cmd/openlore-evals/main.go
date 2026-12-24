@@ -49,6 +49,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	modelCache := os.Getenv("OPENLORE_MODEL_CACHE")
 	modelID := modelregistry.Default().ID
 	formatsRaw := defaultFormats
+	queriesJSONPath := ""
 	fs.StringVar(&casesPath, "cases", casesPath, "dataset JSONL path")
 	fs.StringVar(&outDir, "out", outDir, "output directory for reports")
 	fs.StringVar(&name, "name", name, "report base filename (without extension)")
@@ -56,6 +57,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&modelCache, "model-cache", modelCache, "embedding model cache directory (env OPENLORE_MODEL_CACHE)")
 	fs.StringVar(&modelID, "model", modelID, "registered embedding model id for system C")
 	fs.StringVar(&formatsRaw, "format", formatsRaw, "comma-separated report formats (json,md)")
+	fs.StringVar(&queriesJSONPath, "queries-json", queriesJSONPath, "optional frozen queries JSON overriding every case query")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -98,9 +100,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	cfg := evals.Config{
-		CasesPaths:    casePaths,
-		Systems:       systems,
-		ModelCacheDir: modelCache,
+		CasesPaths:      casePaths,
+		QueriesJSONPath: queriesJSONPath,
+		Systems:         systems,
+		ModelCacheDir:   modelCache,
 		LoadEmbedder: func(ctx context.Context, cacheDir string) (featureembeddings.Embedder, error) {
 			return infraembeddings.NewHugotEmbedder(ctx, infraembeddings.HugotConfig{Model: modelDesc.ID, CacheDir: cacheDir})
 		},
@@ -118,6 +121,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 	fmt.Fprintf(stdout, "openlore-evals: %d cases, systems %s, runtime %.2fs\n",
 		report.Metadata.Dataset.Cases, strings.Join(report.Metadata.Systems, ","), report.Metadata.RuntimeSeconds)
+	if meta := report.Metadata; meta.QueryMode != "" && meta.QueriesJSON != nil {
+		fmt.Fprintf(stdout, "  query_mode=%s queries_json=%s sha256=%s (evaluated queries are NOT dataset queries)\n",
+			meta.QueryMode, meta.QueriesJSON.Path, meta.QueriesJSON.SHA256)
+	}
 	leaks := 0
 	expiredFuture := 0
 	superseded := 0
@@ -240,6 +247,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprintf(w, "  -model <id>           Registered embedding model id for system C (default %q; registered: %s)\n", modelregistry.Default().ID, strings.Join(modelregistry.IDs(), ", "))
 	fmt.Fprintf(w, "  -model-cache <dir>    Embedding model cache dir (default env OPENLORE_MODEL_CACHE, else user cache)\n")
 	fmt.Fprintf(w, "  -format <list>        Comma-separated formats from json,md (default %q)\n", defaultFormats)
+	fmt.Fprintln(w, "  -queries-json <path>  Optional frozen queries JSON overriding every case query (metadata query_mode=frozen-json)")
 	fmt.Fprintln(w, "  -h, --help            Show this help")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Outputs: <out>/<name>.json and <out>/<name>.md for selected formats.")

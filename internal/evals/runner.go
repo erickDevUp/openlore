@@ -34,13 +34,14 @@ type EmbedderLoader func(ctx context.Context, cacheDir string) (featureembedding
 
 // Config controls one evaluation run.
 type Config struct {
-	CasesPath     string
-	CasesPaths    []string
-	Systems       []string
-	LoadEmbedder  EmbedderLoader
-	ModelCacheDir string
-	WorkDir       string
-	GeneratedAt   time.Time
+	CasesPath       string
+	CasesPaths      []string
+	QueriesJSONPath string
+	Systems         []string
+	LoadEmbedder    EmbedderLoader
+	ModelCacheDir   string
+	WorkDir         string
+	GeneratedAt     time.Time
 }
 
 type resolvedSeed struct {
@@ -102,6 +103,17 @@ func Run(ctx context.Context, cfg Config) (*Report, error) {
 			cases = append(cases, c)
 		}
 	}
+	var overrideQueries map[string]string
+	var overrideMeta *QueriesJSONMetadata
+	if cfg.QueriesJSONPath != "" {
+		overrideQueries, overrideMeta, err = loadFrozenQueries(cfg.QueriesJSONPath, cases)
+		if err != nil {
+			return nil, err
+		}
+		for i := range cases {
+			cases[i].Query = overrideQueries[cases[i].ID]
+		}
+	}
 	datasetInfo, err := buildDatasetInfo(paths, cases)
 	if err != nil {
 		return nil, err
@@ -158,6 +170,10 @@ func Run(ctx context.Context, cfg Config) (*Report, error) {
 			Retrieval:   RetrievalConfig{TopK: banks.DefaultTopK, ContextTokens: banks.DefaultContextTokens},
 		},
 		Systems: make(map[string]SystemReport, len(systems)),
+	}
+	if overrideMeta != nil {
+		report.Metadata.QueryMode = QueryModeFrozenJSON
+		report.Metadata.QueriesJSON = overrideMeta
 	}
 	commit, dirty := gitMetadata(cfg.WorkDir)
 	report.Metadata.OpenLoreCommit = commit
