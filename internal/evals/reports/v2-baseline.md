@@ -1,7 +1,7 @@
 # OpenLore evals v2 — temporal, lineage & isolation
 
-- Generated (UTC): `2026-12-24T04:58:41Z`
-- OpenLore commit: `ed48471dc6938e34dd8b2e5385347510a63a5451` (dirty: false)
+- Generated (UTC): `2026-12-24T18:15:55Z`
+- OpenLore commit: `bf684a79219c9ecfa126b357ba2d30e6db37e51b` (dirty: false)
 - Model: `intfloat/multilingual-e5-small` (dim 384, file `onnx/model.onnx`)
 - Dataset: `internal/evals/datasets/v2/temporal.jsonl,internal/evals/datasets/v2/updates.jsonl,internal/evals/datasets/v2/isolation.jsonl` sha256 `eb5b8f09ced707d2cac828430ae020d98115f34734ea74b04a717008b876dbe3` — 71 cases (origin: own=71; language: en=25, es=46; category: temporal_contradiccion=27, procedencia=23, aislamiento=21; cross-lingual: 10; out-of-corpus: 0); expect-empty=18; as-of=25; expected-fail=2; lineage=13; set=temporal=25, updates=25, isolation=21
   - file `internal/evals/datasets/v2/temporal.jsonl` sha256 `a070d3aed5d2669ab5e6952322acd2deabe999cd67b2f29197b9aa28d293cbe8` — 25 cases
@@ -9,15 +9,15 @@
   - file `internal/evals/datasets/v2/isolation.jsonl` sha256 `0443bb144099e92aac1bf222e573cc2342123188e9c29725b04dd6cf85263d36` — 21 cases
 - Systems: A (no memory (empty results)), B (FTS5-only lexical), C (hybrid FTS5 + multilingual-e5-small + RRF)
 - Retrieval config (B/C main banks): top_k=10, context_tokens=800 (identical for B and C; only C configures embeddings)
-- Runtime: 12.92 s
+- Runtime: 34.04 s
 
 ## Overall
 
 | System | Cases | Ranking cases | Out-of-corpus | Recall@1 | Recall@3 | Recall@10 | MRR | nDCG@10 | Leaks | Latency p50 (ms) | Latency p95 (ms) | Context tokens mean | Context tokens p50 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | A | 71 | 53 | 0 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0 | 0.000 | 0.000 | 0.0 | 0.0 |
-| B | 71 | 53 | 0 | 0.906 | 0.943 | 0.943 | 0.925 | 0.929 | 0 | 0.749 | 1.599 | 9.2 | 10.0 |
-| C | 71 | 53 | 0 | 0.962 | 1.000 | 1.000 | 0.981 | 0.986 | 0 | 76.476 | 106.409 | 9.8 | 11.0 |
+| B | 71 | 53 | 0 | 0.906 | 0.943 | 0.943 | 0.925 | 0.929 | 0 | 0.883 | 1.967 | 9.2 | 10.0 |
+| C | 71 | 53 | 0 | 0.962 | 1.000 | 1.000 | 0.981 | 0.986 | 0 | 142.857 | 273.860 | 9.8 | 11.0 |
 
 Isolation leaks (must be 0): A=0, B=0, C=0.
 
@@ -49,22 +49,22 @@ Gates: expired/future leaks, superseded leaks, isolation violations and abstenti
 
 | Group | Cases (ranking) | Recall@1 B | Recall@1 C | Recall@3 B | Recall@3 C | Recall@10 B | Recall@10 C | MRR B | MRR C | nDCG@10 B | nDCG@10 C | Leaks B | Leaks C | Latency p50/p95 B (ms) | Latency p50/p95 C (ms) | Context mean/p50 B | Context mean/p50 C |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| temporal_contradiccion | 27 (17) | 0.765 | 0.882 | 0.882 | 1.000 | 0.882 | 1.000 | 0.824 | 0.941 | 0.839 | 0.957 | 0 | 0 | 0.729 / 1.841 | 72.797 / 103.705 | 8.6 / 10.0 | 9.8 / 14.0 |
-| procedencia | 23 (20) | 0.950 | 1.000 | 0.950 | 1.000 | 0.950 | 1.000 | 0.950 | 1.000 | 0.950 | 1.000 | 0 | 0 | 0.734 / 1.048 | 73.184 / 102.356 | 8.4 / 10.0 | 8.9 / 10.0 |
-| aislamiento | 21 (16) | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0 | 0 | 0.921 / 1.599 | 83.158 / 106.409 | 10.7 / 13.0 | 10.7 / 13.0 |
+| temporal_contradiccion | 27 (17) | 0.765 | 0.882 | 0.882 | 1.000 | 0.882 | 1.000 | 0.824 | 0.941 | 0.839 | 0.957 | 0 | 0 | 0.837 / 1.290 | 136.039 / 275.243 | 8.6 / 10.0 | 9.8 / 14.0 |
+| procedencia | 23 (20) | 0.950 | 1.000 | 0.950 | 1.000 | 0.950 | 1.000 | 0.950 | 1.000 | 0.950 | 1.000 | 0 | 0 | 0.893 / 1.887 | 145.501 / 248.298 | 8.4 / 10.0 | 8.9 / 10.0 |
+| aislamiento | 21 (16) | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0 | 0 | 1.102 / 2.446 | 122.983 / 171.734 | 10.7 / 13.0 | 10.7 / 13.0 |
 
 ## B vs C by language
 
 | Group | Cases (ranking) | Recall@1 B | Recall@1 C | Recall@3 B | Recall@3 C | Recall@10 B | Recall@10 C | MRR B | MRR C | nDCG@10 B | nDCG@10 C | Leaks B | Leaks C | Latency p50/p95 B (ms) | Latency p50/p95 C (ms) | Context mean/p50 B | Context mean/p50 C |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| en | 25 (18) | 0.889 | 0.944 | 0.944 | 1.000 | 0.944 | 1.000 | 0.917 | 0.972 | 0.924 | 0.979 | 0 | 0 | 0.727 / 1.048 | 73.415 / 102.356 | 9.2 / 11.0 | 9.8 / 12.0 |
-| es | 46 (35) | 0.914 | 0.971 | 0.943 | 1.000 | 0.943 | 1.000 | 0.929 | 0.986 | 0.932 | 0.989 | 0 | 0 | 0.765 / 1.609 | 80.912 / 106.409 | 9.2 / 10.0 | 9.7 / 10.0 |
+| en | 25 (18) | 0.889 | 0.944 | 0.944 | 1.000 | 0.944 | 1.000 | 0.917 | 0.972 | 0.924 | 0.979 | 0 | 0 | 0.765 / 1.364 | 128.914 / 224.911 | 9.2 / 11.0 | 9.8 / 12.0 |
+| es | 46 (35) | 0.914 | 0.971 | 0.943 | 1.000 | 0.943 | 1.000 | 0.929 | 0.986 | 0.932 | 0.989 | 0 | 0 | 0.921 / 2.351 | 144.970 / 273.860 | 9.2 / 10.0 | 9.7 / 10.0 |
 
 ## Cross-lingual (B vs C)
 
 | Group | Cases (ranking) | Recall@1 B | Recall@1 C | Recall@3 B | Recall@3 C | Recall@10 B | Recall@10 C | MRR B | MRR C | nDCG@10 B | nDCG@10 C | Leaks B | Leaks C | Latency p50/p95 B (ms) | Latency p50/p95 C (ms) | Context mean/p50 B | Context mean/p50 C |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| cross-lingual | 10 (8) | 0.625 | 1.000 | 0.625 | 1.000 | 0.625 | 1.000 | 0.625 | 1.000 | 0.625 | 1.000 | 0 | 0 | 0.716 / 1.599 | 80.912 / 106.409 | 5.8 / 0.0 | 10.0 / 11.0 |
+| cross-lingual | 10 (8) | 0.625 | 1.000 | 0.625 | 1.000 | 0.625 | 1.000 | 0.625 | 1.000 | 0.625 | 1.000 | 0 | 0 | 0.745 / 2.351 | 145.501 / 324.994 | 5.8 / 0.0 | 10.0 / 11.0 |
 
 ## Per-system language x category
 
@@ -86,29 +86,29 @@ Gates: expired/future leaks, superseded leaks, isolation violations and abstenti
 
 | Language | Category | Cases (ranking) | Recall@1 | Recall@3 | Recall@10 | MRR | nDCG@10 | Leaks | Latency p50/p95 (ms) | Context mean/p50 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| en | temporal_contradiccion | 9 (6) | 0.667 | 0.833 | 0.833 | 0.750 | 0.772 | 0 | 0.727 / 0.868 | 9.6 / 13.0 |
-| en | procedencia | 8 (7) | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0 | 0.734 / 1.048 | 9.5 / 9.0 |
-| en | aislamiento | 8 (5) | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0 | 0.655 / 1.353 | 8.5 / 12.0 |
-| es | temporal_contradiccion | 18 (11) | 0.818 | 0.909 | 0.909 | 0.864 | 0.876 | 0 | 0.729 / 2.480 | 8.2 / 10.0 |
-| es | procedencia | 15 (13) | 0.923 | 0.923 | 0.923 | 0.923 | 0.923 | 0 | 0.725 / 1.158 | 7.9 / 10.0 |
-| es | aislamiento | 13 (11) | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0 | 1.273 / 1.609 | 12.0 / 13.0 |
-| cross-lingual | temporal_contradiccion | 3 (2) | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0 | 0.705 / 0.727 | 0.0 / 0.0 |
-| cross-lingual | procedencia | 3 (3) | 0.667 | 0.667 | 0.667 | 0.667 | 0.667 | 0 | 0.716 / 0.734 | 5.7 / 8.0 |
-| cross-lingual | aislamiento | 4 (3) | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0 | 0.804 / 1.599 | 10.2 / 13.0 |
+| en | temporal_contradiccion | 9 (6) | 0.667 | 0.833 | 0.833 | 0.750 | 0.772 | 0 | 0.746 / 1.290 | 9.6 / 13.0 |
+| en | procedencia | 8 (7) | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0 | 0.893 / 1.364 | 9.5 / 9.0 |
+| en | aislamiento | 8 (5) | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0 | 0.694 / 1.584 | 8.5 / 12.0 |
+| es | temporal_contradiccion | 18 (11) | 0.818 | 0.909 | 0.909 | 0.864 | 0.876 | 0 | 0.858 / 1.967 | 8.2 / 10.0 |
+| es | procedencia | 15 (13) | 0.923 | 0.923 | 0.923 | 0.923 | 0.923 | 0 | 0.791 / 1.916 | 7.9 / 10.0 |
+| es | aislamiento | 13 (11) | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0 | 1.323 / 2.514 | 12.0 / 13.0 |
+| cross-lingual | temporal_contradiccion | 3 (2) | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0 | 0.476 / 0.703 | 0.0 / 0.0 |
+| cross-lingual | procedencia | 3 (3) | 0.667 | 0.667 | 0.667 | 0.667 | 0.667 | 0 | 0.745 / 0.893 | 5.7 / 8.0 |
+| cross-lingual | aislamiento | 4 (3) | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0 | 1.102 / 2.351 | 10.2 / 13.0 |
 
 ### System C
 
 | Language | Category | Cases (ranking) | Recall@1 | Recall@3 | Recall@10 | MRR | nDCG@10 | Leaks | Latency p50/p95 (ms) | Context mean/p50 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| en | temporal_contradiccion | 9 (6) | 0.833 | 1.000 | 1.000 | 0.917 | 0.938 | 0 | 71.994 / 83.560 | 11.2 / 14.0 |
-| en | procedencia | 8 (7) | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0 | 72.931 / 106.850 | 9.5 / 9.0 |
-| en | aislamiento | 8 (5) | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0 | 76.008 / 90.156 | 8.5 / 12.0 |
-| es | temporal_contradiccion | 18 (11) | 0.909 | 1.000 | 1.000 | 0.955 | 0.966 | 0 | 76.286 / 110.601 | 9.1 / 10.0 |
-| es | procedencia | 15 (13) | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0 | 73.184 / 94.975 | 8.6 / 10.0 |
-| es | aislamiento | 13 (11) | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0 | 83.452 / 154.202 | 12.0 / 13.0 |
-| cross-lingual | temporal_contradiccion | 3 (2) | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0 | 68.448 / 96.296 | 10.3 / 15.0 |
-| cross-lingual | procedencia | 3 (3) | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0 | 92.933 / 94.975 | 9.3 / 9.0 |
-| cross-lingual | aislamiento | 4 (3) | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0 | 80.912 / 106.409 | 10.2 / 13.0 |
+| en | temporal_contradiccion | 9 (6) | 0.833 | 1.000 | 1.000 | 0.917 | 0.938 | 0 | 118.889 / 298.966 | 11.2 / 14.0 |
+| en | procedencia | 8 (7) | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0 | 128.914 / 224.911 | 9.5 / 9.0 |
+| en | aislamiento | 8 (5) | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0 | 122.983 / 158.432 | 8.5 / 12.0 |
+| es | temporal_contradiccion | 18 (11) | 0.909 | 1.000 | 1.000 | 0.955 | 0.966 | 0 | 136.039 / 275.243 | 9.1 / 10.0 |
+| es | procedencia | 15 (13) | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0 | 146.773 / 324.994 | 8.6 / 10.0 |
+| es | aislamiento | 13 (11) | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0 | 122.824 / 227.873 | 12.0 / 13.0 |
+| cross-lingual | temporal_contradiccion | 3 (2) | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0 | 102.417 / 219.329 | 10.3 / 15.0 |
+| cross-lingual | procedencia | 3 (3) | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0 | 145.501 / 324.994 | 9.3 / 9.0 |
+| cross-lingual | aislamiento | 4 (3) | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0 | 146.027 / 227.873 | 10.2 / 13.0 |
 
 ## Notes
 
