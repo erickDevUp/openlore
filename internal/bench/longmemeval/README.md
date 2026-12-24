@@ -1,6 +1,6 @@
 # LongMemEval-S cleaned retrieval-only diagnostic
 
-Additive, deterministic retrieval-only benchmark that drives the **installed
+Additive, deterministic retrieval-only diagnostic that drives the **installed
 `openlore` binary as an MCP stdio black box** over a frozen 30-question
 LongMemEval-S cleaned subset and reports retrieval quality. It is measurement
 tooling only: no engine, MCP, retrieval, stemmer, stopword, fusion or switch
@@ -10,26 +10,36 @@ code is involved or tuned.
 > diagnostic, not comparable to official LongMemEval leaderboard numbers;
 > English-only; no LLM judge.
 
-This is a second benchmark beside LoCoMo to check whether FTS5 v3 retrieval
-changes generalize instead of overfitting LoCoMo. On the same frozen
-30-question subset, mapping/tags and scoring rules, two configurations are
-reported separately: the default **hybrid** benchmark (C: e5-small embeddings,
-sequential 1-a-1 ingest) and a **preliminary lexical-only** diagnostic (B: no
-embeddings), plus a cheap lexical-only ablation without neighbor expansion.
+> **Status:** the hybrid subset30 path (~5 h per run; n=30, so ~3.3 pp per
+> question) is **no longer used as a gate**. The lexical-only variant (~4 min
+> per run) remains as a cheap sanity check. A serious second table would need
+> a separately frozen larger subset that includes `has_answer` evidence and
+> `_abs` abstention questions, run in lexical-only mode; that subset is not
+> defined or run here. Existing reports and harness are retained unchanged.
+
+This is a second diagnostic beside LoCoMo to check whether FTS5 v3 retrieval
+changes generalize instead of overfitting LoCoMo. The frozen subset30 retains
+historical **hybrid** reports (C: e5-small embeddings, sequential 1-a-1
+ingest; ~5 h per run; not a gate) and **lexical-only** reports (B: no
+embeddings; ~4 min per run; the retained sanity check), plus a cheap
+lexical-only ablation without neighbor expansion. Reports keep their original
+metadata and mode notes.
 
 | Engine | Source | Mode | Report |
 | --- | --- | --- | --- |
-| v2 (`openlore` from `main` @ `61c04791699452062634884971cf5867db66e8d2`) | default engine before FTS5 v3 | hybrid (C) | [reports/longmemeval-retrieval-v2.md](reports/longmemeval-retrieval-v2.md) |
-| v3 (`openlore` from `erickDevUp/openlore-fts5-v3` @ `b4213d1527c238fd60a59016b2299f0a2ffbfeb6`) | FTS5 v3 retrieval candidate | hybrid (C) | [reports/longmemeval-retrieval-v3.md](reports/longmemeval-retrieval-v3.md) |
-| v3 (`openlore-fts5-v3` @ `b4213d1`) | FTS5 v3 retrieval candidate | hybrid ablation, no-neighbors | [reports/longmemeval-retrieval-v3-no-neighbors.md](reports/longmemeval-retrieval-v3-no-neighbors.md) |
-| v2 (`main` @ `61c0479`) | default engine before FTS5 v3 | preliminary lexical-only (B), no embeddings | [reports/longmemeval-lexical-v2.md](reports/longmemeval-lexical-v2.md) |
-| v3 (`openlore-fts5-v3` @ `b4213d1`) | FTS5 v3 retrieval candidate | preliminary lexical-only (B), no embeddings | [reports/longmemeval-lexical-v3.md](reports/longmemeval-lexical-v3.md) |
+| v2 (`openlore` from `main` @ `61c04791699452062634884971cf5867db66e8d2`) | default engine before FTS5 v3 | historical hybrid (C), not a gate | [reports/longmemeval-retrieval-v2.md](reports/longmemeval-retrieval-v2.md) |
+| v3 (`openlore` from `erickDevUp/openlore-fts5-v3` @ `b4213d1527c238fd60a59016b2299f0a2ffbfeb6`) | FTS5 v3 retrieval candidate | historical hybrid (C), not a gate | [reports/longmemeval-retrieval-v3.md](reports/longmemeval-retrieval-v3.md) |
+| v3 (`openlore-fts5-v3` @ `b4213d1`) | FTS5 v3 retrieval candidate | historical hybrid ablation, no-neighbors (not a gate) | [reports/longmemeval-retrieval-v3-no-neighbors.md](reports/longmemeval-retrieval-v3-no-neighbors.md) |
+| v2 (`main` @ `61c0479`) | default engine before FTS5 v3 | lexical-only sanity check (B), no embeddings | [reports/longmemeval-lexical-v2.md](reports/longmemeval-lexical-v2.md) |
+| v3 (`openlore-fts5-v3` @ `b4213d1`) | FTS5 v3 retrieval candidate | lexical-only sanity check (B), no embeddings | [reports/longmemeval-lexical-v3.md](reports/longmemeval-lexical-v3.md) |
 | v3 (`openlore-fts5-v3` @ `b4213d1`) | FTS5 v3 retrieval candidate | lexical-only ablation, no-neighbors | [reports/longmemeval-lexical-v3-no-neighbors.md](reports/longmemeval-lexical-v3-no-neighbors.md) |
 
-## Hybrid results (C: v2 vs v3, n=30)
+## Historical hybrid results (C: v2 vs v3, n=30; not a gate)
 
-The two normal hybrid runs are sequential on the same host, one question at a
-time, 1-a-1 MCP ingest/search (no batching), with the default new-bank hybrid
+These hybrid subset30 runs are retained as immutable evidence and are no longer
+an acceptance gate. The two historical hybrid runs are sequential on the same
+host, one question at a time, 1-a-1 MCP ingest/search (no batching), with the
+default new-bank hybrid
 configuration (`intfloat/multilingual-e5-small`, `top_k=10`, `memory_search`
 limit 100) and no explicit bank config. Run order: v2 02:19:27Z→07:24:29Z,
 v3 07:24:29Z→12:41:21Z. The hybrid `hybrid-v3-no-neighbors` ablation
@@ -170,9 +180,10 @@ Raw probe evidence (scratch, not committed):
 `/tmp/opencode/longmemeval-bench/probe/{v2-batch,v2-current}.json` and
 `/tmp/opencode/longmemeval-bench/probe-v2.log`.
 
-## Preliminary lexical-only results (v2 vs v3, n=30)
+## Lexical-only results (v2 vs v3, n=30; sanity check)
 
-Run metadata (both reports): same frozen subset30 sha256
+Run metadata (both reports; they retain the preliminary lexical-only mode
+notes recorded at generation): same frozen subset30 sha256
 `a424bb884bc4e14d39ab49afb8a76e2e2a0d98a4192a72f328e3112ddbac76ae`,
 source full-file sha256 `d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442`,
 Qwen3-0.6B tokenizer sha256
@@ -268,6 +279,14 @@ neighbor-driven ranking inflation on this subset mapping. The optional v3
 without-stemming ablation was not run: the engine exposes no switch and
 changing retrieval code is out of scope. n=30 directional diagnostic only.
 
+## Future larger subset (not defined or run)
+
+If a second serious table is wanted later, define a separate frozen subset
+larger than subset30 that includes both `has_answer` evidence and `_abs`
+abstention questions, and run it in lexical-only mode (`--lexical-only`) so
+runs stay cheap. Do not change subset30 or reuse its reports for that table;
+this is future scope only and has not been defined or run here.
+
 ## Dataset (not committed)
 
 - Source: [`xiaowu0162/longmemeval-cleaned`](https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned),
@@ -322,8 +341,9 @@ Exact 30 selected `question_id`s (sorted):
     `j` is the zero-based turn index within that session. This makes FTS5 v3
     ±1 neighbor expansion active on the same mapping; the v2 binary ignores
     those tags (no neighbor expansion).
-- Default bank retrieval config: hybrid e5-small default
+- Default bank retrieval config for hybrid runs: hybrid e5-small default
   (`intfloat/multilingual-e5-small`), `top_k=10`; no explicit bank config.
+  Lexical-only runs clear it before ingest/search (no embedding model loaded).
 - One `memory_search {query: <raw question verbatim>, limit: 100}` per
   question.
 - Some source samples repeat a session id in `haystack_session_ids`; the
@@ -359,7 +379,7 @@ returned text must contain every expected evidence item in full):
 CGO_ENABLED=0 GOMAXPROCS=2 GOPROXY=off go build -o /tmp/longmemeval-bench/bin/openlore-bench ./cmd/openlore-bench
 CGO_ENABLED=0 GOMAXPROCS=2 GOPROXY=off go build -o /tmp/longmemeval-bench/bin/openlore-v2 ./cmd/openlore
 
-# 2. Run one engine against the pinned 30-question subset (sequential per engine).
+# 2. Historical hybrid run (not a gate; sequential per engine).
 OPENLORE_MODEL_CACHE=/tmp/opencode/openlore-models \
   /tmp/longmemeval-bench/bin/openlore-bench longmemeval \
   --openlore /tmp/longmemeval-bench/bin/openlore-v2 \
@@ -375,9 +395,10 @@ Flags: `--openlore`, `--dataset` (required; SHA-256 verified), `--tokenizer`
 (required; Qwen3-0.6B `tokenizer.json`), `--out-json`, `--out-md`,
 `--work-dir`, optional `--engine-label` and `--engine-commit`, `-h/--help`.
 Paths default to `internal/bench/longmemeval/reports/longmemeval-retrieval.{json,md}`.
-The official hybrid runs use the defaults (no `--lexical-only`/`--no-neighbors`);
-`--no-neighbors` exists only for the ablation described above.
-For the preliminary lexical-only mode, add `--lexical-only` (the harness then
+The historical hybrid runs used the defaults (no `--lexical-only`/`--no-neighbors`);
+they are retained for history and are not a gate. `--no-neighbors` exists only
+for the ablation described above. For the retained lexical-only sanity check,
+add `--lexical-only` (the harness then
 executes `openlore bank set-embedding --db <tmp> --bank default --clear` on
 each fresh per-question DB before starting MCP/ingest/search; the report
 metadata records `retrieval_mode=lexical-only`, `lexical_only=true`, the mode
