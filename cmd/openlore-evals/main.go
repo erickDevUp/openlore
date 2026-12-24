@@ -44,12 +44,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 	name := defaultName
 	systemsRaw := defaultSystems
 	modelCache := os.Getenv("OPENLORE_MODEL_CACHE")
+	modelID := modelregistry.Default().ID
 	formatsRaw := defaultFormats
 	fs.StringVar(&casesPath, "cases", casesPath, "dataset JSONL path")
 	fs.StringVar(&outDir, "out", outDir, "output directory for reports")
 	fs.StringVar(&name, "name", name, "report base filename (without extension)")
 	fs.StringVar(&systemsRaw, "systems", systemsRaw, "comma-separated systems to run (A,B,C)")
 	fs.StringVar(&modelCache, "model-cache", modelCache, "embedding model cache directory (env OPENLORE_MODEL_CACHE)")
+	fs.StringVar(&modelID, "model", modelID, "registered embedding model id for system C")
 	fs.StringVar(&formatsRaw, "format", formatsRaw, "comma-separated report formats (json,md)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -81,13 +83,18 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 	}
+	modelDesc, err := modelregistry.Lookup(modelID)
+	if err != nil {
+		fmt.Fprintf(stderr, "openlore-evals: %v\n", err)
+		return 2
+	}
 
 	cfg := evals.Config{
 		CasesPath:     casesPath,
 		Systems:       systems,
 		ModelCacheDir: modelCache,
 		LoadEmbedder: func(ctx context.Context, cacheDir string) (featureembeddings.Embedder, error) {
-			return infraembeddings.NewHugotEmbedder(ctx, infraembeddings.HugotConfig{CacheDir: cacheDir})
+			return infraembeddings.NewHugotEmbedder(ctx, infraembeddings.HugotConfig{Model: modelDesc.ID, CacheDir: cacheDir})
 		},
 	}
 	report, err := evals.Run(context.Background(), cfg)
@@ -143,13 +150,14 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Systems:")
 	fmt.Fprintln(w, "  A  no memory (empty results; latency 0)")
 	fmt.Fprintln(w, "  B  FTS5-only lexical search (no embedding model loaded)")
-	fmt.Fprintf(w, "  C  hybrid FTS5 + %s + RRF (model loaded once)\n", modelregistry.Default().ID)
+	fmt.Fprintf(w, "  C  hybrid FTS5 + registered embedding model + RRF (model loaded once; default %s)\n", modelregistry.Default().ID)
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Flags:")
 	fmt.Fprintf(w, "  -cases <path>         Dataset JSONL path (default %q)\n", defaultCasesPath)
 	fmt.Fprintf(w, "  -out <dir>            Report output directory (default %q)\n", defaultOutDir)
 	fmt.Fprintf(w, "  -name <base>          Report base filename without extension (default %q)\n", defaultName)
 	fmt.Fprintf(w, "  -systems <list>       Comma-separated systems from A,B,C (default %q)\n", defaultSystems)
+	fmt.Fprintf(w, "  -model <id>           Registered embedding model id for system C (default %q)\n", modelregistry.Default().ID)
 	fmt.Fprintf(w, "  -model-cache <dir>    Embedding model cache dir (default env OPENLORE_MODEL_CACHE, else user cache)\n")
 	fmt.Fprintf(w, "  -format <list>        Comma-separated formats from json,md (default %q)\n", defaultFormats)
 	fmt.Fprintln(w, "  -h, --help            Show this help")

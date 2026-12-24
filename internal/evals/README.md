@@ -246,13 +246,16 @@ Flags and defaults:
 | `-out` | `internal/evals/reports` | Output directory |
 | `-name` | `v1.1-baseline` | Report base filename (without extension) |
 | `-systems` | `A,B,C` | Comma-separated systems from `A`, `B`, `C` |
+| `-model` | `intfloat/multilingual-e5-small` | Registered embedding model id for system C |
 | `-model-cache` | `OPENLORE_MODEL_CACHE`, else user cache | Real embedder model cache dir |
 | `-format` | `json,md` | Comma-separated report formats (`json`, `md`) |
 | `-h`, `--help` | — | Print usage |
 
 Outputs are `<out>/<name>.json` and/or `<out>/<name>.md`. The CLI exits non-zero
 if any selected system reports leaks (reports are still written), or on
-configuration/runtime errors. Baseline command used (run from a clean tree and
+configuration/runtime errors. Unknown `-model` ids fail before running with
+the registered model list; prefetch a non-default model once with
+`openlore model pull --model <id>`. Baseline command used (run from a clean tree and
 output copied verbatim to the committed paths):
 
 `TMPDIR=/tmp/opencode OPENLORE_MODEL_CACHE=/tmp/opencode/openlore-models GOMAXPROCS=2 CGO_ENABLED=0 go run ./cmd/openlore-evals -cases internal/evals/datasets/v1.1/cases.jsonl -out /tmp/opencode/v11-baseline-out -name v1.1-baseline -systems A,B,C -format json,md`

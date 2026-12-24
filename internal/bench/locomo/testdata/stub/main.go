@@ -53,6 +53,11 @@ func main() {
 	switch os.Args[1] {
 	case "--version", "-version":
 		fmt.Println(versionOutput)
+	case "bank":
+		if err := runBank(os.Args[2:]); err != nil {
+			fmt.Fprintf(os.Stderr, "stub: %v\n", err)
+			os.Exit(2)
+		}
 	case "mcp":
 		dbPath, ok := parseMCPFlags(os.Args[2:])
 		if !ok {
@@ -72,6 +77,51 @@ func main() {
 		fmt.Fprintf(os.Stderr, "stub: unknown subcommand %q\n", os.Args[1])
 		os.Exit(2)
 	}
+}
+
+// runBank implements the subset of "openlore bank set-embedding" used by the
+// benchmark harness: create/open the temp DB and record the selected model.
+func runBank(args []string) error {
+	if len(args) == 0 || args[0] != "set-embedding" {
+		return fmt.Errorf("expected 'bank set-embedding --db <path> --bank default --model <id>'")
+	}
+	dbPath, bank, modelID := "", "", ""
+	for i := 1; i < len(args); i++ {
+		if i+1 >= len(args) {
+			return fmt.Errorf("missing value for %s", args[i])
+		}
+		switch args[i] {
+		case "--db":
+			dbPath = args[i+1]
+		case "--bank":
+			bank = args[i+1]
+		case "--model":
+			modelID = args[i+1]
+		default:
+			return fmt.Errorf("unknown flag %q", args[i])
+		}
+		i++
+	}
+	if strings.TrimSpace(dbPath) == "" || bank != "default" || strings.TrimSpace(modelID) == "" {
+		return fmt.Errorf("expected --db <path> --bank default --model <id>, got db=%q bank=%q model=%q", dbPath, bank, modelID)
+	}
+	if err := openDB(dbPath); err != nil {
+		return err
+	}
+	if logPath := os.Getenv("STUB_BANK_EMBEDDING_LOG"); logPath != "" {
+		lf, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+		if err != nil {
+			return fmt.Errorf("open STUB_BANK_EMBEDDING_LOG %q: %w", logPath, err)
+		}
+		if _, err := fmt.Fprintf(lf, "bank=%s model=%s db=%s\n", bank, modelID, dbPath); err != nil {
+			_ = lf.Close()
+			return fmt.Errorf("write STUB_BANK_EMBEDDING_LOG %q: %w", logPath, err)
+		}
+		if err := lf.Close(); err != nil {
+			return fmt.Errorf("close STUB_BANK_EMBEDDING_LOG %q: %w", logPath, err)
+		}
+	}
+	return nil
 }
 
 func parseMCPFlags(args []string) (string, bool) {

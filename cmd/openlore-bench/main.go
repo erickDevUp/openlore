@@ -69,11 +69,13 @@ func runLocomo(args []string, stdout, stderr io.Writer) int {
 	outJSON := defaultOutJSON
 	outMD := defaultOutMD
 	workDir := ""
+	modelID := ""
 	fs.StringVar(&openlorePath, "openlore", openlorePath, "openlore binary path or PATH name")
 	fs.StringVar(&datasetPath, "dataset", datasetPath, "locomo10.json path (required; sha256 verified)")
 	fs.StringVar(&outJSON, "out-json", outJSON, "JSON report path")
 	fs.StringVar(&outMD, "out-md", outMD, "Markdown report path")
 	fs.StringVar(&workDir, "work-dir", workDir, "base dir for per-conversation temp DBs (default OS temp dir)")
+	fs.StringVar(&modelID, "model", modelID, "registered embedding model id (default fresh-bank model)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -97,6 +99,7 @@ func runLocomo(args []string, stdout, stderr io.Writer) int {
 		OpenLoreBinary: openlorePath,
 		DatasetPath:    datasetPath,
 		WorkDir:        workDir,
+		Model:          modelID,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "openlore-bench locomo: %v\n", err)
@@ -114,6 +117,7 @@ func runLocomo(args []string, stdout, stderr io.Writer) int {
 	m := report.Overall
 	fmt.Fprintf(stdout, "  overall: recall@1=%.4f recall@3=%.4f recall@10=%.4f mrr=%.4f ndcg@10=%.4f latency_p50=%.3fms latency_p95=%.3fms\n",
 		m.RecallAt1, m.RecallAt3, m.RecallAt10, m.MRR, m.NDCGAt10, report.Latency.P50Ms, report.Latency.P95Ms)
+	printModelResources(stdout, report.Metadata.Model, report.Metadata.Resources)
 	fmt.Fprintf(stdout, "wrote %s\n", outJSON)
 	fmt.Fprintf(stdout, "wrote %s\n", outMD)
 	return 0
@@ -151,12 +155,14 @@ func runLocomoV2(args []string, stdout, stderr io.Writer) int {
 	outMD := defaultOutMDV2
 	workDir := ""
 	tokenizerPath := ""
+	modelID := ""
 	fs.StringVar(&openlorePath, "openlore", openlorePath, "openlore binary path or PATH name")
 	fs.StringVar(&datasetPath, "dataset", datasetPath, "locomo10.json path (required; sha256 verified)")
 	fs.StringVar(&tokenizerPath, "tokenizer", tokenizerPath, "Qwen3-0.6B tokenizer.json path outside the repo (required)")
 	fs.StringVar(&outJSON, "out-json", outJSON, "JSON report path")
 	fs.StringVar(&outMD, "out-md", outMD, "Markdown report path")
 	fs.StringVar(&workDir, "work-dir", workDir, "base dir for per-conversation temp DBs (default OS temp dir)")
+	fs.StringVar(&modelID, "model", modelID, "registered embedding model id (default fresh-bank model)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -185,6 +191,7 @@ func runLocomoV2(args []string, stdout, stderr io.Writer) int {
 		DatasetPath:    datasetPath,
 		WorkDir:        workDir,
 		TokenizerPath:  tokenizerPath,
+		Model:          modelID,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "openlore-bench locomo-v2: %v\n", err)
@@ -208,9 +215,20 @@ func runLocomoV2(args []string, stdout, stderr io.Writer) int {
 	m := report.Ranking.Overall
 	fmt.Fprintf(stdout, "  ranking: recall@1=%.4f recall@3=%.4f recall@10=%.4f mrr=%.4f ndcg@10=%.4f latency_p50=%.3fms latency_p95=%.3fms\n",
 		m.RecallAt1, m.RecallAt3, m.RecallAt10, m.MRR, m.NDCGAt10, report.Latency.P50Ms, report.Latency.P95Ms)
+	printModelResources(stdout, report.Metadata.Model, report.Metadata.Resources)
 	fmt.Fprintf(stdout, "wrote %s\n", outJSON)
 	fmt.Fprintf(stdout, "wrote %s\n", outMD)
 	return 0
+}
+
+func printModelResources(w io.Writer, model locomo.ModelMeta, res locomo.ResourcesMeta) {
+	fmt.Fprintf(w, "  model: %s", model.Name)
+	if model.ONNXFile != "" {
+		fmt.Fprintf(w, " (onnx=%s, %d bytes, model_disk=%d bytes, dims=%d)", model.ONNXFile, model.ONNXBytes, model.ModelDiskBytes, model.Dims)
+	}
+	fmt.Fprintln(w)
+	fmt.Fprintf(w, "  resources: peak_rss=%.2f MiB, ingest=%.2fs (%.2f turns/s)\n",
+		res.PeakRSSMiB, res.IngestSeconds, res.IngestTurnsPerSecond)
 }
 
 func printLocomoV2Usage(w io.Writer) {
@@ -237,6 +255,7 @@ func printLocomoV2Usage(w io.Writer) {
 	fmt.Fprintf(w, "  --out-json <path>     JSON report path (default %q)\n", defaultOutJSONV2)
 	fmt.Fprintf(w, "  --out-md <path>       Markdown report path (default %q)\n", defaultOutMDV2)
 	fmt.Fprintln(w, "  --work-dir <dir>      Base dir for per-conversation temp DBs (default OS temp dir)")
+	fmt.Fprintf(w, "  --model <id>          Registered embedding model id for hybrid retrieval; presets each fresh temp DB with 'openlore bank set-embedding' (default fresh-bank model %s)\n", locomo.ModelName)
 	fmt.Fprintln(w, "  -h, --help            Show this help")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Example:")
@@ -265,6 +284,7 @@ func printLocomoUsage(w io.Writer) {
 	fmt.Fprintf(w, "  --out-json <path>   JSON report path (default %q)\n", defaultOutJSON)
 	fmt.Fprintf(w, "  --out-md <path>     Markdown report path (default %q)\n", defaultOutMD)
 	fmt.Fprintln(w, "  --work-dir <dir>    Base dir for per-conversation temp DBs (default OS temp dir)")
+	fmt.Fprintf(w, "  --model <id>        Registered embedding model id for hybrid retrieval; presets each fresh temp DB with 'openlore bank set-embedding' (default fresh-bank model %s)\n", locomo.ModelName)
 	fmt.Fprintln(w, "  -h, --help          Show this help")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Example:")

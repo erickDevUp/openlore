@@ -24,10 +24,25 @@ type DatasetMeta struct {
 	Bytes  int64  `json:"bytes"`
 }
 
-// ModelMeta records the embedding model and bank retrieval mode.
+// ModelMeta records the embedding model, bank retrieval mode and artifact
+// identity.
 type ModelMeta struct {
-	Name     string `json:"name"`
-	BankMode string `json:"bank_mode"`
+	Name           string `json:"name"`
+	BankMode       string `json:"bank_mode"`
+	Revision       string `json:"revision,omitempty"`
+	ONNXFile       string `json:"onnx_file,omitempty"`
+	ONNXSHA256     string `json:"onnx_sha256,omitempty"`
+	ONNXBytes      int64  `json:"onnx_bytes,omitempty"`
+	ModelDiskBytes int64  `json:"model_disk_bytes,omitempty"`
+	Dims           int    `json:"dims,omitempty"`
+}
+
+// ResourcesMeta records measured runtime resources for the run.
+type ResourcesMeta struct {
+	PeakRSSMiB           float64 `json:"peak_rss_mib,omitempty"`
+	PeakRSSMethod        string  `json:"peak_rss_method,omitempty"`
+	IngestSeconds        float64 `json:"ingest_seconds,omitempty"`
+	IngestTurnsPerSecond float64 `json:"ingest_turns_per_second,omitempty"`
 }
 
 // HostMeta records the host platform that produced the report.
@@ -52,17 +67,18 @@ type Counts struct {
 
 // Metadata is the reproducibility metadata attached to each report.
 type Metadata struct {
-	GeneratedAt          string      `json:"generated_at"`
-	Dataset              DatasetMeta `json:"dataset"`
-	OpenLoreVersion      string      `json:"openlore_version"`
-	OpenLoreBinarySHA256 string      `json:"openlore_binary_sha256"`
-	Model                ModelMeta   `json:"model"`
-	TopK                 int         `json:"top_k"`
-	Limit                int         `json:"limit"`
-	ExcludedCategories   []int       `json:"excluded_categories"`
-	Counts               Counts      `json:"counts"`
-	RuntimeSeconds       float64     `json:"runtime_seconds"`
-	Host                 HostMeta    `json:"host"`
+	GeneratedAt          string        `json:"generated_at"`
+	Dataset              DatasetMeta   `json:"dataset"`
+	OpenLoreVersion      string        `json:"openlore_version"`
+	OpenLoreBinarySHA256 string        `json:"openlore_binary_sha256"`
+	Model                ModelMeta     `json:"model"`
+	Resources            ResourcesMeta `json:"resources"`
+	TopK                 int           `json:"top_k"`
+	Limit                int           `json:"limit"`
+	ExcludedCategories   []int         `json:"excluded_categories"`
+	Counts               Counts        `json:"counts"`
+	RuntimeSeconds       float64       `json:"runtime_seconds"`
+	Host                 HostMeta      `json:"host"`
 }
 
 // RankingMetrics holds mean ranking metrics over scored questions.
@@ -166,6 +182,17 @@ func RenderMarkdown(report *Report) string {
 	fmt.Fprintf(&b, "- Dataset: `%s` (%s @ `%s`) sha256 `%s`, %d bytes\n", ds.Name, ds.Source, ds.Commit, ds.SHA256, ds.Bytes)
 	fmt.Fprintf(&b, "- Dataset URL: %s\n", ds.URL)
 	fmt.Fprintf(&b, "- Model: `%s` (%s)\n", meta.Model.Name, meta.Model.BankMode)
+	if meta.Model.ONNXFile != "" || meta.Model.ModelDiskBytes > 0 || meta.Model.Revision != "" {
+		fmt.Fprintf(&b, "- Model artifact: repo `%s` revision `%s` ONNX `%s` sha256 `%s` (%d bytes, %.2f MiB), model disk %d bytes (%.2f MiB), dims %d\n",
+			meta.Model.Name, meta.Model.Revision, meta.Model.ONNXFile, meta.Model.ONNXSHA256,
+			meta.Model.ONNXBytes, bytesToMiB(uint64(meta.Model.ONNXBytes)),
+			meta.Model.ModelDiskBytes, bytesToMiB(uint64(meta.Model.ModelDiskBytes)), meta.Model.Dims)
+	}
+	if meta.Resources.PeakRSSMethod != "" {
+		fmt.Fprintf(&b, "- Resources: peak RSS %.2f MiB (%s), ingest %.2f s (%.2f turns/s)\n",
+			meta.Resources.PeakRSSMiB, meta.Resources.PeakRSSMethod,
+			meta.Resources.IngestSeconds, meta.Resources.IngestTurnsPerSecond)
+	}
 	fmt.Fprintf(&b, "- Retrieval: bank `top_k=%d`, `memory_search` `limit=%d`\n", meta.TopK, meta.Limit)
 	fmt.Fprintf(&b, "- Excluded categories: %s\n", formatIntList(meta.ExcludedCategories))
 	fmt.Fprintf(&b, "- Counts: conversations=%d, sessions=%d, turns_ingested=%d, questions_total=%d, excluded_category_5=%d, questions_considered=%d, questions_scored=%d, questions_excluded=%d, unresolved_evidence_tokens=%d, unresolved_evidence_questions=%d\n",

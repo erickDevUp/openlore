@@ -110,6 +110,19 @@ func startMCPClient(binary, dbPath, dir string) (*mcpClient, error) {
 	return client, nil
 }
 
+// peakRSSBytes reads the server process's VmHWM from /proc while it is alive.
+// It returns 0 when the platform or process status is unavailable.
+func (c *mcpClient) peakRSSBytes() uint64 {
+	if c == nil || c.cmd == nil || c.cmd.Process == nil {
+		return 0
+	}
+	bytes, err := readProcessPeakRSS(c.cmd.Process.Pid)
+	if err != nil {
+		return 0
+	}
+	return bytes
+}
+
 func (c *mcpClient) stderrTailText() string {
 	tail := c.stderr.String()
 	if tail == "" {

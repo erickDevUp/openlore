@@ -53,6 +53,7 @@ type V2Metadata struct {
 	OpenLoreVersion      string        `json:"openlore_version"`
 	OpenLoreBinarySHA256 string        `json:"openlore_binary_sha256"`
 	Model                ModelMeta     `json:"model"`
+	Resources            ResourcesMeta `json:"resources"`
 	TopK                 int           `json:"top_k"`
 	Limit                int           `json:"limit"`
 	ExcludedCategories   []int         `json:"excluded_categories"`
@@ -247,6 +248,17 @@ func RenderMarkdownV2(report *V2Report) string {
 	fmt.Fprintf(&b, "- Dataset: `%s` (%s @ `%s`) sha256 `%s`, %d bytes\n", ds.Name, ds.Source, ds.Commit, ds.SHA256, ds.Bytes)
 	fmt.Fprintf(&b, "- Dataset URL: %s\n", ds.URL)
 	fmt.Fprintf(&b, "- Model: `%s` (%s)\n", meta.Model.Name, meta.Model.BankMode)
+	if meta.Model.ONNXFile != "" || meta.Model.ModelDiskBytes > 0 || meta.Model.Revision != "" {
+		fmt.Fprintf(&b, "- Model artifact: repo `%s` revision `%s` ONNX `%s` sha256 `%s` (%d bytes, %.2f MiB), model disk %d bytes (%.2f MiB), dims %d\n",
+			meta.Model.Name, meta.Model.Revision, meta.Model.ONNXFile, meta.Model.ONNXSHA256,
+			meta.Model.ONNXBytes, bytesToMiB(uint64(meta.Model.ONNXBytes)),
+			meta.Model.ModelDiskBytes, bytesToMiB(uint64(meta.Model.ModelDiskBytes)), meta.Model.Dims)
+	}
+	if meta.Resources.PeakRSSMethod != "" {
+		fmt.Fprintf(&b, "- Resources: peak RSS %.2f MiB (%s), ingest %.2f s (%.2f turns/s)\n",
+			meta.Resources.PeakRSSMiB, meta.Resources.PeakRSSMethod,
+			meta.Resources.IngestSeconds, meta.Resources.IngestTurnsPerSecond)
+	}
 	fmt.Fprintf(&b, "- Retrieval: bank `top_k=%d`, `memory_search` `limit=%d`\n", meta.TopK, meta.Limit)
 	fmt.Fprintf(&b, "- Tokenizer: `%s` @ `%s` (%s sha256 `%s`, mode `%s`, special tokens=%t, separator `%s`)\n",
 		meta.Tokenizer.Name, meta.Tokenizer.Revision, meta.Tokenizer.File, meta.Tokenizer.SHA256,

@@ -44,6 +44,10 @@ type Config struct {
 	// DatasetSHA256. It exists so tests can load tiny synthetic fixtures; the
 	// CLI never overrides it.
 	DatasetSHA256 string
+	// Model optionally selects a registered embedding model id for the run.
+	// Empty keeps the fresh-bank default without touching the bank config;
+	// otherwise each fresh temp DB is configured with 'bank set-embedding'.
+	Model string
 	// Now is an optional clock for generated_at; default time.Now.
 	Now func() time.Time
 }
@@ -62,12 +66,22 @@ type conversationResult struct {
 	turnsIngested       int
 	excludedCategory5   int
 	unresolvedQuestions int
+	ingestSeconds       float64
+	peakRSSBytes        uint64
 }
 
 // Run executes the retrieval-only benchmark against the installed openlore
 // binary as an MCP stdio black box and returns the aggregated report.
 func Run(cfg Config) (*Report, error) {
 	started := time.Now()
+	modelDesc, explicitModel, err := resolveRunModel(cfg.Model)
+	if err != nil {
+		return nil, err
+	}
+	preseedModel := ""
+	if explicitModel {
+		preseedModel = modelDesc.ID
+	}
 	if strings.TrimSpace(cfg.OpenLoreBinary) == "" {
 		cfg.OpenLoreBinary = "openlore"
 	}
@@ -104,13 +118,15 @@ func Run(cfg Config) (*Report, error) {
 		questionsTotal    int
 		excludedCategory5 int
 		unresolvedQCount  int
+		resources         runResources
 	)
 
 	for _, conv := range dataset.Conversations {
-		res, err := runConversation(conv, binaryPath, cfg.WorkDir)
+		res, err := runConversation(conv, binaryPath, cfg.WorkDir, preseedModel)
 		if err != nil {
 			return nil, err
 		}
+		resources.observeConversation(res.peakRSSBytes, res.ingestSeconds, res.turnsIngested)
 		turnsIngested += res.turnsIngested
 		sessionsTotal += len(conv.Sessions)
 		questionsTotal += len(conv.QA)
@@ -152,7 +168,8 @@ func Run(cfg Config) (*Report, error) {
 			Dataset:              DatasetMeta{Name: DatasetName, Source: DatasetSource, URL: DatasetURL, Commit: DatasetCommit, SHA256: dataset.SHA256, Bytes: dataset.Bytes},
 			OpenLoreVersion:      version,
 			OpenLoreBinarySHA256: binarySHA,
-			Model:                ModelMeta{Name: ModelName, BankMode: ModelBankMode},
+			Model:                modelArtifactMeta(modelDesc, explicitModel),
+			Resources:            resources.metadata(),
 			TopK:                 TopK,
 			Limit:                SearchLimit,
 			ExcludedCategories:   []int{CategoryAdversarial},
@@ -181,13 +198,18 @@ func Run(cfg Config) (*Report, error) {
 	return report, nil
 }
 
-func runConversation(conv Conversation, binary, workDir string) (res conversationResult, err error) {
+func runConversation(conv Conversation, binary, workDir, modelID string) (res conversationResult, err error) {
 	dir, err := newConversationDir(workDir)
 	if err != nil {
 		return res, fmt.Errorf("locomo: conversation %s: %w", conv.SampleID, err)
 	}
 	defer os.RemoveAll(dir)
 	dbPath := filepath.Join(dir, "openlore.db")
+	if modelID != "" {
+		if err := configureFreshBankModel(binary, dbPath, dir, modelID); err != nil {
+			return res, fmt.Errorf("locomo: conversation %s: %w", conv.SampleID, err)
+		}
+	}
 
 	client, err := startMCPClient(binary, dbPath, dir)
 	if err != nil {
@@ -204,7 +226,9 @@ func runConversation(conv Conversation, binary, workDir string) (res conversatio
 	}()
 
 	// Ingestion: sessions in numeric order, turns in order.
+	ingestStart := time.Now()
 	diaIDs, turnsIngested, err := ingestConversation(client, conv)
+	res.ingestSeconds = time.Since(ingestStart).Seconds()
 	if err != nil {
 		return res, err
 	}
@@ -295,6 +319,7 @@ func runConversation(conv Conversation, binary, workDir string) (res conversatio
 		})
 	}
 
+	res.peakRSSBytes = client.peakRSSBytes()
 	closed = true
 	if err := client.Close(); err != nil {
 		return res, fmt.Errorf("locomo: conversation %s: %w", conv.SampleID, err)

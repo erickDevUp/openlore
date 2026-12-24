@@ -128,9 +128,10 @@ openlore --version
 
 # Retrieval-only evals A/B/C on the v1.1 dataset
 openlore-evals [-cases <path>] [-out <dir>] [-name <base>] [-systems A,B,C]
-               [-model-cache <dir>] [-format json,md]
+               [-model <id>] [-model-cache <dir>] [-format json,md]
 
-# External LoCoMo benchmark (black box over MCP stdio)
+# External LoCoMo benchmark (black box over MCP stdio; --model <id> selects the
+# embedding model for locomo / locomo-v2, default fresh-bank model)
 openlore-bench locomo | locomo-v2 | locomo-engram [flags]
 ```
 
@@ -155,7 +156,7 @@ openlore bank set-embedding --db ./openlore.db --bank default --clear
 
 ## Evals
 
-`openlore-evals` runs retrieval-only A/B/C on the v1.1 dataset: A (no memory), B (FTS5 only, no model) and C (hybrid FTS5 + `intfloat/multilingual-e5-small` + RRF), with fresh banks per case and verified bank isolation. Reports include Recall@1/3/10, MRR, nDCG@10, leaks, latency p50/p95 and context tokens overall, by category, by language, cross-lingual and by system x language x category. Dataset: 70 cases (en=22, es=48; 15 cross-lingual, 4 out-of-corpus). Config shared by B and C: `top_k=10`, `context_tokens=800`.
+`openlore-evals` runs retrieval-only A/B/C on the v1.1 dataset: A (no memory), B (FTS5 only, no model) and C (hybrid FTS5 + a registered embedding model via `-model <id>`, default `intfloat/multilingual-e5-small`, + RRF), with fresh banks per case and verified bank isolation. Reports include Recall@1/3/10, MRR, nDCG@10, leaks, latency p50/p95 and context tokens overall, by category, by language, cross-lingual and by system x language x category. Dataset: 70 cases (en=22, es=48; 15 cross-lingual, 4 out-of-corpus). Config shared by B and C: `top_k=10`, `context_tokens=800`.
 
 Headline from the committed [v1.1 baseline](internal/evals/reports/v1.1-baseline.md) (one host, leaks=0 in A/B/C, runtime 310.68 s with `GOMAXPROCS=2`):
 

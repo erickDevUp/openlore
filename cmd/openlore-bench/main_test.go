@@ -28,7 +28,8 @@ func TestHelpAndUsage(t *testing.T) {
 	}
 	help := stdout.String()
 	for _, want := range []string{
-		"--openlore", "--dataset", "--out-json", "--out-md", "--work-dir",
+		"--openlore", "--dataset", "--out-json", "--out-md", "--work-dir", "--model",
+		"intfloat/multilingual-e5-small",
 		"internal/bench/locomo/reports/locomo-retrieval.json",
 		"internal/bench/locomo/reports/locomo-retrieval.md",
 		DatasetSHAForTest,
@@ -59,7 +60,8 @@ func TestLocomoV2HelpAndRequiredFlags(t *testing.T) {
 	}
 	help := stdout.String()
 	for _, want := range []string{
-		"--openlore", "--dataset", "--tokenizer", "--out-json", "--out-md", "--work-dir",
+		"--openlore", "--dataset", "--tokenizer", "--out-json", "--out-md", "--work-dir", "--model",
+		"intfloat/multilingual-e5-small",
 		"internal/bench/locomo/reports/locomo-retrieval-v2.json",
 		"internal/bench/locomo/reports/locomo-retrieval-v2.md",
 		DatasetSHAForTest,
@@ -177,6 +179,29 @@ func TestLocomoEngramRejectsSyntheticDatasetAgainstPinnedSHA(t *testing.T) {
 		if !strings.Contains(stderr.String(), want) {
 			t.Fatalf("stderr = %q, want substring %q", stderr.String(), want)
 		}
+	}
+}
+
+func TestUnknownModelFlagFailsClearly(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{"locomo", []string{"locomo", "--dataset", "x.json", "--model", "nope/unknown"}},
+		{"locomo-v2", []string{"locomo-v2", "--dataset", "x.json", "--tokenizer", "t.json", "--model", "nope/unknown"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			if code := run(tc.args, &stdout, &stderr); code != 1 {
+				t.Fatalf("exit = %d, want 1; stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+			}
+			for _, want := range []string{"unknown embedding model", "nope/unknown", "intfloat/multilingual-e5-small"} {
+				if !strings.Contains(stderr.String(), want) {
+					t.Fatalf("stderr = %q, want substring %q", stderr.String(), want)
+				}
+			}
+		})
 	}
 }
 

@@ -70,13 +70,20 @@ Flags (v2; v1 has the same flags without `--tokenizer`):
   `internal/bench/locomo/reports/locomo-retrieval.{json,md}`).
 - `--work-dir <dir>`: optional base directory for per-conversation temp SQLite
   DBs (default OS temp dir). Each conversation's temp dir is removed afterwards.
+- `--model <id>`: registered embedding model id for hybrid retrieval (registry
+  in `internal/modelregistry`; default leaves the fresh-bank default
+  `intfloat/multilingual-e5-small` untouched). An explicit id presets each
+  fresh temp DB with `openlore bank set-embedding --db <tmp> --bank default
+  --model <id>` before spawning the MCP server. Unknown ids fail before any
+  run. Prefetch a non-default model once with `openlore model pull --model <id>`.
 - `-h`, `--help`: usage.
 
-Preflight checks the dataset SHA-256, loads the tokenizer (v2) and records its
-SHA-256, runs `openlore --version`, and records the version and SHA-256 of the
-binary. Then, for each conversation sequentially (never in parallel; each
-server loads the model), the harness creates a fresh temp SQLite DB outside the
-repository and spawns `openlore mcp --db <tmp> --bank default` with the
+Preflight checks the model id, dataset SHA-256, loads the tokenizer (v2) and
+records its SHA-256, runs `openlore --version`, and records the version and
+SHA-256 of the binary. Then, for each conversation sequentially (never in
+parallel; each server loads the model), the harness creates a fresh temp
+SQLite DB outside the repository (presetting the bank model when `--model` is
+given) and spawns `openlore mcp --db <tmp> --bank default` with the
 inherited environment (including `OPENLORE_MODEL_CACHE`), performs the MCP
 `initialize` / `notifications/initialized` handshake, and ingests every turn
 via `memory_remember`:
@@ -176,6 +183,13 @@ host/load dependent.
   for empty evidence and `unresolved_evidence` for strict raw-token failures),
   and `external_snapshot` (the published external comparison snapshot,
   clearly labelled as external and not re-run by the harness).
+- Model metadata records the selected model id and bank mode, plus (when the
+  model is present in the cache) the descriptor revision, selected ONNX file,
+  ONNX SHA-256 and bytes, total model cache directory bytes, and embedding
+  dims. `metadata.resources` records the peak RSS MiB of the spawned
+  `openlore mcp` process (max `VmHWM` sampled from `/proc/<pid>/status` before
+  shutdown, max across conversations), total ingest wall time and ingest
+  turns/s. Both sections are additive; historical reports are unchanged.
 - The Markdown reports are meant to be read alongside this README.
 
 ## Comparison with AgentMemory (external published snapshot)

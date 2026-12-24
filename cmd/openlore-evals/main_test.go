@@ -51,7 +51,8 @@ func TestHelpListsFlagsAndDefaults(t *testing.T) {
 	help := stdout.String()
 	for _, want := range []string{
 		"openlore-evals", "Systems:", "A  no memory", "B  FTS5-only", "C  hybrid",
-		"-cases", "-out", "-name", "-systems", "-model-cache", "-format",
+		"-cases", "-out", "-name", "-systems", "-model", "-model-cache", "-format",
+		"intfloat/multilingual-e5-small",
 		"internal/evals/datasets/v1.1/cases.jsonl", "internal/evals/reports", "v1.1-baseline",
 		"json,md", "OPENLORE_MODEL_CACHE",
 	} {
@@ -129,6 +130,7 @@ func TestCLIValidationErrors(t *testing.T) {
 		{"bad format", []string{"-cases", casesPath, "-format", "xml"}, 2, "unsupported -format"},
 		{"unexpected arg", []string{"-cases", casesPath, "extra"}, 2, "unexpected argument"},
 		{"unknown system", []string{"-cases", casesPath, "-systems", "Z"}, 1, "unknown system"},
+		{"unknown model", []string{"-cases", casesPath, "-systems", "B", "-model", "nope/unknown"}, 2, "unknown embedding model"},
 		{"missing cases", []string{"-cases", filepath.Join(t.TempDir(), "missing.jsonl"), "-systems", "B"}, 1, "cases"},
 	}
 	for _, tc := range tests {

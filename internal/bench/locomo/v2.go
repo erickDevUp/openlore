@@ -38,6 +38,10 @@ type V2Config struct {
 	DatasetSHA256 string
 	// TokenizerPath is the Qwen3 tokenizer.json path outside the repository.
 	TokenizerPath string
+	// Model optionally selects a registered embedding model id for the run.
+	// Empty keeps the fresh-bank default without touching the bank config;
+	// otherwise each fresh temp DB is configured with 'bank set-embedding'.
+	Model string
 	// Now is an optional clock for generated_at; default time.Now.
 	Now func() time.Time
 }
@@ -190,6 +194,8 @@ type conversationResultV2 struct {
 	excludedCategory5 int
 	unresolvedCount   int
 	emptyCount        int
+	ingestSeconds     float64
+	peakRSSBytes      uint64
 }
 
 // RunV2 executes the LoCoMo v2 benchmark: the 1,531-question set scored with
@@ -200,6 +206,14 @@ type conversationResultV2 struct {
 // queried).
 func RunV2(cfg V2Config) (*V2Report, error) {
 	started := time.Now()
+	modelDesc, explicitModel, err := resolveRunModel(cfg.Model)
+	if err != nil {
+		return nil, err
+	}
+	preseedModel := ""
+	if explicitModel {
+		preseedModel = modelDesc.ID
+	}
 	if strings.TrimSpace(cfg.OpenLoreBinary) == "" {
 		cfg.OpenLoreBinary = "openlore"
 	}
@@ -250,12 +264,14 @@ func RunV2(cfg V2Config) (*V2Report, error) {
 		excludedCategory5 int
 		unresolvedQCount  int
 		emptyExcluded     int
+		resources         runResources
 	)
 	for _, conv := range dataset.Conversations {
-		res, err := runConversationV2(conv, binaryPath, cfg.WorkDir, scorer)
+		res, err := runConversationV2(conv, binaryPath, cfg.WorkDir, scorer, preseedModel)
 		if err != nil {
 			return nil, err
 		}
+		resources.observeConversation(res.peakRSSBytes, res.ingestSeconds, res.turnsIngested)
 		turnsIngested += res.turnsIngested
 		sessionsTotal += len(conv.Sessions)
 		questionsTotal += len(conv.QA)
@@ -312,7 +328,8 @@ func RunV2(cfg V2Config) (*V2Report, error) {
 			Dataset:              DatasetMeta{Name: DatasetName, Source: DatasetSource, URL: DatasetURL, Commit: DatasetCommit, SHA256: dataset.SHA256, Bytes: dataset.Bytes},
 			OpenLoreVersion:      version,
 			OpenLoreBinarySHA256: binarySHA,
-			Model:                ModelMeta{Name: ModelName, BankMode: ModelBankMode},
+			Model:                modelArtifactMeta(modelDesc, explicitModel),
+			Resources:            resources.metadata(),
 			TopK:                 TopK,
 			Limit:                V2SearchLimit,
 			ExcludedCategories:   []int{CategoryAdversarial},
@@ -371,13 +388,18 @@ func RunV2(cfg V2Config) (*V2Report, error) {
 	return report, nil
 }
 
-func runConversationV2(conv Conversation, binary, workDir string, scorer *CompleteEvidenceScorer) (res conversationResultV2, err error) {
+func runConversationV2(conv Conversation, binary, workDir string, scorer *CompleteEvidenceScorer, modelID string) (res conversationResultV2, err error) {
 	dir, err := newConversationDir(workDir)
 	if err != nil {
 		return res, fmt.Errorf("locomo: conversation %s: %w", conv.SampleID, err)
 	}
 	defer os.RemoveAll(dir)
 	dbPath := filepath.Join(dir, "openlore.db")
+	if modelID != "" {
+		if err := configureFreshBankModel(binary, dbPath, dir, modelID); err != nil {
+			return res, fmt.Errorf("locomo: conversation %s: %w", conv.SampleID, err)
+		}
+	}
 
 	client, err := startMCPClient(binary, dbPath, dir)
 	if err != nil {
@@ -393,7 +415,9 @@ func runConversationV2(conv Conversation, binary, workDir string, scorer *Comple
 		}
 	}()
 
+	ingestStart := time.Now()
 	diaIDs, turnsIngested, err := ingestConversation(client, conv)
+	res.ingestSeconds = time.Since(ingestStart).Seconds()
 	if err != nil {
 		return res, err
 	}
@@ -507,6 +531,7 @@ func runConversationV2(conv Conversation, binary, workDir string, scorer *Comple
 		}
 	}
 
+	res.peakRSSBytes = client.peakRSSBytes()
 	closed = true
 	if err := client.Close(); err != nil {
 		return res, fmt.Errorf("locomo: conversation %s: %w", conv.SampleID, err)
