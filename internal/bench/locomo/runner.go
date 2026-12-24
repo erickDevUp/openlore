@@ -425,6 +425,21 @@ func newConversationDir(workDir string) (string, error) {
 	return abs, nil
 }
 
+// clearBankEmbedding clears the fresh bank's embedding config so the MCP
+// server starts lexical-only without loading an embedding model.
+func clearBankEmbedding(binary, dbPath, dir string) error {
+	cmd := exec.Command(binary, "bank", "set-embedding", "--db", dbPath, "--bank", "default", "--clear")
+	cmd.Dir = dir
+	cmd.Env = os.Environ()
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("clear bank embedding (lexical-only): %w (stderr: %s)", err, strings.TrimSpace(stderr.String()))
+	}
+	return nil
+}
+
 func openloreVersion(binary string) (string, error) {
 	cmd := exec.Command(binary, "--version")
 	var stdout, stderr bytes.Buffer

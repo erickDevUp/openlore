@@ -58,6 +58,8 @@ type V2Metadata struct {
 	Ablation             string           `json:"ablation,omitempty"`
 	ModeNote             string           `json:"mode_note,omitempty"`
 	Model                ModelMeta        `json:"model"`
+	RetrievalMode        string           `json:"retrieval_mode"`
+	LexicalOnly          bool             `json:"lexical_only"`
 	TopK                 int              `json:"top_k"`
 	Limit                int              `json:"limit"`
 	ExcludedCategories   []int            `json:"excluded_categories"`
@@ -250,6 +252,9 @@ func RenderMarkdownV2(report *V2Report) string {
 		b.WriteString(" — no-neighbors ablation")
 	}
 	b.WriteString("\n\n")
+	if meta.LexicalOnly {
+		fmt.Fprintf(&b, "> **Mode:** %s\n\n", meta.ModeNote)
+	}
 	fmt.Fprintf(&b, "- Generated (UTC): `%s`\n", meta.GeneratedAt)
 	fmt.Fprintf(&b, "- OpenLore version: `%s`\n", meta.OpenLoreVersion)
 	fmt.Fprintf(&b, "- OpenLore binary sha256: `%s`\n", meta.OpenLoreBinarySHA256)
@@ -267,9 +272,13 @@ func RenderMarkdownV2(report *V2Report) string {
 	fmt.Fprintf(&b, "- Dataset: `%s` (%s @ `%s`) sha256 `%s`, %d bytes\n", ds.Name, ds.Source, ds.Commit, ds.SHA256, ds.Bytes)
 	fmt.Fprintf(&b, "- Dataset URL: %s\n", ds.URL)
 	fmt.Fprintf(&b, "- Model: `%s` (%s)\n", meta.Model.Name, meta.Model.BankMode)
-	fmt.Fprintf(&b, "- Retrieval: bank `top_k=%d`, `memory_search` `limit=%d`\n", meta.TopK, meta.Limit)
+	fmt.Fprintf(&b, "- Retrieval mode: `%s`; bank `top_k=%d`, `memory_search` `limit=%d`\n", meta.RetrievalMode, meta.TopK, meta.Limit)
 	if meta.NoNeighbors {
-		fmt.Fprintf(&b, "- Ablation: `%s` — %s\n", meta.Ablation, meta.ModeNote)
+		if meta.LexicalOnly {
+			fmt.Fprintf(&b, "- Ablation: `%s` (turn_id omitted at ingest; not a normal configuration)\n", meta.Ablation)
+		} else {
+			fmt.Fprintf(&b, "- Ablation: `%s` — %s\n", meta.Ablation, meta.ModeNote)
+		}
 	}
 	fmt.Fprintf(&b, "- Tokenizer: `%s` @ `%s` (%s sha256 `%s`, mode `%s`, special tokens=%t, separator `%s`)\n",
 		meta.Tokenizer.Name, meta.Tokenizer.Revision, meta.Tokenizer.File, meta.Tokenizer.SHA256,
@@ -413,6 +422,9 @@ func RenderMarkdownV2(report *V2Report) string {
 	b.WriteString("- The 5 unresolved-evidence questions are still queried with `memory_search` for the ranking section; the 4 empty-evidence questions are never queried.\n")
 	if meta.QueriesJSON != nil {
 		b.WriteString("- Query source: frozen query-writer JSON; each `memory_search` uses the frozen keywords for that question instead of the raw question text. Evidence, ranking and cutoff rules are unchanged.\n")
+	}
+	if meta.LexicalOnly {
+		b.WriteString("- Never changes or tunes retrieval behavior: no stemmer, stopword list, fusion or switch changes; no embedding model is loaded or called; each fresh per-conversation bank has its embedding config cleared with `openlore bank set-embedding --clear` before ingest and search. This is a preliminary lexical-only diagnostic, not the hybrid benchmark.\n")
 	}
 	b.WriteString("- Latency is `memory_search` wall time in milliseconds, nearest-rank p50/p95; host and load dependent.\n")
 	b.WriteString("- External comparison figures are the published 2026-12-12 snapshot (not re-run here); see the comparison article for the per-category reading.\n")

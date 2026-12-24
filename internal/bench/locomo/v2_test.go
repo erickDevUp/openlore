@@ -357,8 +357,8 @@ func TestV2NoNeighborsAblationStub(t *testing.T) {
 		t.Fatalf("RunV2 no-neighbors: %v", err)
 	}
 	meta := report.Metadata
-	if !meta.NoNeighbors || meta.Ablation != AblationNoNeighbors || meta.ModeNote != V2NoNeighborsModeNote {
-		t.Fatalf("ablation metadata = no_neighbors %t ablation %q note %q", meta.NoNeighbors, meta.Ablation, meta.ModeNote)
+	if meta.RetrievalMode != RetrievalModeHybrid || meta.LexicalOnly || !meta.NoNeighbors || meta.Ablation != AblationNoNeighbors || meta.ModeNote != V2NoNeighborsModeNote {
+		t.Fatalf("ablation metadata = mode %q lexical %t no_neighbors %t ablation %q note %q", meta.RetrievalMode, meta.LexicalOnly, meta.NoNeighbors, meta.Ablation, meta.ModeNote)
 	}
 	ce := report.CompleteEvidence.Overall
 	if ce.Questions != 3 || ce.Five.Hits != 3 || ce.Short.Hits != 3 || ce.Long.Hits != 3 {
@@ -392,6 +392,123 @@ func TestV2NoNeighborsAblationStub(t *testing.T) {
 	} {
 		if !strings.Contains(md, want) {
 			t.Errorf("ablation markdown missing %q", want)
+		}
+	}
+}
+
+func TestV2LexicalOnlyStubEndToEnd(t *testing.T) {
+	stub := buildStub(t)
+	fixture := filepath.Join("testdata", "synthetic.json")
+	fixtureSHA := testFileSHA(t, fixture)
+	tokenizerPath := filepath.Join("testdata", "tiny-qwen-tokenizer.json")
+	workDir := t.TempDir()
+	dbLog := filepath.Join(t.TempDir(), "dbs.log")
+	clearLog := filepath.Join(t.TempDir(), "clears.log")
+	t.Setenv("STUB_DB_LOG", dbLog)
+	t.Setenv("STUB_CLEAR_LOG", clearLog)
+
+	report, err := RunV2(V2Config{
+		OpenLoreBinary: stub,
+		DatasetPath:    fixture,
+		DatasetSHA256:  fixtureSHA,
+		TokenizerPath:  tokenizerPath,
+		WorkDir:        workDir,
+		LexicalOnly:    true,
+	})
+	if err != nil {
+		t.Fatalf("RunV2 lexical-only: %v", err)
+	}
+	meta := report.Metadata
+	if !meta.LexicalOnly || meta.RetrievalMode != RetrievalModeLexicalOnly || meta.ModeNote != V2LexicalOnlyModeNote {
+		t.Fatalf("lexical mode metadata = lexical %t mode %q note %q", meta.LexicalOnly, meta.RetrievalMode, meta.ModeNote)
+	}
+	if meta.Model.Name != "none (lexical-only; no embedding model loaded)" ||
+		meta.Model.BankMode != "lexical-only (fresh bank embedding config cleared via openlore bank set-embedding --clear before ingest)" {
+		t.Fatalf("lexical model metadata = %+v", meta.Model)
+	}
+	ce := report.CompleteEvidence.Overall
+	if ce.Questions != 3 || ce.Five.Hits != 3 || ce.Short.Hits != 3 || ce.Long.Hits != 3 || report.Ranking.Overall.Questions != 5 {
+		t.Fatalf("lexical metrics = complete %+v ranking %+v", ce, report.Ranking.Overall)
+	}
+	clearData, err := os.ReadFile(clearLog)
+	if err != nil {
+		t.Fatalf("read clear log: %v", err)
+	}
+	dbData, err := os.ReadFile(dbLog)
+	if err != nil {
+		t.Fatalf("read db log: %v", err)
+	}
+	clearLines := strings.Fields(strings.TrimSpace(string(clearData)))
+	dbLines := strings.Fields(strings.TrimSpace(string(dbData)))
+	if len(clearLines) != 1 || len(dbLines) != 1 {
+		t.Fatalf("clear log lines = %d, db log lines = %d, want 1/1", len(clearLines), len(dbLines))
+	}
+	if !reflect.DeepEqual(clearLines, dbLines) {
+		t.Fatalf("clear paths != mcp db paths:\nclear=%v\ndb=%v", clearLines, dbLines)
+	}
+	mdPath := filepath.Join(t.TempDir(), "lexical.md")
+	if err := WriteReportsV2(report, filepath.Join(t.TempDir(), "lexical.json"), mdPath); err != nil {
+		t.Fatalf("WriteReportsV2 lexical: %v", err)
+	}
+	mdData, err := os.ReadFile(mdPath)
+	if err != nil {
+		t.Fatalf("read lexical md: %v", err)
+	}
+	md := string(mdData)
+	for _, want := range []string{
+		"> **Mode:** " + V2LexicalOnlyModeNote,
+		"- Retrieval mode: `lexical-only`;",
+		"each fresh per-conversation bank has its embedding config cleared",
+		"not the hybrid benchmark",
+	} {
+		if !strings.Contains(md, want) {
+			t.Errorf("lexical markdown missing %q", want)
+		}
+	}
+}
+
+func TestV2LexicalNoNeighborsStub(t *testing.T) {
+	stub := buildStub(t)
+	fixture := filepath.Join("testdata", "synthetic.json")
+	fixtureSHA := testFileSHA(t, fixture)
+	tokenizerPath := filepath.Join("testdata", "tiny-qwen-tokenizer.json")
+	t.Setenv("STUB_ALLOW_NO_TURN_ID", "1")
+	t.Setenv("STUB_REQUIRE_NO_TURN_ID", "1")
+
+	report, err := RunV2(V2Config{
+		OpenLoreBinary: stub,
+		DatasetPath:    fixture,
+		DatasetSHA256:  fixtureSHA,
+		TokenizerPath:  tokenizerPath,
+		WorkDir:        t.TempDir(),
+		LexicalOnly:    true,
+		NoNeighbors:    true,
+	})
+	if err != nil {
+		t.Fatalf("RunV2 lexical no-neighbors: %v", err)
+	}
+	meta := report.Metadata
+	if !meta.LexicalOnly || meta.RetrievalMode != RetrievalModeLexicalOnly ||
+		!meta.NoNeighbors || meta.Ablation != AblationNoNeighbors || meta.ModeNote != V2LexicalNoNeighborsModeNote {
+		t.Fatalf("lexical no-neighbors metadata = lexical %t mode %q no_neighbors %t ablation %q note %q",
+			meta.LexicalOnly, meta.RetrievalMode, meta.NoNeighbors, meta.Ablation, meta.ModeNote)
+	}
+	mdPath := filepath.Join(t.TempDir(), "lexical-no-neighbors.md")
+	if err := WriteReportsV2(report, filepath.Join(t.TempDir(), "lexical-no-neighbors.json"), mdPath); err != nil {
+		t.Fatalf("WriteReportsV2 lexical no-neighbors: %v", err)
+	}
+	mdData, err := os.ReadFile(mdPath)
+	if err != nil {
+		t.Fatalf("read lexical no-neighbors md: %v", err)
+	}
+	md := string(mdData)
+	for _, want := range []string{
+		"> **Mode:** " + V2LexicalNoNeighborsModeNote,
+		"- Ablation: `no-neighbors` (turn_id omitted at ingest; not a normal configuration)",
+		"not the normal configuration",
+	} {
+		if !strings.Contains(md, want) {
+			t.Errorf("lexical no-neighbors markdown missing %q", want)
 		}
 	}
 }

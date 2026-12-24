@@ -53,6 +53,15 @@ func main() {
 	switch os.Args[1] {
 	case "--version", "-version":
 		fmt.Println(versionOutput)
+	case "bank":
+		if len(os.Args) < 3 || os.Args[2] != "set-embedding" {
+			fmt.Fprintln(os.Stderr, "stub: expected bank set-embedding --db <path> --bank default --clear")
+			os.Exit(2)
+		}
+		if err := runBankSetEmbedding(os.Args[3:]); err != nil {
+			fmt.Fprintf(os.Stderr, "stub: %v\n", err)
+			os.Exit(1)
+		}
 	case "mcp":
 		dbPath, ok := parseMCPFlags(os.Args[2:])
 		if !ok {
@@ -90,6 +99,68 @@ func parseMCPFlags(args []string) (string, bool) {
 
 // openDB simulates sqlite opening --db as passed: relative paths resolve
 // against the child's cwd and a missing parent directory is an error.
+func runBankSetEmbedding(args []string) error {
+	dbPath := ""
+	bank := ""
+	clear := false
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "--db":
+			if i+1 >= len(args) {
+				return fmt.Errorf("bank set-embedding: --db needs a value")
+			}
+			dbPath = args[i+1]
+			i++
+		case "--bank":
+			if i+1 >= len(args) {
+				return fmt.Errorf("bank set-embedding: --bank needs a value")
+			}
+			bank = args[i+1]
+			i++
+		case "--clear":
+			clear = true
+		default:
+			return fmt.Errorf("bank set-embedding: unexpected argument %q", args[i])
+		}
+	}
+	if strings.TrimSpace(dbPath) == "" || bank != "default" || !clear {
+		return fmt.Errorf("bank set-embedding: want --db <path> --bank default --clear, got --db %q --bank %q --clear %t", dbPath, bank, clear)
+	}
+	resolved := dbPath
+	if !filepath.IsAbs(resolved) {
+		abs, err := filepath.Abs(resolved)
+		if err != nil {
+			return fmt.Errorf("resolve --db %q: %w", dbPath, err)
+		}
+		resolved = abs
+	}
+	if info, err := os.Stat(filepath.Dir(resolved)); err != nil || !info.IsDir() {
+		return fmt.Errorf("open --db %q: parent directory missing", dbPath)
+	}
+	f, err := os.OpenFile(resolved, os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return fmt.Errorf("open --db %q: %w", dbPath, err)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("close --db %q: %w", dbPath, err)
+	}
+	if logPath := os.Getenv("STUB_CLEAR_LOG"); logPath != "" {
+		lf, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+		if err != nil {
+			return fmt.Errorf("open STUB_CLEAR_LOG %q: %w", logPath, err)
+		}
+		if _, err := fmt.Fprintln(lf, resolved); err != nil {
+			_ = lf.Close()
+			return fmt.Errorf("write STUB_CLEAR_LOG %q: %w", logPath, err)
+		}
+		if err := lf.Close(); err != nil {
+			return fmt.Errorf("close STUB_CLEAR_LOG %q: %w", logPath, err)
+		}
+	}
+	fmt.Println(`openlore: bank "default": embeddings disabled; search is lexical-only (no model)`)
+	return nil
+}
+
 func openDB(path string) error {
 	if strings.TrimSpace(path) == "" {
 		return fmt.Errorf("empty --db path")

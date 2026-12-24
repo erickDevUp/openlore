@@ -70,6 +70,12 @@ Flags (v2; v1 has the same flags without `--tokenizer`):
   `internal/bench/locomo/reports/locomo-retrieval.{json,md}`).
 - `--work-dir <dir>`: optional base directory for per-conversation temp SQLite
   DBs (default OS temp dir). Each conversation's temp dir is removed afterwards.
+- `--lexical-only` (v2 only, preliminary diagnostic): clear each fresh
+  conversation bank's embedding config before ingest/search with
+  `openlore bank set-embedding --db <tmp> --bank default --clear`, so no
+  embedding model is loaded; metadata records the lexical-only model/bank mode,
+  `retrieval_mode=lexical-only`, `lexical_only=true` and a mode note stating it
+  is a preliminary lexical-only run, not the hybrid benchmark.
 - `--no-neighbors` (v2 only, ablation): omit the `turn_id` tag at ingest while
   keeping `session` (FTS5 v3 ±1 neighbor expansion is inactive); ranking maps
   returned items through the `dia_id` tag instead, never by content. Report
@@ -80,8 +86,8 @@ Flags (v2; v1 has the same flags without `--tokenizer`):
 Preflight checks the dataset SHA-256, loads the tokenizer (v2) and records its
 SHA-256, runs `openlore --version`, and records the version and SHA-256 of the
 binary. Then, for each conversation sequentially (never in parallel; each
-server loads the model), the harness creates a fresh temp SQLite DB outside the
-repository and spawns `openlore mcp --db <tmp> --bank default` with the
+server loads the model unless `--lexical-only`), the harness creates a fresh
+temp SQLite DB outside the repository and spawns `openlore mcp --db <tmp> --bank default` with the
 inherited environment (including `OPENLORE_MODEL_CACHE`), performs the MCP
 `initialize` / `notifications/initialized` handshake, and ingests every turn
 via `memory_remember`:

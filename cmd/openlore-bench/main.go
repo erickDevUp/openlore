@@ -155,6 +155,7 @@ func runLocomoV2(args []string, stdout, stderr io.Writer) int {
 	workDir := ""
 	tokenizerPath := ""
 	queriesJSONPath := ""
+	lexicalOnly := false
 	noNeighbors := false
 	fs.StringVar(&openlorePath, "openlore", openlorePath, "openlore binary path or PATH name")
 	fs.StringVar(&datasetPath, "dataset", datasetPath, "locomo10.json path (required; sha256 verified)")
@@ -163,6 +164,7 @@ func runLocomoV2(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&outMD, "out-md", outMD, "Markdown report path")
 	fs.StringVar(&workDir, "work-dir", workDir, "base dir for per-conversation temp DBs (default OS temp dir)")
 	fs.StringVar(&queriesJSONPath, "queries-json", queriesJSONPath, "optional frozen query-writer JSON file (replaces raw question query; evidence/ranking rules unchanged)")
+	fs.BoolVar(&lexicalOnly, "lexical-only", lexicalOnly, "clear each fresh bank embedding config before ingest/search (no embedding model loaded; preliminary lexical-only run)")
 	fs.BoolVar(&noNeighbors, "no-neighbors", noNeighbors, "ablation: omit turn_id tag at ingest so neighbor expansion is inactive (not a normal configuration)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -193,6 +195,7 @@ func runLocomoV2(args []string, stdout, stderr io.Writer) int {
 		WorkDir:         workDir,
 		TokenizerPath:   tokenizerPath,
 		QueriesJSONPath: queriesJSONPath,
+		LexicalOnly:     lexicalOnly,
 		NoNeighbors:     noNeighbors,
 	})
 	if err != nil {
@@ -217,6 +220,7 @@ func runLocomoV2(args []string, stdout, stderr io.Writer) int {
 	m := report.Ranking.Overall
 	fmt.Fprintf(stdout, "  ranking: recall@1=%.4f recall@3=%.4f recall@10=%.4f mrr=%.4f ndcg@10=%.4f latency_p50=%.3fms latency_p95=%.3fms\n",
 		m.RecallAt1, m.RecallAt3, m.RecallAt10, m.MRR, m.NDCGAt10, report.Latency.P50Ms, report.Latency.P95Ms)
+	fmt.Fprintf(stdout, "  retrieval mode: %s\n", report.Metadata.RetrievalMode)
 	fmt.Fprintf(stdout, "wrote %s\n", outJSON)
 	fmt.Fprintf(stdout, "wrote %s\n", outMD)
 	return 0
@@ -247,6 +251,7 @@ func printLocomoV2Usage(w io.Writer) {
 	fmt.Fprintf(w, "  --out-md <path>       Markdown report path (default %q)\n", defaultOutMDV2)
 	fmt.Fprintln(w, "  --work-dir <dir>      Base dir for per-conversation temp DBs (default OS temp dir)")
 	fmt.Fprintln(w, "  --queries-json <path> Optional frozen query-writer JSON (replaces raw question as memory_search query; same evidence/ranking rules)")
+	fmt.Fprintln(w, "  --lexical-only        Clear bank embeddings per fresh DB (no model loaded; preliminary lexical-only, not hybrid)")
 	fmt.Fprintln(w, "  --no-neighbors        Ablation: omit turn_id tag at ingest so neighbor expansion is inactive (not normal config)")
 	fmt.Fprintln(w, "  -h, --help            Show this help")
 	fmt.Fprintln(w)

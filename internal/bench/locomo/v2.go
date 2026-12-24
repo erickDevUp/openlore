@@ -25,10 +25,18 @@ const (
 	v2HitRule = "returned text (whitespace-normalized) must contain every cited evidence turn in full; identical text can satisfy multiple citations; no LLM answerer or judge"
 	v2SetRule = "1,540 non-adversarial questions minus 4 with empty evidence minus 5 with unresolved turn IDs under strict raw evidence matching (split on ';' and whitespace, raw token compared to ingested dia_ids, no zero-pad canonicalization)"
 
+	// Retrieval mode values recorded in v2 report metadata.
+	RetrievalModeHybrid      = "hybrid"
+	RetrievalModeLexicalOnly = "lexical-only"
+
 	// AblationNoNeighbors is the ablation label recorded in v2 report metadata.
 	AblationNoNeighbors = "no-neighbors"
 	// V2NoNeighborsModeNote documents the no-neighbors ablation in v2 reports.
 	V2NoNeighborsModeNote = "ablation (no-neighbors): turn_id tag omitted at ingest (session kept; FTS5 v3 +/-1 neighbor expansion is inactive); ranking maps returned items via memory_read tags.dia_id; not the normal configuration"
+	// V2LexicalOnlyModeNote documents the preliminary lexical-only mode.
+	V2LexicalOnlyModeNote = "preliminary lexical-only run: no embedding model loaded; each fresh conversation bank cleared with `openlore bank set-embedding --db <tmp> --bank default --clear` before ingest/search; not the hybrid benchmark"
+	// V2LexicalNoNeighborsModeNote documents the lexical-only no-neighbors ablation.
+	V2LexicalNoNeighborsModeNote = "preliminary lexical-only ablation (no-neighbors): no embedding model loaded; turn_id tag omitted at ingest (session kept; FTS5 v3 +/-1 neighbor expansion is inactive); ranking maps returned items via memory_read tags.dia_id; not the normal configuration"
 )
 
 // V2Config configures one LoCoMo v2 benchmark run.
@@ -50,6 +58,9 @@ type V2Config struct {
 	// +/-1 neighbor expansion is inactive; ranking uses the dia_id tag for the
 	// ablated mapping. Ablation only, not a normal configuration.
 	NoNeighbors bool
+	// LexicalOnly clears each fresh bank's embedding config before ingest and
+	// search (no embedding model loaded); preliminary lexical-only diagnostic.
+	LexicalOnly bool
 	// Now is an optional clock for generated_at; default time.Now.
 	Now func() time.Time
 }
@@ -276,7 +287,7 @@ func RunV2(cfg V2Config) (*V2Report, error) {
 		emptyExcluded     int
 	)
 	for _, conv := range dataset.Conversations {
-		res, err := runConversationV2(conv, binaryPath, cfg.WorkDir, cfg.NoNeighbors, queries, scorer)
+		res, err := runConversationV2(conv, binaryPath, cfg.WorkDir, cfg.LexicalOnly, cfg.NoNeighbors, queries, scorer)
 		if err != nil {
 			return nil, err
 		}
@@ -326,10 +337,24 @@ func RunV2(cfg V2Config) (*V2Report, error) {
 	}
 
 	ablation := ""
+	retrievalMode := RetrievalModeHybrid
 	modeNote := ""
+	model := ModelMeta{Name: ModelName, BankMode: ModelBankMode}
+	if cfg.LexicalOnly {
+		model = ModelMeta{
+			Name:     "none (lexical-only; no embedding model loaded)",
+			BankMode: "lexical-only (fresh bank embedding config cleared via openlore bank set-embedding --clear before ingest)",
+		}
+		retrievalMode = RetrievalModeLexicalOnly
+		modeNote = V2LexicalOnlyModeNote
+	}
 	if cfg.NoNeighbors {
 		ablation = AblationNoNeighbors
-		modeNote = V2NoNeighborsModeNote
+		if cfg.LexicalOnly {
+			modeNote = V2LexicalNoNeighborsModeNote
+		} else {
+			modeNote = V2NoNeighborsModeNote
+		}
 	}
 
 	now := time.Now
@@ -348,7 +373,9 @@ func RunV2(cfg V2Config) (*V2Report, error) {
 			NoNeighbors:          cfg.NoNeighbors,
 			Ablation:             ablation,
 			ModeNote:             modeNote,
-			Model:                ModelMeta{Name: ModelName, BankMode: ModelBankMode},
+			Model:                model,
+			RetrievalMode:        retrievalMode,
+			LexicalOnly:          cfg.LexicalOnly,
 			TopK:                 TopK,
 			Limit:                V2SearchLimit,
 			ExcludedCategories:   []int{CategoryAdversarial},
@@ -407,13 +434,18 @@ func RunV2(cfg V2Config) (*V2Report, error) {
 	return report, nil
 }
 
-func runConversationV2(conv Conversation, binary, workDir string, noNeighbors bool, queries *FrozenQueries, scorer *CompleteEvidenceScorer) (res conversationResultV2, err error) {
+func runConversationV2(conv Conversation, binary, workDir string, lexicalOnly, noNeighbors bool, queries *FrozenQueries, scorer *CompleteEvidenceScorer) (res conversationResultV2, err error) {
 	dir, err := newConversationDir(workDir)
 	if err != nil {
 		return res, fmt.Errorf("locomo: conversation %s: %w", conv.SampleID, err)
 	}
 	defer os.RemoveAll(dir)
 	dbPath := filepath.Join(dir, "openlore.db")
+	if lexicalOnly {
+		if err := clearBankEmbedding(binary, dbPath, dir); err != nil {
+			return res, fmt.Errorf("locomo: conversation %s: %w", conv.SampleID, err)
+		}
+	}
 
 	client, err := startMCPClient(binary, dbPath, dir)
 	if err != nil {
