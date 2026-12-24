@@ -146,3 +146,70 @@ func TestCLIValidationErrors(t *testing.T) {
 		})
 	}
 }
+
+func writeCLICaseFile(t *testing.T, dir, name, id, content string) {
+	t.Helper()
+	c := evals.Case{
+		ID:       id,
+		Origin:   evals.OriginOwn,
+		Category: evals.CategoryHechosDirectos,
+		Lang:     "es",
+		Target:   evals.TargetMemory,
+		Seed: evals.SeedSet{
+			Main:      []evals.SeedRecord{{Ref: "m1", Type: evals.SeedTypeMemory, Kind: "fact", Content: content}},
+			Forbidden: []evals.SeedRecord{{Ref: "f1", Type: evals.SeedTypeMemory, Kind: "fact", Content: "Otro banco."}},
+		},
+		Query:        "¿Qué usa el proyecto?",
+		ExpectedIDs:  []string{"m1"},
+		ForbiddenIDs: []string{"f1"},
+	}
+	data, err := json.Marshal(c)
+	if err != nil {
+		t.Fatalf("marshal case: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, name), append(data, '\n'), 0o644); err != nil {
+		t.Fatalf("write %s: %v", name, err)
+	}
+}
+
+func TestCLIDirectoryManifestAndCommaCases(t *testing.T) {
+	dir := t.TempDir()
+	writeCLICaseFile(t, dir, "a.jsonl", "cli-a", "El proyecto usa PostgreSQL 16.")
+	writeCLICaseFile(t, dir, "b.jsonl", "cli-b", "El proyecto usa Redis para sesiones.")
+	manifest := `{"files":[{"path":"a.jsonl"},{"path":"b.jsonl"}]}`
+	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644); err != nil {
+		t.Fatalf("write manifest: %v", err)
+	}
+
+	for _, tc := range []struct {
+		name   string
+		cases  string
+		report string
+	}{
+		{"directory", dir, "dir-report"},
+		{"comma", filepath.Join(dir, "a.jsonl") + "," + filepath.Join(dir, "b.jsonl"), "comma-report"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			outDir := filepath.Join(t.TempDir(), "out")
+			var stdout, stderr bytes.Buffer
+			code := run([]string{
+				"-cases", tc.cases, "-out", outDir, "-name", tc.report,
+				"-systems", "B", "-format", "json,md",
+			}, &stdout, &stderr)
+			if code != 0 {
+				t.Fatalf("run = %d\nstdout=%s\nstderr=%s", code, stdout.String(), stderr.String())
+			}
+			raw, err := os.ReadFile(filepath.Join(outDir, tc.report+".json"))
+			if err != nil {
+				t.Fatalf("read json report: %v", err)
+			}
+			var report evals.Report
+			if err := json.Unmarshal(raw, &report); err != nil {
+				t.Fatalf("decode report: %v", err)
+			}
+			if report.Metadata.Dataset.Cases != 2 || len(report.Metadata.Dataset.Files) != 2 {
+				t.Fatalf("dataset metadata = %+v", report.Metadata.Dataset)
+			}
+		})
+	}
+}

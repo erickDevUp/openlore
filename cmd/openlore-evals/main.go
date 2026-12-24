@@ -2,11 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 
 	"openlore/internal/evals"
@@ -89,8 +92,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
+	casePaths, err := resolveCasesPaths(casesPath)
+	if err != nil {
+		fmt.Fprintf(stderr, "openlore-evals: %v\n", err)
+		return 2
+	}
 	cfg := evals.Config{
-		CasesPath:     casesPath,
+		CasesPaths:    casePaths,
 		Systems:       systems,
 		ModelCacheDir: modelCache,
 		LoadEmbedder: func(ctx context.Context, cacheDir string) (featureembeddings.Embedder, error) {
@@ -111,11 +119,21 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "openlore-evals: %d cases, systems %s, runtime %.2fs\n",
 		report.Metadata.Dataset.Cases, strings.Join(report.Metadata.Systems, ","), report.Metadata.RuntimeSeconds)
 	leaks := 0
+	expiredFuture := 0
+	superseded := 0
+	isolationViolations := 0
+	abstentionLeaks := 0
 	for _, system := range report.Metadata.Systems {
 		m := report.Systems[system].Overall
 		leaks += m.Leaks
-		fmt.Fprintf(stdout, "  %s: recall@1=%.3f recall@3=%.3f recall@10=%.3f mrr=%.3f ndcg@10=%.3f leaks=%d latency_p50=%.3fms latency_p95=%.3fms context_mean=%.1f\n",
-			system, m.RecallAt1, m.RecallAt3, m.RecallAt10, m.MRR, m.NDCGAt10, m.Leaks, m.LatencyMsP50, m.LatencyMsP95, m.ContextTokensMean)
+		expiredFuture += m.ExpiredOrFutureLeaks
+		superseded += m.SupersededLeaks
+		isolationViolations += m.IsolationViolations
+		abstentionLeaks += m.AbstentionLeaks
+		fmt.Fprintf(stdout, "  %s: recall@1=%.3f recall@3=%.3f recall@10=%.3f mrr=%.3f ndcg@10=%.3f leaks=%d latency_p50=%.3fms latency_p95=%.3fms context_mean=%.1f expired_or_future_leaks=%d superseded_leaks=%d isolation_violations=%d abstention_leaks=%d as_of_accuracy=%.3f lineage_chain_correct=%d/%d expected_fail_observed=%d/%d\n",
+			system, m.RecallAt1, m.RecallAt3, m.RecallAt10, m.MRR, m.NDCGAt10, m.Leaks, m.LatencyMsP50, m.LatencyMsP95, m.ContextTokensMean,
+			m.ExpiredOrFutureLeaks, m.SupersededLeaks, m.IsolationViolations, m.AbstentionLeaks, m.AsOfAccuracy,
+			m.LineageChainCorrect, m.LineageCases, m.ExpectedFailObserved, m.ExpectedFailCases)
 	}
 	for _, path := range written {
 		fmt.Fprintf(stdout, "wrote %s\n", path)
@@ -124,7 +142,69 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "openlore-evals: isolation leaks detected (total %d); leaks must be 0\n", leaks)
 		return 1
 	}
+	if expiredFuture > 0 || superseded > 0 || isolationViolations > 0 || abstentionLeaks > 0 {
+		fmt.Fprintf(stderr, "openlore-evals: v2 violations detected (expired_or_future=%d superseded=%d isolation=%d abstention=%d); must be 0\n",
+			expiredFuture, superseded, isolationViolations, abstentionLeaks)
+		return 1
+	}
 	return 0
+}
+
+type datasetManifest struct {
+	Files []struct {
+		Path string `json:"path"`
+	} `json:"files"`
+}
+
+// resolveCasesPaths expands -cases: single file, comma-separated files, or a
+// directory containing manifest.json (or sorted *.jsonl files).
+func resolveCasesPaths(raw string) ([]string, error) {
+	items := splitCommaList(raw)
+	if len(items) == 0 {
+		return nil, errors.New("-cases must not be empty")
+	}
+	paths := make([]string, 0, len(items))
+	for _, item := range items {
+		info, err := os.Stat(item)
+		if err != nil {
+			paths = append(paths, item)
+			continue
+		}
+		if !info.IsDir() {
+			paths = append(paths, item)
+			continue
+		}
+		manifestPath := filepath.Join(item, "manifest.json")
+		if data, err := os.ReadFile(manifestPath); err == nil {
+			var manifest datasetManifest
+			if err := json.Unmarshal(data, &manifest); err != nil {
+				return nil, fmt.Errorf("decode %q: %w", manifestPath, err)
+			}
+			if len(manifest.Files) == 0 {
+				return nil, fmt.Errorf("%q lists no files", manifestPath)
+			}
+			for _, f := range manifest.Files {
+				if strings.TrimSpace(f.Path) == "" {
+					return nil, fmt.Errorf("%q has an empty file path", manifestPath)
+				}
+				paths = append(paths, filepath.Join(item, f.Path))
+			}
+			continue
+		}
+		matches, err := filepath.Glob(filepath.Join(item, "*.jsonl"))
+		if err != nil {
+			return nil, fmt.Errorf("glob %q: %w", item, err)
+		}
+		sort.Strings(matches)
+		if len(matches) == 0 {
+			return nil, fmt.Errorf("directory %q has no manifest.json or *.jsonl files", item)
+		}
+		paths = append(paths, matches...)
+	}
+	if len(paths) == 0 {
+		return nil, errors.New("-cases resolved no dataset files")
+	}
+	return paths, nil
 }
 
 func splitCommaList(raw string) []string {
@@ -153,7 +233,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprintf(w, "  C  hybrid FTS5 + registered embedding model + RRF (model loaded once; default %s)\n", modelregistry.Default().ID)
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Flags:")
-	fmt.Fprintf(w, "  -cases <path>         Dataset JSONL path (default %q)\n", defaultCasesPath)
+	fmt.Fprintf(w, "  -cases <path>         Dataset JSONL path, comma list, or directory with manifest.json (default %q)\n", defaultCasesPath)
 	fmt.Fprintf(w, "  -out <dir>            Report output directory (default %q)\n", defaultOutDir)
 	fmt.Fprintf(w, "  -name <base>          Report base filename without extension (default %q)\n", defaultName)
 	fmt.Fprintf(w, "  -systems <list>       Comma-separated systems from A,B,C (default %q)\n", defaultSystems)

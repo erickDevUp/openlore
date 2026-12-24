@@ -158,6 +158,19 @@ type CaseResult struct {
 	LatencyMs     float64
 	ContextTokens int
 	Leaked        bool
+	// V2 additive per-case outcomes.
+	Set                  string
+	ExpectEmpty          bool
+	AsOf                 bool
+	AsOfHit              bool
+	ExpiredOrFutureLeaks int
+	SupersededLeaks      int
+	IsolationViolation   bool
+	AbstentionLeak       bool
+	Lineage              bool
+	LineageCorrect       bool
+	ExpectedFail         bool
+	ExpectedFailObserved bool
 }
 
 // Metrics is the aggregate payload for a group of cases.
@@ -175,6 +188,19 @@ type Metrics struct {
 	LatencyMsP95      float64 `json:"latency_ms_p95"`
 	ContextTokensMean float64 `json:"context_tokens_mean"`
 	ContextTokensP50  float64 `json:"context_tokens_p50"`
+	// V2 additive counters and accuracy metrics.
+	ExpectEmptyCases     int     `json:"expect_empty_cases"`
+	ExpiredOrFutureLeaks int     `json:"expired_or_future_leaks"`
+	SupersededLeaks      int     `json:"superseded_leaks"`
+	IsolationViolations  int     `json:"isolation_violations"`
+	AbstentionLeaks      int     `json:"abstention_leaks"`
+	AsOfCases            int     `json:"as_of_cases"`
+	AsOfHits             int     `json:"as_of_hits"`
+	AsOfAccuracy         float64 `json:"as_of_accuracy"`
+	LineageCases         int     `json:"lineage_cases"`
+	LineageChainCorrect  int     `json:"lineage_chain_correct"`
+	ExpectedFailCases    int     `json:"expected_fail_cases"`
+	ExpectedFailObserved int     `json:"expected_fail_observed"`
 }
 
 // Aggregate computes overall metrics. Out-of-corpus cases (Ranking == nil) are
@@ -188,6 +214,8 @@ func Aggregate(results []CaseResult) Metrics {
 	for _, r := range results {
 		if r.OutOfCorpus {
 			m.OutOfCorpusCases++
+		} else if r.ExpectEmpty {
+			m.ExpectEmptyCases++
 		} else if r.Ranking != nil {
 			m.RankingCases++
 			recall1Sum += r.Ranking.RecallAt1
@@ -198,6 +226,32 @@ func Aggregate(results []CaseResult) Metrics {
 		}
 		if r.Leaked {
 			m.Leaks++
+		}
+		m.ExpiredOrFutureLeaks += r.ExpiredOrFutureLeaks
+		m.SupersededLeaks += r.SupersededLeaks
+		if r.IsolationViolation {
+			m.IsolationViolations++
+		}
+		if r.AbstentionLeak {
+			m.AbstentionLeaks++
+		}
+		if r.AsOf {
+			m.AsOfCases++
+			if r.AsOfHit {
+				m.AsOfHits++
+			}
+		}
+		if r.Lineage {
+			m.LineageCases++
+			if r.LineageCorrect {
+				m.LineageChainCorrect++
+			}
+		}
+		if r.ExpectedFail {
+			m.ExpectedFailCases++
+			if r.ExpectedFailObserved {
+				m.ExpectedFailObserved++
+			}
 		}
 		latencies = append(latencies, r.LatencyMs)
 		contexts = append(contexts, float64(r.ContextTokens))
@@ -212,6 +266,9 @@ func Aggregate(results []CaseResult) Metrics {
 	}
 	m.LatencyMsP50 = PercentileNearestRank(latencies, 50)
 	m.LatencyMsP95 = PercentileNearestRank(latencies, 95)
+	if m.AsOfCases > 0 {
+		m.AsOfAccuracy = float64(m.AsOfHits) / float64(m.AsOfCases)
+	}
 	if m.Cases > 0 {
 		m.ContextTokensMean = contextSum / float64(m.Cases)
 	}
@@ -229,6 +286,7 @@ type SystemReport struct {
 	ByLanguageCategory     map[string]map[string]Metrics `json:"by_language_category"`
 	CrossLingual           Metrics                       `json:"cross_lingual"`
 	CrossLingualByCategory map[string]Metrics            `json:"cross_lingual_by_category"`
+	BySet                  map[string]Metrics            `json:"by_set,omitempty"`
 }
 
 // AggregateSystem builds a full SystemReport from per-case results.
@@ -244,6 +302,7 @@ func AggregateSystem(results []CaseResult) SystemReport {
 	byLanguage := make(map[string][]CaseResult)
 	byLanguageCategory := make(map[string]map[string][]CaseResult)
 	crossByCategory := make(map[string][]CaseResult)
+	bySet := make(map[string][]CaseResult)
 	var cross []CaseResult
 	for _, r := range results {
 		byCategory[r.Category] = append(byCategory[r.Category], r)
@@ -252,9 +311,18 @@ func AggregateSystem(results []CaseResult) SystemReport {
 			byLanguageCategory[r.Lang] = make(map[string][]CaseResult)
 		}
 		byLanguageCategory[r.Lang][r.Category] = append(byLanguageCategory[r.Lang][r.Category], r)
+		if r.Set != "" {
+			bySet[r.Set] = append(bySet[r.Set], r)
+		}
 		if r.CrossLingual {
 			cross = append(cross, r)
 			crossByCategory[r.Category] = append(crossByCategory[r.Category], r)
+		}
+	}
+	if len(bySet) > 0 {
+		report.BySet = make(map[string]Metrics, len(bySet))
+		for set, group := range bySet {
+			report.BySet[set] = Aggregate(group)
 		}
 	}
 	for category, group := range byCategory {

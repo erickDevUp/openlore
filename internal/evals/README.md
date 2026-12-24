@@ -24,12 +24,20 @@ server in the loop.
 - `internal/evals/datasets/v1/cases.jsonl` — **historical archive** of the original v1
   dataset (frozen, untouched). Its small memory/own-KB candidate pools made
   Recall@10 nearly trivial; keep it only for reproducing the v1 baseline.
+- `internal/evals/datasets/v2/` — additive **V2** suite (three small audit-friendly
+  JSONL files + `manifest.json`): `temporal.jsonl` (25 cases),
+  `updates.jsonl` (25 cases) and `isolation.jsonl` (21 cases); see "V2 datasets"
+  below. V1/V1.1 files and reports are untouched.
 - `internal/evals/datasets/beauty-kb/` — 10 Beauty knowledge documents adapted from
   `beauty-chat-agent`, with attribution in `ATTRIBUTION.md`.
 - `internal/evals/reports/v1.1-baseline.json` and `internal/evals/reports/v1.1-baseline.md` —
   **current** real baseline run of systems A/B/C on v1.1 (produced with
   `intfloat/multilingual-e5-small` when it was the default; current default is
   `ibm-granite/granite-embedding-97m-multilingual-r2`, fp32 `onnx/model.onnx`).
+- `internal/evals/reports/v2-baseline.json` and `internal/evals/reports/v2-baseline.md` —
+  real A/B/C baseline on the additive V2 three-file suite (generated on the
+  `erickdevup/evals-v2` worktree whose base is PR #1 head
+  `21a10239017d49905c92e151c83e787f154c9d77`; PR #1 was not merged to `main`).
 - `internal/evals/reports/v1-baseline.json` and `internal/evals/reports/v1-baseline.md` —
   **historical archive** of the v1 baseline (frozen, untouched).
 
@@ -173,6 +181,86 @@ expected/forbidden resolution (including document headings), memory ranking
 pool >=11 memory seeds and KB ranking pool >10 chunks (for all 22 ranking KB
 cases, including Beauty). The expanded dataset is the current default; v1 stays
 frozen as an archive.
+
+## V2 datasets — temporal/as-of, supersession/lineage and isolation
+
+V2 is an additive extension of the same JSONL schema, runner and report
+formats; it does not modify `v1`/`v1.1` datasets or their committed reports.
+The runner accepts comma-separated files or a directory containing
+`manifest.json` (`-cases internal/evals/datasets/v2`).
+
+Composition (`internal/evals/datasets/v2/manifest.json`):
+
+| Set file | Cases | Focus |
+| --- | --- | --- |
+| `temporal.jsonl` | 25 | validity windows `[valid_from, valid_until)`, `as_of`, default-active filtering, retracted/expired/future abstention (`expect_empty`) |
+| `updates.jsonl` | 25 | 2- and 3-hop `supersedes_ref` chains, `as_of` in the middle window, `supersedes_chain` lineage via `memory_read`, `memory_get_context` lineage, documented contradiction without chain (`expected_fail`) |
+| `isolation.jsonl` | 21 | forbidden-bank isolation as in v1.1 plus tag-scope isolation between agents/scopes in one bank and shared/transferred memory |
+| **Total** | **71** | 46 `es`, 25 `en`, 10 cross-lingual; 18 `expect_empty`, 25 `as_of`, 2 `expected_fail`, 13 lineage chains (2 context-lineage) |
+
+Additive case/seed fields (all optional, `omitempty`):
+
+- seed record (memory seeds only): `valid_from`, `valid_until` (RFC3339,
+  half-open `[valid_from, valid_until)` after the engine's PR #1 semantics),
+  `status` (`active`/`superseded`/`retracted`/`expired`, default `active`),
+  `supersedes_ref` (base ref of an earlier memory seed in the same bank).
+- case: `set` (`temporal`|`updates`|`isolation`), `as_of` (RFC3339; target
+  `memory` only), `forbid_refs` (refs in `seed.main` that must not return:
+  expired/future, superseded, or scope-excluded), `expect_empty` (abstention:
+  any returned item is a leak; `expected_ids` must be empty), `chain_ref` +
+  `expect_chain` (ordered ancestor refs oldest-to-newest asserted against
+  `memory_read`'s `supersedes_chain` with source events),
+  `expect_context_lineage` (also verify `memory_get_context` lineage has the
+  chain and source roles), `expected_fail` + `expected_fail_reason` (documented
+  known gap, not a gate).
+
+Seeding semantics: memory seeds with any V2 field are created through the
+repository contract `Store.InsertMemory` (status/valid_from/valid_until/
+supersedes_id) with a dedicated source event content
+`"seed provenance <ref>"` that does not match natural-language queries. Raw
+events are not subject to memory validity windows, so the distinct event text
+keeps validity/supersession assertions isolated to the memory branch. Seeds
+without V2 fields keep the exact V1.1 `Store.Remember` path. Tag-scope
+isolation uses the engine's existing exact tag filter; shared/transferred
+memory is seeded into the querying scope's main bank in each mirrored case.
+The engine has no per-agent ACL inside one bank beyond tag filters, so
+multi-agent/bank isolation is modeled with the forbidden bank and tag scope as
+the engine permits.
+
+Expected-fail known gap: two overlapping active memories with different
+`valid_from` and no `supersedes_ref` are both visible to the engine; the two
+`expected_fail` cases in `updates.jsonl` declare the desired convention (newest
+validity wins) and expect older `forbid_refs`, but the engine does not enforce
+that convention. `expected_fail_observed` reports the observed mismatch and is
+not a gate.
+
+V2 additive metrics (present in every metrics object; zero on v1/v1.1):
+
+- `expired_or_future_leaks` — `forbid_refs` whose validity window excludes the
+  query instant (or status retracted/expired) that appeared in top-k.
+- `superseded_leaks` — superseded `forbid_refs` that appeared in top-k.
+- `isolation_violations` — cases with forbidden-bank identities or
+  scope-excluded `forbid_refs` returned (gate: 0).
+- `abstention_leaks` — `expect_empty` cases that returned any item (gate: 0).
+- `as_of_cases` / `as_of_hits` / `as_of_accuracy` — scored over `as_of` cases
+  with expected refs: all expected refs matched within top-k with no forbidden
+  or forbid-ref leak.
+- `lineage_cases` / `lineage_chain_correct` — cases with `expect_chain` where
+  `memory_read` returned exactly the ordered ancestors with source events
+  (plus context lineage when `expect_context_lineage` is true).
+- `expected_fail_cases` / `expected_fail_observed` — documented known gap
+  counters (informational, not a gate).
+- `by_set` aggregation in every system report and metadata `by_set` counts.
+
+Run V2 baseline (single real model load, cached model, no download):
+
+```sh
+TMPDIR=/tmp/opencode OPENLORE_MODEL_CACHE=/tmp/opencode/openlore-models \
+  GOMAXPROCS=2 CGO_ENABLED=0 GOPROXY=off \
+  go run ./cmd/openlore-evals -cases internal/evals/datasets/v2 \
+  -out /tmp/opencode/v2-baseline-out -name v2-baseline \
+  -systems A,B,C -format json,md
+```
 
 ## Systems
 
@@ -489,8 +577,12 @@ or network is used. Tests cover:
   calling the model loader, A never loading/storing, ref resolution and clear
   missing-ref/missing-heading errors, JSON + Markdown report writing with
   Recall@1/3/10 fields and columns;
-- CLI flag/help/defaults (v1.1 dataset and `v1.1-baseline` name) and a B-only
-  CLI run.
+- CLI flag/help/defaults (v1.1 dataset and `v1.1-baseline` name), a B-only
+  CLI run, and directory manifest / comma-separated multi-file `-cases`.
+- V2 dataset manifest/composition, V2 validation rules (as_of, validity
+  windows, statuses, supersedes refs, forbid refs, chain refs, expected_fail,
+  expect_empty), real B-only V2 run gates/lineage/as_of, fake-embedder A/B/C V2
+  fixture (including context lineage and expected-fail), and V2 aggregation.
 
 ## Known limits
 

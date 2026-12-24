@@ -12,8 +12,10 @@ import (
 
 	"openlore/internal/features/banks"
 	featureembeddings "openlore/internal/features/embeddings"
+	"openlore/internal/features/events"
 	"openlore/internal/features/knowledge"
 	"openlore/internal/features/memory"
+	"openlore/internal/features/tags"
 	"openlore/internal/infra/sqlite"
 	"openlore/internal/modelregistry"
 )
@@ -33,6 +35,7 @@ type EmbedderLoader func(ctx context.Context, cacheDir string) (featureembedding
 // Config controls one evaluation run.
 type Config struct {
 	CasesPath     string
+	CasesPaths    []string
 	Systems       []string
 	LoadEmbedder  EmbedderLoader
 	ModelCacheDir string
@@ -41,11 +44,12 @@ type Config struct {
 }
 
 type resolvedSeed struct {
-	recordType  string
-	primaryID   string
-	expectedIDs []string
-	allIDs      []string
-	headingIDs  map[string][]string
+	recordType    string
+	primaryID     string
+	sourceEventID string
+	expectedIDs   []string
+	allIDs        []string
+	headingIDs    map[string][]string
 }
 
 type seedOutcome struct {
@@ -60,8 +64,17 @@ type returnedItem struct {
 
 // Run executes the selected systems over the dataset and returns the report.
 func Run(ctx context.Context, cfg Config) (*Report, error) {
-	if strings.TrimSpace(cfg.CasesPath) == "" {
-		return nil, errors.New("evals: cases path must be non-empty")
+	paths := cfg.CasesPaths
+	if len(paths) == 0 {
+		if strings.TrimSpace(cfg.CasesPath) == "" {
+			return nil, errors.New("evals: cases path must be non-empty")
+		}
+		paths = []string{cfg.CasesPath}
+	}
+	for _, p := range paths {
+		if strings.TrimSpace(p) == "" {
+			return nil, errors.New("evals: cases path must be non-empty")
+		}
 	}
 	started := time.Now()
 	generatedAt := cfg.GeneratedAt
@@ -74,11 +87,22 @@ func Run(ctx context.Context, cfg Config) (*Report, error) {
 	if err != nil {
 		return nil, err
 	}
-	cases, err := LoadCases(cfg.CasesPath)
-	if err != nil {
-		return nil, err
+	var cases []Case
+	seenCasePaths := make(map[string]string)
+	for _, p := range paths {
+		loaded, err := LoadCases(p)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range loaded {
+			if prev, dup := seenCasePaths[c.ID]; dup {
+				return nil, fmt.Errorf("evals: duplicate case id %q in %q and %q", c.ID, prev, p)
+			}
+			seenCasePaths[c.ID] = p
+			cases = append(cases, c)
+		}
 	}
-	datasetInfo, err := buildDatasetInfo(cfg.CasesPath, cases)
+	datasetInfo, err := buildDatasetInfo(paths, cases)
 	if err != nil {
 		return nil, err
 	}
@@ -222,15 +246,36 @@ func evaluateSystemA(c Case) CaseResult {
 		LatencyMs:     0,
 		ContextTokens: 0,
 		Leaked:        false,
+		Set:           c.Set,
+		ExpectEmpty:   c.ExpectEmpty,
+		AsOf:          c.AsOf != "" && len(c.ExpectedIDs) > 0,
+		ExpectedFail:  c.ExpectedFail,
+		Lineage:       c.ChainRef != "",
 	}
-	if !c.OutOfCorpus {
+	if !c.OutOfCorpus && !c.ExpectEmpty {
 		score := ComputeRanking(make([][]string, len(c.ExpectedIDs)), nil)
 		result.Ranking = &score
 	}
 	return result
 }
 
+const (
+	forbidKindExpiredFuture = "expired_or_future"
+	forbidKindSuperseded    = "superseded"
+	forbidKindScope         = "scope"
+)
+
+type forbidRefOutcome struct {
+	ref      string
+	kind     string
+	identity map[string]struct{}
+}
+
 func evaluateWithStore(ctx context.Context, store *sqlite.Store, system string, c Case, embedder featureembeddings.Embedder) (CaseResult, error) {
+	asOf, err := parseOptionalTime(c.AsOf)
+	if err != nil {
+		return CaseResult{}, fmt.Errorf("evals: system %s case %q: as_of: %w", system, c.ID, err)
+	}
 	mainName := fmt.Sprintf("eval-%s-%s-main", c.ID, system)
 	forbiddenName := fmt.Sprintf("eval-%s-%s-forbidden", c.ID, system)
 	mainBankID, err := store.EnsureBank(ctx, mainName)
@@ -292,6 +337,30 @@ func evaluateWithStore(ctx context.Context, store *sqlite.Store, system string, 
 			forbiddenSet[id] = struct{}{}
 		}
 	}
+	mainRecords := make(map[string]SeedRecord, len(c.Seed.Main))
+	for _, rec := range c.Seed.Main {
+		mainRecords[rec.Ref] = rec
+	}
+	at := time.Now().UTC()
+	if asOf != nil {
+		at = *asOf
+	}
+	forbidRefs := make([]forbidRefOutcome, 0, len(c.ForbidRefs))
+	for _, ref := range c.ForbidRefs {
+		ids, err := resolveExpectedRef(ref, mainSeed.refs)
+		if err != nil {
+			return CaseResult{}, fmt.Errorf("evals: system %s case %q: forbid_ref %q: %w", system, c.ID, ref, err)
+		}
+		idSet := make(map[string]struct{}, len(ids))
+		for _, id := range ids {
+			idSet[id] = struct{}{}
+		}
+		forbidRefs = append(forbidRefs, forbidRefOutcome{
+			ref:      ref,
+			kind:     classifyForbidRef(mainRecords[ref], mainRecords, at),
+			identity: idSet,
+		})
+	}
 
 	limit := TopK
 	var returned []returnedItem
@@ -303,6 +372,7 @@ func evaluateWithStore(ctx context.Context, store *sqlite.Store, system string, 
 			Query: c.Query,
 			Tags:  c.Tags,
 			Limit: &limit,
+			AsOf:  asOf,
 		})
 		latencyMs = time.Since(start).Seconds() * 1000
 		if err != nil {
@@ -322,6 +392,9 @@ func evaluateWithStore(ctx context.Context, store *sqlite.Store, system string, 
 			returned = append(returned, returnedItem{identities: ids, text: item.Content})
 		}
 	case TargetKB:
+		if asOf != nil {
+			return CaseResult{}, fmt.Errorf("evals: system %s case %q: as_of is only supported for memory target", system, c.ID)
+		}
 		searchResult, err := store.SearchKB(ctx, mainBankID, knowledge.SearchInput{
 			Query: c.Query,
 			Tags:  c.Tags,
@@ -377,12 +450,194 @@ func evaluateWithStore(ctx context.Context, store *sqlite.Store, system string, 
 		LatencyMs:     latencyMs,
 		ContextTokens: ContextTokens(texts),
 		Leaked:        detectLeak(returnedIdentities, forbiddenSet),
+		Set:           c.Set,
+		ExpectEmpty:   c.ExpectEmpty,
+		AsOf:          asOf != nil && len(c.ExpectedIDs) > 0,
+		ExpectedFail:  c.ExpectedFail,
 	}
-	if !c.OutOfCorpus {
+	if !c.OutOfCorpus && !c.ExpectEmpty {
 		score := ComputeRanking(expectedSets, returnedIdentities)
 		result.Ranking = &score
 	}
+	if result.Leaked {
+		result.IsolationViolation = true
+	}
+	if c.ExpectEmpty && len(returned) > 0 {
+		result.AbstentionLeak = true
+	}
+	leakedForbid := make(map[string]string)
+	// recurse over returned items not needed; flatten ids
+	for _, ids := range returnedIdentities {
+		for _, id := range ids {
+			for _, fr := range forbidRefs {
+				if _, ok := fr.identity[id]; ok {
+					leakedForbid[fr.ref] = fr.kind
+				}
+			}
+		}
+	}
+	for _, kind := range leakedForbid {
+		if c.ExpectedFail {
+			result.ExpectedFailObserved = true
+			continue
+		}
+		switch kind {
+		case forbidKindExpiredFuture:
+			result.ExpiredOrFutureLeaks++
+		case forbidKindSuperseded:
+			result.SupersededLeaks++
+		case forbidKindScope:
+			result.IsolationViolation = true
+		}
+	}
+	if asOf != nil && len(c.ExpectedIDs) > 0 {
+		clean := len(leakedForbid) == 0 && !result.Leaked
+		result.AsOfHit = allExpectedMatched(expectedSets, returnedIdentities) && clean
+	}
+	if c.ChainRef != "" {
+		result.Lineage = true
+		ok, err := verifyLineage(ctx, store, mainBankID, c, mainSeed, asOf)
+		if err != nil {
+			return CaseResult{}, fmt.Errorf("evals: system %s case %q: lineage: %w", system, c.ID, err)
+		}
+		result.LineageCorrect = ok
+	}
 	return result, nil
+}
+
+func parseOptionalTime(raw string) (*time.Time, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	t, err := time.Parse(time.RFC3339, raw)
+	if err != nil || t.IsZero() {
+		return nil, errors.New("must be a non-zero RFC3339 timestamp")
+	}
+	t = t.UTC()
+	return &t, nil
+}
+
+func classifyForbidRef(rec SeedRecord, mainRecords map[string]SeedRecord, at time.Time) string {
+	if rec.Status == memory.StatusRetracted || rec.Status == memory.StatusExpired {
+		return forbidKindExpiredFuture
+	}
+	if rec.ValidFrom != "" {
+		if t, err := time.Parse(time.RFC3339, rec.ValidFrom); err == nil && at.Before(t.UTC()) {
+			return forbidKindExpiredFuture
+		}
+	}
+	if rec.ValidUntil != "" {
+		if t, err := time.Parse(time.RFC3339, rec.ValidUntil); err == nil && !at.Before(t.UTC()) {
+			return forbidKindExpiredFuture
+		}
+	}
+	if rec.Status == memory.StatusSuperseded {
+		return forbidKindSuperseded
+	}
+	for _, other := range mainRecords {
+		if other.SupersedesRef == rec.Ref {
+			return forbidKindSuperseded
+		}
+	}
+	return forbidKindScope
+}
+
+func allExpectedMatched(expectedSets, returnedIdentities [][]string) bool {
+	limit := len(returnedIdentities)
+	if limit > TopK {
+		limit = TopK
+	}
+	for _, expected := range expectedSets {
+		found := false
+		for i := 0; i < limit; i++ {
+			if intersects(expected, returnedIdentities[i]) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
+}
+
+func verifyLineage(ctx context.Context, store *sqlite.Store, bankID string, c Case, mainSeed seedOutcome, asOf *time.Time) (bool, error) {
+	chainIDs, err := resolveExpectedRef(c.ChainRef, mainSeed.refs)
+	if err != nil {
+		return false, err
+	}
+	if len(chainIDs) < 2 {
+		return false, fmt.Errorf("chain_ref %q has no source event identity", c.ChainRef)
+	}
+	chainMemoryID, chainEventID := chainIDs[0], chainIDs[1]
+	wantMemoryIDs := make([]string, 0, len(c.ExpectChain))
+	wantEventIDs := make([]string, 0, len(c.ExpectChain))
+	for _, ref := range c.ExpectChain {
+		ids, err := resolveExpectedRef(ref, mainSeed.refs)
+		if err != nil {
+			return false, err
+		}
+		if len(ids) < 2 {
+			return false, fmt.Errorf("expect_chain ref %q has no source event identity", ref)
+		}
+		wantMemoryIDs = append(wantMemoryIDs, ids[0])
+		wantEventIDs = append(wantEventIDs, ids[1])
+	}
+	read, err := store.Read(ctx, bankID, chainMemoryID)
+	if err != nil {
+		return false, err
+	}
+	if read.RecordType != memory.RecordMemory || read.Memory == nil {
+		return false, nil
+	}
+	if !hasSourceEvent(read.Memory.Sources, chainEventID) {
+		return false, nil
+	}
+	if !chainMatches(read.Memory.SupersedesChain, wantMemoryIDs, wantEventIDs) {
+		return false, nil
+	}
+	if !c.ExpectContextLineage {
+		return true, nil
+	}
+	ctxRes, err := store.GetContext(ctx, bankID, memory.ContextInput{Query: c.Query, AsOf: asOf})
+	if err != nil {
+		return false, err
+	}
+	for _, entry := range ctxRes.Lineage {
+		if entry.ID != chainMemoryID {
+			continue
+		}
+		if !hasSourceEvent(entry.Sources, chainEventID) {
+			return false, nil
+		}
+		return chainMatches(entry.SupersedesChain, wantMemoryIDs, wantEventIDs), nil
+	}
+	return false, nil
+}
+
+func hasSourceEvent(sources []memory.SourceDetail, eventID string) bool {
+	for _, src := range sources {
+		if src.EventID == eventID && memory.ValidRole(src.Role) {
+			return true
+		}
+	}
+	return false
+}
+
+func chainMatches(chain []memory.SupersedesEntry, wantMemoryIDs, wantEventIDs []string) bool {
+	if len(chain) != len(wantMemoryIDs) {
+		return false
+	}
+	for i, entry := range chain {
+		if entry.ID != wantMemoryIDs[i] {
+			return false
+		}
+		if !hasSourceEvent(entry.Sources, wantEventIDs[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 func seedBank(ctx context.Context, store *sqlite.Store, bankID string, records []SeedRecord) (seedOutcome, error) {
@@ -393,37 +648,103 @@ func seedBank(ctx context.Context, store *sqlite.Store, bankID string, records [
 	for _, rec := range records {
 		switch rec.Type {
 		case SeedTypeMemory:
-			remembered, err := store.Remember(ctx, bankID, memory.RememberInput{
-				Content: rec.Content,
-				Kind:    rec.Kind,
-				Tags:    rec.Tags,
+			structured := rec.ValidFrom != "" || rec.ValidUntil != "" || rec.SupersedesRef != "" || rec.Status != ""
+			if !structured {
+				remembered, err := store.Remember(ctx, bankID, memory.RememberInput{
+					Content: rec.Content,
+					Kind:    rec.Kind,
+					Tags:    rec.Tags,
+				})
+				if err != nil {
+					return seedOutcome{}, fmt.Errorf("seed memory ref %q: %w", rec.Ref, err)
+				}
+				if len(remembered.EventIDs) == 0 {
+					return seedOutcome{}, fmt.Errorf("seed memory ref %q: no source event created", rec.Ref)
+				}
+				eventID := remembered.EventIDs[0]
+				var memoryID string
+				err = store.DB().QueryRowContext(ctx, `
+					SELECT m.id FROM memories m
+					JOIN memory_sources ms ON ms.memory_id = m.id
+					WHERE ms.event_id = ? AND m.bank_id = ?
+					ORDER BY m.id LIMIT 1`, eventID, bankID,
+				).Scan(&memoryID)
+				if errors.Is(err, sql.ErrNoRows) {
+					return seedOutcome{}, fmt.Errorf("seed memory ref %q: no memory row for source event %q", rec.Ref, eventID)
+				}
+				if err != nil {
+					return seedOutcome{}, fmt.Errorf("seed memory ref %q: resolve memory id: %w", rec.Ref, err)
+				}
+				ids := []string{memoryID, eventID}
+				outcome.refs[rec.Ref] = &resolvedSeed{
+					recordType:    SeedTypeMemory,
+					primaryID:     memoryID,
+					sourceEventID: eventID,
+					expectedIDs:   append([]string(nil), ids...),
+					allIDs:        append([]string(nil), ids...),
+				}
+				continue
+			}
+			var validFrom, validUntil *time.Time
+			var err error
+			if rec.ValidFrom != "" {
+				validFrom, err = parseOptionalTime(rec.ValidFrom)
+				if err != nil {
+					return seedOutcome{}, fmt.Errorf("seed memory ref %q: valid_from: %w", rec.Ref, err)
+				}
+			}
+			if rec.ValidUntil != "" {
+				validUntil, err = parseOptionalTime(rec.ValidUntil)
+				if err != nil {
+					return seedOutcome{}, fmt.Errorf("seed memory ref %q: valid_until: %w", rec.Ref, err)
+				}
+			}
+			var supersedesID *string
+			if rec.SupersedesRef != "" {
+				target, ok := outcome.refs[rec.SupersedesRef]
+				if !ok || target.recordType != SeedTypeMemory {
+					return seedOutcome{}, fmt.Errorf("seed memory ref %q: supersedes_ref %q not seeded as memory", rec.Ref, rec.SupersedesRef)
+				}
+				id := target.primaryID
+				supersedesID = &id
+			}
+			status := rec.Status
+			if status == "" {
+				status = memory.StatusActive
+			}
+			ev, err := store.InsertEvent(ctx, bankID, events.InsertInput{
+				EventType: events.TypeRemember,
+				Content:   "seed provenance " + rec.Ref,
 			})
 			if err != nil {
-				return seedOutcome{}, fmt.Errorf("seed memory ref %q: %w", rec.Ref, err)
+				return seedOutcome{}, fmt.Errorf("seed memory ref %q: insert source event: %w", rec.Ref, err)
 			}
-			if len(remembered.EventIDs) == 0 {
-				return seedOutcome{}, fmt.Errorf("seed memory ref %q: no source event created", rec.Ref)
+			if len(rec.Tags) > 0 {
+				if err := store.SetTags(ctx, bankID, tags.Event, ev.ID, rec.Tags); err != nil {
+					return seedOutcome{}, fmt.Errorf("seed memory ref %q: tag source event: %w", rec.Ref, err)
+				}
 			}
-			eventID := remembered.EventIDs[0]
-			var memoryID string
-			err = store.DB().QueryRowContext(ctx, `
-				SELECT m.id FROM memories m
-				JOIN memory_sources ms ON ms.memory_id = m.id
-				WHERE ms.event_id = ? AND m.bank_id = ?
-				ORDER BY m.id LIMIT 1`, eventID, bankID,
-			).Scan(&memoryID)
-			if errors.Is(err, sql.ErrNoRows) {
-				return seedOutcome{}, fmt.Errorf("seed memory ref %q: no memory row for source event %q", rec.Ref, eventID)
-			}
+			kind := rec.Kind
+			inserted, err := store.InsertMemory(ctx, bankID, memory.InsertInput{
+				Kind:         &kind,
+				Content:      rec.Content,
+				Status:       status,
+				ValidFrom:    validFrom,
+				ValidUntil:   validUntil,
+				SupersedesID: supersedesID,
+				Sources:      []memory.NewSource{{EventID: ev.ID, Role: memory.RoleEvidence}},
+				Tags:         rec.Tags,
+			})
 			if err != nil {
-				return seedOutcome{}, fmt.Errorf("seed memory ref %q: resolve memory id: %w", rec.Ref, err)
+				return seedOutcome{}, fmt.Errorf("seed memory ref %q: insert memory: %w", rec.Ref, err)
 			}
-			ids := []string{memoryID, eventID}
+			ids := []string{inserted.ID, ev.ID}
 			outcome.refs[rec.Ref] = &resolvedSeed{
-				recordType:  SeedTypeMemory,
-				primaryID:   memoryID,
-				expectedIDs: append([]string(nil), ids...),
-				allIDs:      append([]string(nil), ids...),
+				recordType:    SeedTypeMemory,
+				primaryID:     inserted.ID,
+				sourceEventID: ev.ID,
+				expectedIDs:   append([]string(nil), ids...),
+				allIDs:        append([]string(nil), ids...),
 			}
 		case SeedTypeEvent:
 			remembered, err := store.Remember(ctx, bankID, memory.RememberInput{
