@@ -38,6 +38,10 @@ server in the loop.
   real A/B/C baseline on the additive V2 three-file suite (generated on
   `erickdevup/evals-v2` after rebase onto `main` merge commit
   `52c9182b6560fdc0152df810a9576c0691a60e8c`, which includes merged PR #1).
+- `internal/evals/reports/v2-query-writer-upstage-solar-mini-4-5-free.json` and
+  `internal/evals/reports/v2-query-writer-upstage-solar-mini-4-5-free.md` —
+  frozen query-writer override run (B and C) on the V2 suite using the 71
+  keywords in `internal/evals/testdata/v2-queries-upstage-solar-mini-4-5-free.json`.
 - `internal/evals/reports/v1-baseline.json` and `internal/evals/reports/v1-baseline.md` —
   **historical archive** of the v1 baseline (frozen, untouched).
 
@@ -295,6 +299,66 @@ cases are observed 2/2 (the documented engine gap is real for both B and C: both
 overlapping active memories return; this is reported, not treated as a gate).
 Cross-lingual B recall is lower than C (0.625 vs 1.000 across the 8 ranking
 cross-lingual cases), consistent with lexical-only FTS5 on translated evidence.
+
+### Frozen query-writer override run (v2)
+
+New reports: `internal/evals/reports/v2-query-writer-upstage-solar-mini-4-5-free.json`
+and `.md` (systems B and C; not hand-edited). The baseline reports above were
+not regenerated.
+
+- Date (UTC): `2026-12-24T18:20:39Z`
+- Code commit recorded in report metadata: `bcf8035356f605cefd99446d598cc7526b168424`
+  (`dirty: false`); branch `erickdevup/evals-v2`
+- Dataset: three v2 JSONL files (71 cases), combined sha256
+  `eb5b8f09ced707d2cac828430ae020d98115f34734ea74b04a717008b876dbe3`
+- Frozen queries: `internal/evals/testdata/v2-queries-upstage-solar-mini-4-5-free.json`
+  sha256 `5db92bc158301991d29f4498fa1ac343f6222dc6e28483d5d93dada2063791da`,
+  71/71 exact case ids, 0 fallbacks
+- Generator: `kilo/upstage/solar-mini-4-5-free`, generated at
+  `2026-12-24T18:19:41Z` in 3 batches (30/30/11). Prompt adapted from the
+  query-writer base template (sha256
+  `6b9809e43961bb858a540cdd1845ad105d2f22d1b41533dbd4e9ad44333bfb2a`) only
+  for per-item `target_language` (`evidence_lang` if present, else `lang`) and
+  v2 ids; adapted prompt sha256
+  `32512ce9b6ef97a3a3fc9877b627cc2396d70798cf7700467c175d02503b05cf`.
+- Model: `intfloat/multilingual-e5-small`, dim 384, file `onnx/model.onnx`
+- Runtime: 16.41 s with `GOMAXPROCS=2` and cached model (no download); separate
+  run from the baseline, so latency/runtime differences reflect host load.
+
+Baseline (dataset queries) vs query-writer (frozen keywords), systems B and C:
+
+| System | Run | R@1 | R@3 | R@10 | MRR | nDCG@10 | Leaks | Exp/fut | Superseded | Isolation | Abstention | p50 ms | p95 ms | Context mean | As-of | Lineage | Expected-fail |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| B | baseline | 0.906 | 0.943 | 0.943 | 0.925 | 0.929 | 0 | 0 | 0 | 0 | 0 | 0.883 | 1.967 | 9.2 | 17/18 | 13/13 | 2/2 |
+| B | query-writer | 0.887 | 0.925 | 0.925 | 0.906 | 0.911 | 0 | 0 | 0 | 0 | 0 | 0.437 | 0.852 | 9.0 | 17/18 | 13/13 | 2/2 |
+| C | baseline | 0.962 | 1.000 | 1.000 | 0.981 | 0.986 | 0 | 0 | 0 | 0 | 0 | 142.857 | 273.860 | 9.8 | 18/18 | 13/13 | 2/2 |
+| C | query-writer | 0.962 | 1.000 | 1.000 | 0.981 | 0.986 | 0 | 0 | 0 | 0 | 0 | 74.285 | 143.435 | 9.8 | 18/18 | 13/13 | 2/2 |
+
+Metric/gate outcome vs baseline:
+
+- C is unchanged on every quality and gate metric; B drops one ranking case:
+  `v2-isolation-cross-06` goes from Recall@1/3/10 `1.000` to `0.000` because
+  its generated Spanish keywords (`contraseña producción pagos`) do not match
+  the English evidence, while C remains `1.000`. This is the only case that
+  changed against the baseline.
+- The three other B failures in the query-writer run are the same cases
+  already failing in the baseline: `v2-temporal-cross-07`,
+  `v2-temporal-cross-08` and `v2-updates-cross-20` (all `0.000` for B; C still
+  `1.000`). Cross-lingual B Recall@1/3/10 is `0.500` vs `0.625` at baseline;
+  C stays `1.000`.
+- All hard gates stay 0 for B and C (leaks, expired/future, superseded,
+  isolation, abstention); as-of accuracy (B 17/18, C 18/18), lineage 13/13 and
+  expected-fail 2/2 are unchanged.
+- The generator ignored the requested target language on 7 cross-lingual
+  cases: `v2-temporal-cross-07` (target en, Spanish keywords),
+  `v2-temporal-cross-08` (target es, English keywords), `v2-temporal-cross-24`
+  (target en, Spanish keywords), `v2-updates-cross-08` (target en, Spanish),
+  `v2-updates-cross-09` (target es, mixed English/Spanish),
+  `v2-updates-cross-20` (target en, Spanish) and `v2-isolation-cross-06`
+  (target en, Spanish). Only `v2-isolation-cross-06` regressed vs baseline; the
+  others kept their baseline metric outcomes. All 71 frozen queries satisfy
+  the 2–5 word / <=120 char / single-line rules; the generation was not retuned
+  after inspecting results.
 
 ### Frozen query override (`-queries-json`)
 
@@ -668,6 +732,9 @@ or network is used. Tests cover:
   ids, unreadable file), override applied to B and C queries, metadata
   `query_mode`/`queries_json` with path/sha256/model, Markdown header warning,
   and unchanged reports when the flag is absent; CLI help/run/invalid flag.
+- Frozen query-writer file validation: exact 71 v2 case ids, metadata
+  (model, prompt sha256, timestamp, zero fallbacks), 2–5 word/<=120 char query
+  rules, and consistency with `loadFrozenQueries`.
 
 ## Known limits
 
