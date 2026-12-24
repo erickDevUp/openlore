@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"openlore/internal/features/knowledge"
 	"openlore/internal/features/memory"
@@ -50,13 +51,14 @@ func (h *ServiceHandler) Tools() []Tool {
 		},
 		{
 			Name:        "memory_search",
-			Description: "Search memories and events, hybrid lexical+semantic when the bank has an active embedding model.",
+			Description: "Search current memories and events, hybrid lexical+semantic when the bank has an active embedding model. Optional as_of (RFC3339) returns memories valid at that instant instead of now.",
 			InputSchema: json.RawMessage(`{
 				"type": "object",
 				"properties": {
 					"query": {"type": "string"},
 					"tags": {"type": "object", "additionalProperties": {"type": "string"}},
-					"limit": {"type": "integer", "minimum": 1}
+					"limit": {"type": "integer", "minimum": 1},
+					"as_of": {"type": "string", "description": "RFC3339 timestamp for historical validity-window filtering"}
 				},
 				"required": ["query"],
 				"additionalProperties": false
@@ -64,12 +66,13 @@ func (h *ServiceHandler) Tools() []Tool {
 		},
 		{
 			Name:        "memory_get_context",
-			Description: "Build a token-budgeted context block from matching memories and events.",
+			Description: "Build a token-budgeted context block from matching current memories and events, including provenance lineage for memories. Optional as_of (RFC3339) filters at that instant.",
 			InputSchema: json.RawMessage(`{
 				"type": "object",
 				"properties": {
 					"query": {"type": "string"},
-					"tokens": {"type": "integer", "minimum": 1}
+					"tokens": {"type": "integer", "minimum": 1},
+					"as_of": {"type": "string", "description": "RFC3339 timestamp for historical validity-window filtering"}
 				},
 				"required": ["query"],
 				"additionalProperties": false
@@ -77,7 +80,7 @@ func (h *ServiceHandler) Tools() []Tool {
 		},
 		{
 			Name:        "memory_read",
-			Description: "Read a memory or event with its tags and provenance sources.",
+			Description: "Read a memory or event with its tags, provenance sources and supersedes chain.",
 			InputSchema: json.RawMessage(`{
 				"type": "object",
 				"properties": {
@@ -172,7 +175,7 @@ func (h *ServiceHandler) CallTool(ctx context.Context, name string, rawArgs json
 		return h.backend.Remember(ctx, h.bankID, memory.RememberInput{Content: content, Kind: kind, Tags: tagMap})
 
 	case "memory_search":
-		if err := args.only("query", "tags", "limit"); err != nil {
+		if err := args.only("query", "tags", "limit", "as_of"); err != nil {
 			return nil, err
 		}
 		query, err := args.requiredString("query")
@@ -187,10 +190,14 @@ func (h *ServiceHandler) CallTool(ctx context.Context, name string, rawArgs json
 		if err != nil {
 			return nil, err
 		}
-		return h.backend.Search(ctx, h.bankID, memory.SearchInput{Query: query, Tags: tagMap, Limit: limit})
+		asOf, err := args.optionalTime("as_of")
+		if err != nil {
+			return nil, err
+		}
+		return h.backend.Search(ctx, h.bankID, memory.SearchInput{Query: query, Tags: tagMap, Limit: limit, AsOf: asOf})
 
 	case "memory_get_context":
-		if err := args.only("query", "tokens"); err != nil {
+		if err := args.only("query", "tokens", "as_of"); err != nil {
 			return nil, err
 		}
 		query, err := args.requiredString("query")
@@ -201,7 +208,11 @@ func (h *ServiceHandler) CallTool(ctx context.Context, name string, rawArgs json
 		if err != nil {
 			return nil, err
 		}
-		return h.backend.GetContext(ctx, h.bankID, memory.ContextInput{Query: query, Tokens: tokens})
+		asOf, err := args.optionalTime("as_of")
+		if err != nil {
+			return nil, err
+		}
+		return h.backend.GetContext(ctx, h.bankID, memory.ContextInput{Query: query, Tokens: tokens, AsOf: asOf})
 
 	case "memory_read":
 		if err := args.only("id"); err != nil {
@@ -398,6 +409,22 @@ func (a arguments) optionalInt(name string) (*int, error) {
 		return nil, err
 	}
 	return &value, nil
+}
+
+func (a arguments) optionalTime(name string) (*time.Time, error) {
+	raw, ok := a[name]
+	if !ok {
+		return nil, nil
+	}
+	value, err := decodeJSONString(name, raw)
+	if err != nil {
+		return nil, err
+	}
+	parsed, err := time.Parse(time.RFC3339Nano, value)
+	if err != nil {
+		return nil, fmt.Errorf("%s must be an RFC3339 timestamp", name)
+	}
+	return &parsed, nil
 }
 
 func (a arguments) optionalTags(name string) (map[string]string, error) {

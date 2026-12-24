@@ -1040,6 +1040,7 @@ func TestMemoryJSONContracts(t *testing.T) {
 	for _, key := range []string{
 		"id", "bank_id", "kind", "content", "status", "confidence", "valid_from",
 		"valid_until", "supersedes_id", "created_at", "updated_at", "metadata_json", "tags", "sources",
+		"supersedes_chain",
 	} {
 		if _, ok := readObj[key]; !ok {
 			t.Errorf("memory_read JSON missing %q: %s", key, readRaw)

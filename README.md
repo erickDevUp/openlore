@@ -91,9 +91,9 @@ The wrapper key (`mcpServers`) depends on the client. Add `"OPENLORE_MODEL_CACHE
 
 | Tool | Arguments | What it does |
 | --- | --- | --- |
-| `memory_get_context` | `query`, `tokens?` | Returns context lines for a query plus `used_ids`. Explicit `tokens` overrides the bank's `retrieval.context_tokens` and has no maximum cap (must be > 0). |
-| `memory_search` | `query`, `tags?`, `limit?` | Searches memories and events. Items carry `id`, `kind` (`memory` or `event`), `memory_kind`, `content`, `sources` and `score` (lexical `-bm25` or fused RRF score). |
-| `memory_read` | `id` | Reads one memory or event in full, including `tags` and `sources` with the source event detail. |
+| `memory_get_context` | `query`, `tokens?`, `as_of?` | Returns context lines for a query plus `used_ids` and `lineage`. Explicit `tokens` overrides the bank's `retrieval.context_tokens` and has no maximum cap (must be > 0). |
+| `memory_search` | `query`, `tags?`, `limit?`, `as_of?` | Searches memories and events. Items carry `id`, `kind` (`memory` or `event`), `memory_kind`, `content`, `sources` and `score` (lexical `-bm25` or fused RRF score). |
+| `memory_read` | `id` | Reads one memory or event in full, including `tags`, `sources` with the source event detail and `supersedes_chain` for memories. |
 | `memory_remember` | `content`, `kind?`, `tags?` | Saves content. Without `kind` it stores an event only (raw messages, results). With a `kind` (`fact`, `decision`, `preference`, `episode`, ...) it also creates the derived memory with provenance. |
 | `memory_record_feedback` | `target_type`, `target_id`, `rating`, `comment?` | Records confirmations or corrections on a memory or event. |
 | `kb_search` | `query`, `tags?`, `limit?` | Queries curated KB chunks; items carry `document_id`, `source`, `title`, `heading_path`, `text` and `score`. |
@@ -101,6 +101,8 @@ The wrapper key (`mcpServers`) depends on the client. Add `"OPENLORE_MODEL_CACHE
 | `kb_remove` | `source` or `id` | Deletes a KB document and returns `removed`. |
 
 `memory_get_context` and `memory_search` are the main retrieval entry points; `memory_read` expands a hit. The bank is resolved at launch from `--bank` or `OPENLORE_BANK` (the flag wins); never send a `bank_id` argument.
+
+By default `memory_search` and `memory_get_context` only return `active` memories whose `[valid_from, valid_until)` window covers the current instant; `memory_read` by id still serves historical memories for audit. Both tools accept an optional `as_of` RFC3339 timestamp to query historical validity (excluding superseded chains replaced by then, and always retracted/expired memories). `memory_read` and `memory_get_context` expose provenance (`sources` with events and roles) and the `supersedes_chain`; context adds `lineage` per included memory.
 
 ## CLI
 

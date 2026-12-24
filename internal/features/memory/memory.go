@@ -81,15 +81,33 @@ type SourceDetail struct {
 	EventOccurredAt time.Time `json:"event_occurred_at"`
 }
 
-// MemoryDetail is memory_read's memory payload: full memory row plus tags and
-// sources. Its JSON shape is the flattened Memory fields plus:
+// SupersedesEntry is one ancestor memory in a supersedes chain, carrying its
+// own validity window and provenance sources so an answer can be traced to
+// original events.
+type SupersedesEntry struct {
+	ID           string         `json:"id"`
+	Kind         *string        `json:"kind"`
+	Content      string         `json:"content"`
+	Status       string         `json:"status"`
+	ValidFrom    *time.Time     `json:"valid_from"`
+	ValidUntil   *time.Time     `json:"valid_until"`
+	SupersedesID *string        `json:"supersedes_id"`
+	Sources      []SourceDetail `json:"sources"`
+}
+
+// MemoryDetail is memory_read's memory payload: full memory row plus tags,
+// sources and the supersedes chain. SupersedesChain holds the ancestor
+// memories from oldest to newest (excluding this memory) and is never nil.
+// Its JSON shape is the flattened Memory fields plus:
 //
 //	"tags": {"key": "value", ...},
-//	"sources": [{"event_id","role","quote","event_type","event_content","event_occurred_at"}]
+//	"sources": [{"event_id","role","quote","event_type","event_content","event_occurred_at"}],
+//	"supersedes_chain": [{"id","kind","content","status","valid_from","valid_until","supersedes_id","sources"}]
 type MemoryDetail struct {
 	Memory
-	Tags    map[string]string `json:"tags"`
-	Sources []SourceDetail    `json:"sources"`
+	Tags            map[string]string `json:"tags"`
+	Sources         []SourceDetail    `json:"sources"`
+	SupersedesChain []SupersedesEntry `json:"supersedes_chain"`
 }
 
 // EventDetail is memory_read's event payload: the full events row plus its
@@ -169,6 +187,11 @@ type SearchInput struct {
 	Tags  map[string]string
 	// Limit nil uses the bank's retrieval.top_k; explicit values <= 0 are invalid.
 	Limit *int
+	// AsOf nil retrieves memories valid now with status active. When set,
+	// memories whose validity window covers AsOf are returned, excluding
+	// superseded memories whose replacement is effective by AsOf and always
+	// excluding retracted/expired memories.
+	AsOf *time.Time
 }
 
 // SearchItem is one memory_search result. Kind is the record type ("memory"
@@ -196,18 +219,30 @@ type SearchResult struct {
 }
 
 // ContextInput is memory_get_context's contract. Tokens nil uses the bank's
-// retrieval.context_tokens; explicit values <= 0 are invalid.
+// retrieval.context_tokens; explicit values <= 0 are invalid. AsOf follows
+// SearchInput.AsOf semantics.
 type ContextInput struct {
-	Query  string `json:"query"`
-	Tokens *int   `json:"tokens,omitempty"`
+	Query  string     `json:"query"`
+	Tokens *int       `json:"tokens,omitempty"`
+	AsOf   *time.Time `json:"as_of,omitempty"`
+}
+
+// ContextLineage exposes provenance for one memory included in context: its
+// sources and its supersedes chain (oldest to newest, excluding itself).
+type ContextLineage struct {
+	ID              string            `json:"id"`
+	Sources         []SourceDetail    `json:"sources"`
+	SupersedesChain []SupersedesEntry `json:"supersedes_chain"`
 }
 
 // ContextResult is memory_get_context's payload: newline-joined lines of the
 // form "- <content> (fuente: <id>)" and the ids included in order. UsedIDs is
-// always a non-nil array.
+// always a non-nil array. Lineage carries provenance for included memories in
+// UsedIDs order and is omitted when no memory is included.
 type ContextResult struct {
-	Context string   `json:"context"`
-	UsedIDs []string `json:"used_ids"`
+	Context string           `json:"context"`
+	UsedIDs []string         `json:"used_ids"`
+	Lineage []ContextLineage `json:"lineage,omitempty"`
 }
 
 // Rating is a feedback rating stored as text. JSON input may be a non-empty
