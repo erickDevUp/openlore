@@ -14,6 +14,7 @@ import (
 
 	featureembeddings "openlore/internal/features/embeddings"
 	infraembeddings "openlore/internal/infra/embeddings"
+	"openlore/internal/modelregistry"
 )
 
 func fixtureDataset(t *testing.T) []Case {
@@ -326,8 +327,9 @@ func TestRunnerSystemBNeverLoadsModel(t *testing.T) {
 	if _, ok := report.Systems[SystemC]; ok {
 		t.Fatal("report unexpectedly contains system C")
 	}
-	if report.Metadata.Model.Name != featureembeddings.E5SmallModel || report.Metadata.Model.Dim != featureembeddings.E5SmallDim || report.Metadata.Model.File != "" {
-		t.Fatalf("metadata model without C = %+v, want default E5 name/dim and empty file", report.Metadata.Model)
+	defaultModel := modelregistry.Default()
+	if report.Metadata.Model.Name != defaultModel.ID || report.Metadata.Model.Dim != defaultModel.Dim || report.Metadata.Model.File != "" {
+		t.Fatalf("metadata model without C = %+v, want default name/dim and empty file", report.Metadata.Model)
 	}
 	if report.Systems[SystemB].Overall.Leaks != 0 || report.Systems[SystemB].Overall.RecallAt10 <= 0 {
 		t.Fatalf("B overall = %+v, want leaks 0 and recall > 0", report.Systems[SystemB].Overall)

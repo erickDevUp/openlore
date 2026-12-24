@@ -13,15 +13,9 @@ var (
 	ErrInvalidVector = errors.New("invalid embedding vector")
 )
 
-const (
-	// E5SmallModel is the V1 default embeddings model (384 dimensions).
-	E5SmallModel = "intfloat/multilingual-e5-small"
-	E5SmallDim   = 384
-)
-
 // Embedder turns text into L2-normalized float32 vectors. EmbedPassages
-// prefixes documents/chunks/memories with the E5 passage prefix and EmbedQuery
-// prefixes queries with the E5 query prefix.
+// embeds documents/chunks/memories using the model descriptor's passage
+// formatting and EmbedQuery embeds queries using its query formatting.
 type Embedder interface {
 	Model() string
 	Dim() int

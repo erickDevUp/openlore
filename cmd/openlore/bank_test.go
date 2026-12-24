@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"openlore/internal/features/memory"
 	infraembeddings "openlore/internal/infra/embeddings"
 	"openlore/internal/infra/sqlite"
+	"openlore/internal/modelregistry"
 )
 
 type failingEmbedder struct {
@@ -32,18 +34,30 @@ func (f failingEmbedder) EmbedQuery(context.Context, string) ([]float32, error) 
 
 func fakeEmbedderLoader(t *testing.T) (embedderLoader, *infraembeddings.FakeEmbedder) {
 	t.Helper()
-	fake, err := infraembeddings.NewFakeEmbedder(featureembeddings.E5SmallModel, featureembeddings.E5SmallDim)
+	defaultModel := modelregistry.Default()
+	fake, err := infraembeddings.NewFakeEmbedder(defaultModel.ID, defaultModel.Dim)
 	if err != nil {
 		t.Fatalf("NewFakeEmbedder: %v", err)
 	}
-	return func(context.Context) (featureembeddings.Embedder, func() error, error) {
-		return fake, func() error { return nil }, nil
+	return func(_ context.Context, model string) (featureembeddings.Embedder, func() error, error) {
+		if model == "" || model == defaultModel.ID {
+			return fake, func() error { return nil }, nil
+		}
+		desc, err := modelregistry.Lookup(model)
+		if err != nil {
+			return nil, nil, err
+		}
+		other, err := infraembeddings.NewFakeEmbedder(desc.ID, desc.Dim)
+		if err != nil {
+			return nil, nil, err
+		}
+		return other, func() error { return nil }, nil
 	}, fake
 }
 
 func mustNotLoadEmbedder(t *testing.T) embedderLoader {
 	t.Helper()
-	return func(context.Context) (featureembeddings.Embedder, func() error, error) {
+	return func(context.Context, string) (featureembeddings.Embedder, func() error, error) {
 		t.Fatal("embedder loader must not be called")
 		return nil, nil, errors.New("embedder loader must not be called")
 	}
@@ -134,13 +148,15 @@ func TestBankSetEmbeddingEnableReindexIdempotentClear(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("set-embedding exit = %d:\n%s", code, out)
 	}
-	wantLine := `openlore: bank "mybank": embeddings enabled (intfloat/multilingual-e5-small, 384); indexed 1 memories, 1 chunks`
+	wantLine := fmt.Sprintf(`openlore: bank "mybank": embeddings enabled (%s, %d); indexed 1 memories, 1 chunks`,
+		modelregistry.Default().ID, modelregistry.Default().Dim)
 	if strings.TrimSpace(out) != wantLine {
 		t.Fatalf("set-embedding output = %q, want %q", out, wantLine)
 	}
+	defaultModel := modelregistry.Default()
 	model, dim, total, memories := readBankEmbeddingState(t, dbPath, bankID)
-	if model == nil || *model != featureembeddings.E5SmallModel || dim != featureembeddings.E5SmallDim {
-		t.Fatalf("active embedding = %v/%d, want %s/%d", model, dim, featureembeddings.E5SmallModel, featureembeddings.E5SmallDim)
+	if model == nil || *model != defaultModel.ID || dim != defaultModel.Dim {
+		t.Fatalf("active embedding = %v/%d, want %s/%d", model, dim, defaultModel.ID, defaultModel.Dim)
 	}
 	if total != 2 || memories != 1 {
 		t.Fatalf("embeddings = total %d memories %d, want 2/1 (one memory, one kb chunk)", total, memories)
@@ -194,7 +210,8 @@ func TestBankSetEmbeddingCreatesBankAndHonorsEnvAndFlags(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("env set-embedding exit = %d:\n%s", code, out)
 	}
-	wantEnv := `openlore: bank "envbank": embeddings enabled (intfloat/multilingual-e5-small, 384); indexed 0 memories, 0 chunks`
+	wantEnv := fmt.Sprintf(`openlore: bank "envbank": embeddings enabled (%s, %d); indexed 0 memories, 0 chunks`,
+		modelregistry.Default().ID, modelregistry.Default().Dim)
 	if strings.TrimSpace(out) != wantEnv {
 		t.Fatalf("env output = %q, want %q", out, wantEnv)
 	}
@@ -226,8 +243,9 @@ func TestBankSetEmbeddingCreatesBankAndHonorsEnvAndFlags(t *testing.T) {
 func TestBankSetEmbeddingReindexFailureRestoresPreviousConfig(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "restore.db")
 	bankID := seedEmbeddingFixture(t, dbPath, "restorebank")
-	failing := func(context.Context) (featureembeddings.Embedder, func() error, error) {
-		return failingEmbedder{model: featureembeddings.E5SmallModel, dim: featureembeddings.E5SmallDim}, func() error { return nil }, nil
+	defaultModel := modelregistry.Default()
+	failing := func(context.Context, string) (featureembeddings.Embedder, func() error, error) {
+		return failingEmbedder{model: defaultModel.ID, dim: defaultModel.Dim}, func() error { return nil }, nil
 	}
 
 	// Previous config nil: failed reindex restores nil.
@@ -262,7 +280,7 @@ func TestBankSetEmbeddingReindexFailureRestoresPreviousConfig(t *testing.T) {
 	}
 
 	// Embedder load failure leaves the previous config untouched.
-	loadErr := func(context.Context) (featureembeddings.Embedder, func() error, error) {
+	loadErr := func(context.Context, string) (featureembeddings.Embedder, func() error, error) {
 		return nil, nil, errors.New("injected load failure")
 	}
 	out, code = runBankEmbedding(t, loadErr, "--db", dbPath, "--bank", "restorebank")
@@ -335,7 +353,7 @@ func TestBankSetEmbeddingHelpAndVersion(t *testing.T) {
 	}
 	for _, want := range []string{
 		"--db", "--bank", "--clear", "OPENLORE_DB", "OPENLORE_BANK", "OPENLORE_MODEL_CACHE",
-		"intfloat/multilingual-e5-small", "384", "lexical-only (no model)", "reindexes", "restored",
+		modelregistry.Default().ID, fmt.Sprint(modelregistry.Default().Dim), "lexical-only (no model)", "reindexes", "restored",
 		"hybrid retrieval",
 	} {
 		if !strings.Contains(help, want) {
@@ -380,12 +398,14 @@ func TestBankSetEmbeddingRealModelSmoke(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("real set-embedding exit = %d:\n%s", code, out)
 	}
-	want := `openlore: bank "realbank": embeddings enabled (intfloat/multilingual-e5-small, 384); indexed 1 memories, 1 chunks`
+	want := fmt.Sprintf(`openlore: bank "realbank": embeddings enabled (%s, %d); indexed 1 memories, 1 chunks`,
+		modelregistry.Default().ID, modelregistry.Default().Dim)
 	if strings.TrimSpace(out) != want {
 		t.Fatalf("real set-embedding output = %q, want %q", out, want)
 	}
+	defaultModel := modelregistry.Default()
 	model, dim, total, memories := readBankEmbeddingState(t, dbPath, bankID)
-	if model == nil || *model != featureembeddings.E5SmallModel || dim != featureembeddings.E5SmallDim || total != 2 || memories != 1 {
+	if model == nil || *model != defaultModel.ID || dim != defaultModel.Dim || total != 2 || memories != 1 {
 		t.Fatalf("real embedding state = model %v dim %d total %d memories %d", model, dim, total, memories)
 	}
 

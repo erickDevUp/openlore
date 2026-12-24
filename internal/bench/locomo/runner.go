@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"openlore/internal/evals"
+	"openlore/internal/modelregistry"
 )
 
 const (
@@ -22,11 +23,12 @@ const (
 	SearchLimit = 10
 	// TopK is the bank retrieval top_k recorded in the report metadata.
 	TopK = 10
-	// ModelName is the embedding model a fresh bank defaults to.
-	ModelName = "intfloat/multilingual-e5-small"
 	// ModelBankMode documents the fresh-DB default hybrid bank used by the run.
 	ModelBankMode = "hybrid default (new bank on fresh DB; no explicit config)"
 )
+
+// ModelName is the embedding model a fresh bank defaults to.
+var ModelName = modelregistry.Default().ID
 
 // Config configures one LoCoMo benchmark run.
 type Config struct {

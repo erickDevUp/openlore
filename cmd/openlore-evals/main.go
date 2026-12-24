@@ -12,6 +12,7 @@ import (
 	"openlore/internal/evals"
 	featureembeddings "openlore/internal/features/embeddings"
 	infraembeddings "openlore/internal/infra/embeddings"
+	"openlore/internal/modelregistry"
 )
 
 const (
@@ -142,7 +143,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Systems:")
 	fmt.Fprintln(w, "  A  no memory (empty results; latency 0)")
 	fmt.Fprintln(w, "  B  FTS5-only lexical search (no embedding model loaded)")
-	fmt.Fprintln(w, "  C  hybrid FTS5 + intfloat/multilingual-e5-small + RRF (model loaded once)")
+	fmt.Fprintf(w, "  C  hybrid FTS5 + %s + RRF (model loaded once)\n", modelregistry.Default().ID)
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Flags:")
 	fmt.Fprintf(w, "  -cases <path>         Dataset JSONL path (default %q)\n", defaultCasesPath)

@@ -2,10 +2,13 @@ package evals
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"openlore/internal/modelregistry"
 )
 
 func sampleReport() *Report {
@@ -59,8 +62,8 @@ func sampleReport() *Report {
 			OpenLoreCommit: "abc123def",
 			OpenLoreDirty:  false,
 			Model: ModelInfo{
-				Name: "intfloat/multilingual-e5-small",
-				Dim:  384,
+				Name: modelregistry.Default().ID,
+				Dim:  modelregistry.Default().Dim,
 				File: "onnx/model.onnx",
 			},
 			Dataset: DatasetInfo{
@@ -91,7 +94,7 @@ func TestRenderMarkdownSectionsAndTables(t *testing.T) {
 		"# OpenLore V1 evals — retrieval-only",
 		"`2026-12-21T15:00:00Z`",
 		"`abc123def` (dirty: false)",
-		"`intfloat/multilingual-e5-small` (dim 384, file `onnx/model.onnx`)",
+		fmt.Sprintf("`%s` (dim %d, file `onnx/model.onnx`)", modelregistry.Default().ID, modelregistry.Default().Dim),
 		"`internal/evals/datasets/v1.1/cases.jsonl` sha256 `deadbeef` — 2 cases",
 		"origin: own=2",
 		"language: en=1, es=1",
@@ -174,8 +177,8 @@ func TestWriteReportsJSONAndMarkdown(t *testing.T) {
 	}
 	if decoded.Metadata.OpenLoreCommit != "abc123def" ||
 		decoded.Metadata.GeneratedAt != "2026-12-21T15:00:00Z" ||
-		decoded.Metadata.Model.Name != "intfloat/multilingual-e5-small" ||
-		decoded.Metadata.Model.Dim != 384 ||
+		decoded.Metadata.Model.Name != modelregistry.Default().ID ||
+		decoded.Metadata.Model.Dim != modelregistry.Default().Dim ||
 		decoded.Metadata.Model.File != "onnx/model.onnx" ||
 		decoded.Metadata.Dataset.Path != "internal/evals/datasets/v1.1/cases.jsonl" ||
 		decoded.Metadata.Dataset.SHA256 != "deadbeef" ||

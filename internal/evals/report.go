@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"openlore/internal/modelregistry"
 )
 
 const (
@@ -139,7 +141,8 @@ func RenderMarkdown(report *Report) string {
 		formatCountMap(ds.ByLanguage),
 		formatCategoryCounts(ds.ByCategory),
 		ds.CrossLingual, ds.OutOfCorpus)
-	fmt.Fprintf(&b, "- Systems: %s\n", formatSystems(meta.Systems))
+	modelLabel := shortModelName(meta.Model.Name)
+	fmt.Fprintf(&b, "- Systems: %s\n", formatSystems(meta.Systems, modelLabel))
 	fmt.Fprintf(&b, "- Retrieval config (B/C main banks): top_k=%d, context_tokens=%d (identical for B and C; only C configures embeddings)\n",
 		meta.Retrieval.TopK, meta.Retrieval.ContextTokens)
 	fmt.Fprintf(&b, "- Runtime: %.2f s\n\n", meta.RuntimeSeconds)
@@ -238,7 +241,7 @@ func RenderMarkdown(report *Report) string {
 	b.WriteString("- Latency measures only the retrieval call in milliseconds (host/load dependent; compare relative/order-of-magnitude only); seeding and model loading are excluded.\n")
 	b.WriteString("- Context tokens estimate delivered top-k text as ceil(total runes / 4), not the bank retrieval.context_tokens cap.\n")
 	b.WriteString("- Leaks count cases where at least one returned identity (memory ID/source event ID or KB document/chunk ID) belongs to the forbidden bank; leaks must be 0.\n")
-	b.WriteString("- Systems: A = no memory (empty results); B = FTS5-only lexical; C = hybrid FTS5 + multilingual-e5-small + RRF.\n")
+	fmt.Fprintf(&b, "- Systems: A = no memory (empty results); B = FTS5-only lexical; C = hybrid FTS5 + %s + RRF.\n", modelLabel)
 	b.WriteString("- B and C use identical bank retrieval config (same top_k and context_tokens); only C configures an embedding model.\n")
 	b.WriteString("- Out-of-corpus rule: ranking metrics ignore these cases; no pass/fail score is invented for them.\n")
 	return b.String()
@@ -272,11 +275,21 @@ func formatCategoryCounts(counts map[string]int) string {
 	return strings.Join(parts, ", ")
 }
 
-func formatSystems(systems []string) string {
+func shortModelName(name string) string {
+	if strings.TrimSpace(name) == "" {
+		return modelregistry.Default().ShortName()
+	}
+	if i := strings.LastIndex(name, "/"); i >= 0 {
+		return name[i+1:]
+	}
+	return name
+}
+
+func formatSystems(systems []string, modelLabel string) string {
 	labels := map[string]string{
 		SystemA: "no memory (empty results)",
 		SystemB: "FTS5-only lexical",
-		SystemC: "hybrid FTS5 + multilingual-e5-small + RRF",
+		SystemC: "hybrid FTS5 + " + modelLabel + " + RRF",
 	}
 	parts := make([]string, 0, len(systems))
 	for _, s := range systems {

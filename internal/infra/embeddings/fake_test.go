@@ -78,7 +78,7 @@ func TestFakeEmbedderDeterministicNormalizedAndPrefixed(t *testing.T) {
 		}
 	}
 	if same {
-		t.Fatalf("query and passage vectors for same raw text should differ via E5 prefixes: %v", passageSingle[0])
+		t.Fatalf("query and passage vectors for same raw text should differ via query/passage distinction: %v", passageSingle[0])
 	}
 	pCalls, qCalls := fake.CallCounts()
 	if pCalls != 2 || qCalls != 1 {

@@ -10,6 +10,7 @@ import (
 
 	"openlore/internal/features/knowledge"
 	"openlore/internal/infra/sqlite"
+	"openlore/internal/modelregistry"
 )
 
 func runCLI(t *testing.T, bin, dir string, env []string, args ...string) (string, error) {
@@ -241,8 +242,9 @@ func TestKBImportCommand(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get hybrid bank: %v", err)
 	}
-	if active := hybridBank.Config.ActiveEmbedding(); active == nil || active.Model != "intfloat/multilingual-e5-small" || active.Dim != 384 {
-		t.Fatalf("new bank default embedding = %+v, want intfloat/multilingual-e5-small/384", active)
+	defaultModel := modelregistry.Default()
+	if active := hybridBank.Config.ActiveEmbedding(); active == nil || active.Model != defaultModel.ID || active.Dim != defaultModel.Dim {
+		t.Fatalf("new bank default embedding = %+v, want %s/%d", active, defaultModel.ID, defaultModel.Dim)
 	}
 	hybridHandle.Close()
 

@@ -10,9 +10,9 @@ import (
 	featureembeddings "openlore/internal/features/embeddings"
 )
 
-// FakeEmbedder is a deterministic, offline Embedder for tests. It hashes E5
-// prefixed tokens into dim buckets, supports explicit vector overrides and
-// counts EmbedPassages/EmbedQuery invocations.
+// FakeEmbedder is a deterministic, offline Embedder for tests. It hashes
+// query/passage prefixed tokens into dim buckets, supports explicit vector
+// overrides and counts EmbedPassages/EmbedQuery invocations.
 type FakeEmbedder struct {
 	mu               sync.Mutex
 	model            string
@@ -42,13 +42,13 @@ func (f *FakeEmbedder) Model() string { return f.model }
 func (f *FakeEmbedder) Dim() int      { return f.dim }
 
 // SetPassageVector sets the normalized vector returned for a raw passage text
-// (without the E5 prefix).
+// (without the model's passage prefix).
 func (f *FakeEmbedder) SetPassageVector(text string, vector []float32) error {
 	return f.setOverride(f.passageOverrides, text, vector)
 }
 
 // SetQueryVector sets the normalized vector returned for a raw query text
-// (without the E5 prefix).
+// (without the model's query prefix).
 func (f *FakeEmbedder) SetQueryVector(text string, vector []float32) error {
 	return f.setOverride(f.queryOverrides, text, vector)
 }

@@ -15,6 +15,7 @@ import (
 	"openlore/internal/features/knowledge"
 	"openlore/internal/features/memory"
 	"openlore/internal/infra/sqlite"
+	"openlore/internal/modelregistry"
 )
 
 const (
@@ -195,9 +196,10 @@ func containsString(values []string, want string) bool {
 
 func buildModelInfo(embedder featureembeddings.Embedder) ModelInfo {
 	if embedder == nil {
+		model := modelregistry.Default()
 		return ModelInfo{
-			Name: featureembeddings.E5SmallModel,
-			Dim:  featureembeddings.E5SmallDim,
+			Name: model.ID,
+			Dim:  model.Dim,
 		}
 	}
 	info := ModelInfo{Name: embedder.Model(), Dim: embedder.Dim()}

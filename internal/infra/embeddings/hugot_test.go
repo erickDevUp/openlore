@@ -10,6 +10,7 @@ import (
 
 	featureembeddings "openlore/internal/features/embeddings"
 	infraembeddings "openlore/internal/infra/embeddings"
+	"openlore/internal/modelregistry"
 )
 
 func TestDefaultModelCacheDirEnvOverride(t *testing.T) {
@@ -41,8 +42,9 @@ func TestHugotEmbedderRealModel(t *testing.T) {
 		t.Fatalf("NewHugotEmbedder: %v", err)
 	}
 	firstLoad := time.Since(start)
-	if embedder.Model() != featureembeddings.E5SmallModel || embedder.Dim() != featureembeddings.E5SmallDim {
-		t.Fatalf("embedder = %s/%d, want %s/%d", embedder.Model(), embedder.Dim(), featureembeddings.E5SmallModel, featureembeddings.E5SmallDim)
+	defaultModel := modelregistry.Default()
+	if embedder.Model() != defaultModel.ID || embedder.Dim() != defaultModel.Dim {
+		t.Fatalf("embedder = %s/%d, want %s/%d", embedder.Model(), embedder.Dim(), defaultModel.ID, defaultModel.Dim)
 	}
 
 	passages := []string{
@@ -62,8 +64,8 @@ func TestHugotEmbedderRealModel(t *testing.T) {
 		t.Fatalf("got %d passage vectors, want %d", len(vectors), len(passages))
 	}
 	for i, vec := range vectors {
-		if len(vec) != featureembeddings.E5SmallDim {
-			t.Fatalf("passage vector %d dim = %d, want %d", i, len(vec), featureembeddings.E5SmallDim)
+		if len(vec) != defaultModel.Dim {
+			t.Fatalf("passage vector %d dim = %d, want %d", i, len(vec), defaultModel.Dim)
 		}
 		n := norm(vec)
 		if math.Abs(n-1) > 1e-4 {
@@ -80,8 +82,8 @@ func TestHugotEmbedderRealModel(t *testing.T) {
 		t.Fatalf("EmbedQuery: %v", err)
 	}
 	queryLatency := time.Since(queryStart)
-	if len(queryVec) != featureembeddings.E5SmallDim {
-		t.Fatalf("query vector dim = %d, want %d", len(queryVec), featureembeddings.E5SmallDim)
+	if len(queryVec) != defaultModel.Dim {
+		t.Fatalf("query vector dim = %d, want %d", len(queryVec), defaultModel.Dim)
 	}
 	if n := norm(queryVec); math.Abs(n-1) > 1e-4 {
 		t.Fatalf("query vector norm = %v, want 1", n)

@@ -3,12 +3,15 @@ package banks
 import (
 	"errors"
 	"testing"
+
+	"openlore/internal/modelregistry"
 )
 
 func TestDefaultConfigIsHybrid(t *testing.T) {
+	defaultModel := modelregistry.Default()
 	cfg := DefaultConfig()
-	if cfg.Embedding == nil || cfg.Embedding.Model != "intfloat/multilingual-e5-small" || cfg.Embedding.Dim != 384 {
-		t.Fatalf("DefaultConfig embedding = %+v, want intfloat/multilingual-e5-small/384", cfg.Embedding)
+	if cfg.Embedding == nil || cfg.Embedding.Model != defaultModel.ID || cfg.Embedding.Dim != defaultModel.Dim {
+		t.Fatalf("DefaultConfig embedding = %+v, want %s/%d", cfg.Embedding, defaultModel.ID, defaultModel.Dim)
 	}
 	if cfg.Retrieval.TopK != DefaultTopK || cfg.Retrieval.ContextTokens != DefaultContextTokens {
 		t.Fatalf("DefaultConfig retrieval = %+v, want top_k=%d context_tokens=%d", cfg.Retrieval, DefaultTopK, DefaultContextTokens)
@@ -17,8 +20,8 @@ func TestDefaultConfigIsHybrid(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseConfig(DefaultConfigJSON()): %v", err)
 	}
-	if active := parsed.ActiveEmbedding(); active == nil || active.Model != "intfloat/multilingual-e5-small" || active.Dim != 384 {
-		t.Fatalf("DefaultConfigJSON embedding = %+v, want intfloat/multilingual-e5-small/384", active)
+	if active := parsed.ActiveEmbedding(); active == nil || active.Model != defaultModel.ID || active.Dim != defaultModel.Dim {
+		t.Fatalf("DefaultConfigJSON embedding = %+v, want %s/%d", active, defaultModel.ID, defaultModel.Dim)
 	}
 }
 

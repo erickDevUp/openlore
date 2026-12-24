@@ -10,6 +10,7 @@ import (
 	featureembeddings "openlore/internal/features/embeddings"
 	"openlore/internal/features/memory"
 	infraembeddings "openlore/internal/infra/embeddings"
+	"openlore/internal/modelregistry"
 )
 
 func newFakeEmbedder(t *testing.T, model string, dim int) *infraembeddings.FakeEmbedder {
@@ -34,8 +35,9 @@ func TestBankEmbeddingConfigUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetBank: %v", err)
 	}
-	if active := bank.Config.ActiveEmbedding(); active == nil || active.Model != featureembeddings.E5SmallModel || active.Dim != featureembeddings.E5SmallDim {
-		t.Fatalf("default ActiveEmbedding = %+v, want %s/%d", active, featureembeddings.E5SmallModel, featureembeddings.E5SmallDim)
+	defaultModel := modelregistry.Default()
+	if active := bank.Config.ActiveEmbedding(); active == nil || active.Model != defaultModel.ID || active.Dim != defaultModel.Dim {
+		t.Fatalf("default ActiveEmbedding = %+v, want %s/%d", active, defaultModel.ID, defaultModel.Dim)
 	}
 
 	if err := store.SetEmbeddingConfig(ctx, bankID, "fake-embedder", 4); err != nil {

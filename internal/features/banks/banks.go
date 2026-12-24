@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	featureembeddings "openlore/internal/features/embeddings"
+	"openlore/internal/modelregistry"
 )
 
 var (
@@ -62,13 +62,14 @@ func (c Config) Validate() error {
 }
 
 // DefaultConfig returns the config used when creating a new bank: hybrid
-// retrieval with the supported E5 model enabled. Existing banks keep their
-// stored config; lexical-only is the explicit --clear opt-out.
+// retrieval with the default registered model enabled. Existing banks keep
+// their stored config; lexical-only is the explicit --clear opt-out.
 func DefaultConfig() Config {
+	model := modelregistry.Default()
 	return Config{
 		Embedding: &EmbeddingConfig{
-			Model: featureembeddings.E5SmallModel,
-			Dim:   featureembeddings.E5SmallDim,
+			Model: model.ID,
+			Dim:   model.Dim,
 		},
 		Retrieval: RetrievalConfig{
 			TopK:          DefaultTopK,
@@ -80,7 +81,9 @@ func DefaultConfig() Config {
 func DefaultConfigJSON() string {
 	data, err := json.Marshal(DefaultConfig())
 	if err != nil {
-		return `{"embedding":{"model":"intfloat/multilingual-e5-small","dim":384},"retrieval":{"top_k":10,"context_tokens":800}}`
+		model := modelregistry.Default()
+		return fmt.Sprintf(`{"embedding":{"model":%q,"dim":%d},"retrieval":{"top_k":%d,"context_tokens":%d}}`,
+			model.ID, model.Dim, DefaultTopK, DefaultContextTokens)
 	}
 	return string(data)
 }

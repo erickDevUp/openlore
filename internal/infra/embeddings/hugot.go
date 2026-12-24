@@ -13,30 +13,21 @@ import (
 	"github.com/knights-analytics/hugot/pipelines"
 
 	featureembeddings "openlore/internal/features/embeddings"
-)
-
-const (
-	e5PassagePrefix = "passage: "
-	e5QueryPrefix   = "query: "
-
-	// ModelFileFP32 is the full-precision ONNX graph selected first.
-	ModelFileFP32 = "onnx/model.onnx"
-	// ModelFileQuantized is the int8 graph used as fallback when fp32 cannot be
-	// loaded within available memory.
-	ModelFileQuantized = "onnx/model_qint8_avx512_vnni.onnx"
-
-	modelPipelineName = "openlore-e5-small"
+	"openlore/internal/modelregistry"
 )
 
 var _ featureembeddings.Embedder = (*HugotEmbedder)(nil)
 
 // HugotConfig configures the pure-Go hugot embedder.
 type HugotConfig struct {
+	// Model selects a registered embedding model id. Empty uses the default
+	// descriptor.
+	Model string
 	// CacheDir overrides the model cache directory. Empty uses
 	// DefaultModelCacheDir.
 	CacheDir string
-	// ModelFile selects a single hub-relative ONNX graph. Empty tries
-	// ModelFileFP32 and falls back to ModelFileQuantized on load failure.
+	// ModelFile selects a single hub-relative ONNX graph. Empty tries the
+	// descriptor's ONNX candidates in order.
 	ModelFile string
 }
 
@@ -52,22 +43,26 @@ func DefaultModelCacheDir() (string, error) {
 	return filepath.Join(cache, "openlore", "models"), nil
 }
 
-// HugotEmbedder implements Embedder with hugot's pure-Go GoMLX backend and
-// intfloat/multilingual-e5-small.
+// HugotEmbedder implements Embedder with hugot's pure-Go GoMLX backend driven
+// by a model descriptor.
 type HugotEmbedder struct {
 	mu        sync.Mutex
+	desc      modelregistry.Descriptor
 	modelFile string
 	session   *hugot.Session
 	pipeline  *pipelines.FeatureExtractionPipeline
 	closed    bool
 }
 
-// NewHugotEmbedder resolves or downloads the model into the cache (never the
-// repository) and loads a GoMLX feature-extraction pipeline.
+// NewHugotEmbedder resolves the model descriptor, downloads the model into the
+// cache (never the repository) and loads a GoMLX feature-extraction pipeline.
 func NewHugotEmbedder(ctx context.Context, cfg HugotConfig) (*HugotEmbedder, error) {
+	desc, err := resolveDescriptor(cfg.Model)
+	if err != nil {
+		return nil, err
+	}
 	cacheDir := cfg.CacheDir
 	if strings.TrimSpace(cacheDir) == "" {
-		var err error
 		cacheDir, err = DefaultModelCacheDir()
 		if err != nil {
 			return nil, err
@@ -75,16 +70,9 @@ func NewHugotEmbedder(ctx context.Context, cfg HugotConfig) (*HugotEmbedder, err
 	}
 	cacheDir = filepath.Clean(cacheDir)
 
-	var candidates []string
-	if strings.TrimSpace(cfg.ModelFile) != "" {
-		candidates = []string{cfg.ModelFile}
-	} else {
-		candidates = []string{ModelFileFP32, ModelFileQuantized}
-	}
-
 	var errs []error
-	for _, modelFile := range candidates {
-		embedder, err := newHugotEmbedderWithFile(ctx, cacheDir, modelFile)
+	for _, modelFile := range modelCandidates(desc, cfg.ModelFile) {
+		embedder, err := newHugotEmbedderWithFile(ctx, desc, cacheDir, modelFile)
 		if err == nil {
 			return embedder, nil
 		}
@@ -93,14 +81,43 @@ func NewHugotEmbedder(ctx context.Context, cfg HugotConfig) (*HugotEmbedder, err
 			break
 		}
 	}
-	return nil, fmt.Errorf("embeddings: load %s: %w", featureembeddings.E5SmallModel, errors.Join(errs...))
+	return nil, fmt.Errorf("embeddings: load %s: %w", desc.ID, errors.Join(errs...))
 }
 
-func newHugotEmbedderWithFile(ctx context.Context, cacheDir, modelFile string) (*HugotEmbedder, error) {
+func resolveDescriptor(model string) (modelregistry.Descriptor, error) {
+	if strings.TrimSpace(model) == "" {
+		return modelregistry.Default(), nil
+	}
+	desc, err := modelregistry.Lookup(model)
+	if err != nil {
+		return modelregistry.Descriptor{}, fmt.Errorf("embeddings: %w", err)
+	}
+	return desc, nil
+}
+
+func modelCandidates(desc modelregistry.Descriptor, override string) []string {
+	if strings.TrimSpace(override) != "" {
+		return []string{override}
+	}
+	return append([]string(nil), desc.ONNXCandidates...)
+}
+
+func modelCacheDir(cacheDir, modelID string) string {
+	return filepath.Join(cacheDir, strings.ReplaceAll(modelID, "/", "_"))
+}
+
+func pipelineName(desc modelregistry.Descriptor) string {
+	if strings.TrimSpace(desc.PipelineName) != "" {
+		return desc.PipelineName
+	}
+	return "openlore-" + desc.ShortName()
+}
+
+func newHugotEmbedderWithFile(ctx context.Context, desc modelregistry.Descriptor, cacheDir, modelFile string) (*HugotEmbedder, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	modelDir := filepath.Join(cacheDir, strings.ReplaceAll(featureembeddings.E5SmallModel, "/", "_"))
+	modelDir := modelCacheDir(cacheDir, desc.ID)
 	present, err := modelFilesPresent(modelDir, modelFile)
 	if err != nil {
 		return nil, err
@@ -115,7 +132,10 @@ func newHugotEmbedderWithFile(ctx context.Context, cacheDir, modelFile string) (
 		opts.CacheDir = filepath.Join(cacheDir, "hub")
 		opts.MaxRetries = 2
 		opts.RetryInterval = 2
-		downloaded, err := hugot.DownloadModel(ctx, featureembeddings.E5SmallModel, cacheDir, opts)
+		if desc.Revision != "" {
+			opts.Branch = desc.Revision
+		}
+		downloaded, err := hugot.DownloadModel(ctx, desc.ID, cacheDir, opts)
 		if err != nil {
 			return nil, fmt.Errorf("download model: %w", err)
 		}
@@ -138,7 +158,7 @@ func newHugotEmbedderWithFile(ctx context.Context, cacheDir, modelFile string) (
 	}
 	config := hugot.FeatureExtractionConfig{
 		ModelPath:    modelDir,
-		Name:         modelPipelineName,
+		Name:         pipelineName(desc),
 		OnnxFilename: modelFile,
 	}
 	pipeline, err := session.NewPipeline(config)
@@ -147,6 +167,7 @@ func newHugotEmbedderWithFile(ctx context.Context, cacheDir, modelFile string) (
 		return nil, fmt.Errorf("create feature extraction pipeline: %w", err)
 	}
 	return &HugotEmbedder{
+		desc:      desc,
 		modelFile: modelFile,
 		session:   session,
 		pipeline:  pipeline,
@@ -178,30 +199,30 @@ func modelFilesPresent(modelDir, modelFile string) (bool, error) {
 	return true, nil
 }
 
-// Model returns the E5 model identifier stored in bank config.
-func (h *HugotEmbedder) Model() string { return featureembeddings.E5SmallModel }
+// Model returns the registered model identifier stored in bank config.
+func (h *HugotEmbedder) Model() string { return h.desc.ID }
 
-// Dim returns the E5-small embedding dimension.
-func (h *HugotEmbedder) Dim() int { return featureembeddings.E5SmallDim }
+// Dim returns the descriptor's embedding dimension.
+func (h *HugotEmbedder) Dim() int { return h.desc.Dim }
 
 // ModelFile reports the ONNX graph that was loaded.
 func (h *HugotEmbedder) ModelFile() string { return h.modelFile }
 
-// EmbedPassages embeds documents/chunks/memories with the "passage: " prefix.
+// EmbedPassages embeds documents/chunks/memories with the passage formatting.
 func (h *HugotEmbedder) EmbedPassages(ctx context.Context, texts []string) ([][]float32, error) {
-	return h.embedBatch(ctx, e5PassagePrefix, texts)
+	return h.embedBatch(ctx, false, texts)
 }
 
-// EmbedQuery embeds a query with the "query: " prefix.
+// EmbedQuery embeds a query with the query formatting.
 func (h *HugotEmbedder) EmbedQuery(ctx context.Context, text string) ([]float32, error) {
-	vectors, err := h.embedBatch(ctx, e5QueryPrefix, []string{text})
+	vectors, err := h.embedBatch(ctx, true, []string{text})
 	if err != nil {
 		return nil, err
 	}
 	return vectors[0], nil
 }
 
-func (h *HugotEmbedder) embedBatch(ctx context.Context, prefix string, texts []string) ([][]float32, error) {
+func (h *HugotEmbedder) embedBatch(ctx context.Context, query bool, texts []string) ([][]float32, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -210,7 +231,11 @@ func (h *HugotEmbedder) embedBatch(ctx context.Context, prefix string, texts []s
 	}
 	inputs := make([]string, len(texts))
 	for i, text := range texts {
-		inputs[i] = prefix + text
+		if query {
+			inputs[i] = h.desc.FormatQuery(text)
+		} else {
+			inputs[i] = h.desc.FormatPassage(text)
+		}
 	}
 
 	h.mu.Lock()
@@ -218,28 +243,94 @@ func (h *HugotEmbedder) embedBatch(ctx context.Context, prefix string, texts []s
 	if h.closed || h.pipeline == nil {
 		return nil, errors.New("embeddings: hugot embedder is closed")
 	}
-	output, err := h.pipeline.RunPipeline(ctx, inputs)
-	if err != nil {
-		return nil, fmt.Errorf("embeddings: hugot inference: %w", err)
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	if output == nil || len(output.Embeddings) != len(texts) {
-		count := 0
-		if output != nil {
-			count = len(output.Embeddings)
+	switch h.desc.Pooling {
+	case modelregistry.PoolingMean:
+		output, err := h.pipeline.RunPipeline(ctx, inputs)
+		if err != nil {
+			return nil, fmt.Errorf("embeddings: hugot inference: %w", err)
 		}
-		return nil, fmt.Errorf("%w: got %d embeddings for %d texts", featureembeddings.ErrInvalidVector, count, len(texts))
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if output == nil {
+			return nil, fmt.Errorf("%w: got 0 embeddings for %d texts", featureembeddings.ErrInvalidVector, len(texts))
+		}
+		return h.finishVectors(output.Embeddings, len(texts))
+	case modelregistry.PoolingCLS, modelregistry.PoolingLastToken:
+		raw, err := h.pipeline.RunRaw(ctx, inputs)
+		if err != nil {
+			return nil, fmt.Errorf("embeddings: hugot inference: %w", err)
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		pooled, err := h.poolRaw(raw, inputs)
+		if err != nil {
+			return nil, err
+		}
+		return h.finishVectors(pooled, len(texts))
+	default:
+		return nil, fmt.Errorf("embeddings: model %s: unsupported pooling %q", h.desc.ID, h.desc.Pooling)
 	}
-	vectors := make([][]float32, len(texts))
-	for i, raw := range output.Embeddings {
-		if len(raw) != featureembeddings.E5SmallDim {
+}
+
+func (h *HugotEmbedder) poolRaw(raw *pipelines.RawFeatureOutput, inputs []string) ([][]float32, error) {
+	if raw == nil {
+		return nil, fmt.Errorf("%w: got no raw features for %d texts", featureembeddings.ErrInvalidVector, len(inputs))
+	}
+	switch {
+	case raw.HiddenStates != nil:
+		if len(raw.HiddenStates) != len(inputs) {
+			return nil, fmt.Errorf("%w: got %d raw feature rows for %d texts", featureembeddings.ErrInvalidVector, len(raw.HiddenStates), len(inputs))
+		}
+		pooled := make([][]float32, len(inputs))
+		for i, tokens := range raw.HiddenStates {
+			length, err := h.inputTokenLength(inputs[i])
+			if err != nil {
+				return nil, err
+			}
+			vec, err := poolTokens(tokens, length, h.desc.Pooling)
+			if err != nil {
+				return nil, fmt.Errorf("embeddings: vector %d: %w", i, err)
+			}
+			pooled[i] = vec
+		}
+		return pooled, nil
+	case raw.Embeddings != nil:
+		if len(raw.Embeddings) != len(inputs) {
+			return nil, fmt.Errorf("%w: got %d embeddings for %d texts", featureembeddings.ErrInvalidVector, len(raw.Embeddings), len(inputs))
+		}
+		return raw.Embeddings, nil
+	default:
+		return nil, fmt.Errorf("%w: model %s returned no features", featureembeddings.ErrInvalidVector, h.desc.ID)
+	}
+}
+
+func (h *HugotEmbedder) inputTokenLength(input string) (int, error) {
+	if h.pipeline == nil || h.pipeline.Model == nil || h.pipeline.Model.Tokenizer == nil ||
+		h.pipeline.Model.Tokenizer.GoTokenizer == nil || h.pipeline.Model.Tokenizer.GoTokenizer.Tokenizer == nil {
+		return 0, errors.New("embeddings: hugot tokenizer unavailable")
+	}
+	tk := h.pipeline.Model.Tokenizer
+	length := len(tk.GoTokenizer.Tokenizer.Encode(input))
+	if max := tk.MaxAllowedTokens; max > 0 && length > max {
+		length = max
+	}
+	return length, nil
+}
+
+func (h *HugotEmbedder) finishVectors(raw [][]float32, wantCount int) ([][]float32, error) {
+	if len(raw) != wantCount {
+		return nil, fmt.Errorf("%w: got %d embeddings for %d texts", featureembeddings.ErrInvalidVector, len(raw), wantCount)
+	}
+	vectors := make([][]float32, len(raw))
+	for i, value := range raw {
+		if len(value) != h.desc.Dim {
 			return nil, fmt.Errorf("%w: vector %d length %d, want %d",
-				featureembeddings.ErrInvalidVector, i, len(raw), featureembeddings.E5SmallDim)
+				featureembeddings.ErrInvalidVector, i, len(value), h.desc.Dim)
 		}
-		vec := featureembeddings.Normalize(raw)
-		if err := featureembeddings.ValidateVector(vec, featureembeddings.E5SmallDim); err != nil {
+		vec := featureembeddings.Normalize(value)
+		if err := featureembeddings.ValidateVector(vec, h.desc.Dim); err != nil {
 			return nil, fmt.Errorf("embeddings: vector %d: %w", i, err)
 		}
 		vectors[i] = vec

@@ -14,6 +14,7 @@ import (
 	"openlore/internal/features/banks"
 	"openlore/internal/features/events"
 	"openlore/internal/features/tags"
+	"openlore/internal/modelregistry"
 )
 
 func setupStore(t *testing.T) (*Store, *sql.DB) {
@@ -74,8 +75,9 @@ func TestEnsureBankCreatesWithDefaultsAndGetBank(t *testing.T) {
 	if bank.Config.Retrieval.TopK != 10 || bank.Config.Retrieval.ContextTokens != 800 {
 		t.Fatalf("default retrieval config = %+v, want top_k=10 context_tokens=800", bank.Config.Retrieval)
 	}
-	if bank.Config.Embedding == nil || bank.Config.Embedding.Model != "intfloat/multilingual-e5-small" || bank.Config.Embedding.Dim != 384 {
-		t.Fatalf("default embedding config = %+v, want intfloat/multilingual-e5-small/384", bank.Config.Embedding)
+	defaultModel := modelregistry.Default()
+	if bank.Config.Embedding == nil || bank.Config.Embedding.Model != defaultModel.ID || bank.Config.Embedding.Dim != defaultModel.Dim {
+		t.Fatalf("default embedding config = %+v, want %s/%d", bank.Config.Embedding, defaultModel.ID, defaultModel.Dim)
 	}
 	if bank.CreatedAt.IsZero() || bank.CreatedAt.Location() != time.UTC {
 		t.Fatalf("CreatedAt = %v, want non-zero UTC", bank.CreatedAt)

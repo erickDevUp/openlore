@@ -11,6 +11,7 @@ import (
 
 	featureembeddings "openlore/internal/features/embeddings"
 	infraembeddings "openlore/internal/infra/embeddings"
+	"openlore/internal/modelregistry"
 )
 
 func TestModelPullWithFakeLoader(t *testing.T) {
@@ -19,11 +20,12 @@ func TestModelPullWithFakeLoader(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "must-not-be-created.db")
 	t.Setenv("OPENLORE_DB", dbPath)
 
+	defaultModel := modelregistry.Default()
 	var gotCacheDir string
 	closed := false
-	loader := func(_ context.Context, dir string) (featureembeddings.Embedder, func() error, error) {
+	loader := func(_ context.Context, dir, model string) (featureembeddings.Embedder, func() error, error) {
 		gotCacheDir = dir
-		fake, err := infraembeddings.NewFakeEmbedder(featureembeddings.E5SmallModel, featureembeddings.E5SmallDim)
+		fake, err := infraembeddings.NewFakeEmbedder(model, defaultModel.Dim)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -35,7 +37,7 @@ func TestModelPullWithFakeLoader(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("model pull exit = %d, stderr=%q", code, stderr.String())
 	}
-	wantOut := "openlore: model intfloat/multilingual-e5-small ready in " + filepath.Clean(cacheDir) + "\n"
+	wantOut := "openlore: model " + defaultModel.ID + " ready in " + filepath.Clean(cacheDir) + "\n"
 	if stdout.String() != wantOut {
 		t.Fatalf("model pull stdout = %q, want %q", stdout.String(), wantOut)
 	}
@@ -56,7 +58,7 @@ func TestModelPullWithFakeLoader(t *testing.T) {
 func TestModelPullFailureIsNonZeroAndClear(t *testing.T) {
 	cacheDir := filepath.Join(t.TempDir(), "model-cache")
 	t.Setenv("OPENLORE_MODEL_CACHE", cacheDir)
-	loader := func(context.Context, string) (featureembeddings.Embedder, func() error, error) {
+	loader := func(context.Context, string, string) (featureembeddings.Embedder, func() error, error) {
 		return nil, nil, errors.New("injected model pull failure")
 	}
 	var stdout, stderr bytes.Buffer
@@ -89,7 +91,7 @@ func TestModelCLIHelpAndArgs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("model pull --help failed: %v\n%s", err, pullHelp)
 	}
-	for _, want := range []string{"openlore model pull", "OPENLORE_MODEL_CACHE", "~/.cache/openlore/models", "intfloat/multilingual-e5-small", "Touches no database"} {
+	for _, want := range []string{"openlore model pull", "OPENLORE_MODEL_CACHE", "~/.cache/openlore/models", modelregistry.Default().ID, "Touches no database"} {
 		if !strings.Contains(pullHelp, want) {
 			t.Errorf("model pull help missing %q:\n%s", want, pullHelp)
 		}
@@ -115,7 +117,7 @@ func TestModelPullRealModelSmoke(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DefaultModelCacheDir: %v", err)
 	}
-	want := "openlore: model intfloat/multilingual-e5-small ready in " + filepath.Clean(cacheDir) + "\n"
+	want := "openlore: model " + modelregistry.Default().ID + " ready in " + filepath.Clean(cacheDir) + "\n"
 	if stdout.String() != want {
 		t.Fatalf("real model pull stdout = %q, want %q", stdout.String(), want)
 	}
