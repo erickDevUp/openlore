@@ -264,7 +264,8 @@ binary SHA-256 and dataset SHA-256.
 Lexical-only preliminary A/B runs use `--lexical-only` (no embedding model
 loaded) and are a separate diagnostic mode; they are listed in their own table
 in the [lexical-only A/B eval](#lexical-only-ab-eval-preliminary-diagnostic)
-section below and are not mixed with the hybrid rows above.
+and [query-writer comparison](#query-writer-model-comparison-upstage-solar-mini-vs-kilo-auto-lexical-only-preliminary)
+sections below and are not mixed with the hybrid rows above.
 
 v1 baseline details: 10 conversations, 5,882 turns ingested, 1,536/1,540
 questions scored (4 excluded), 4 unresolved evidence tokens; runtime 1258.82 s
@@ -439,6 +440,84 @@ is a no-op on raw questions, and A+B is essentially B. This is a preliminary
 diagnostic, not the normal/hybrid configuration; latency numbers are host/load
 dependent and lower for B because shorter queries run faster. Existing
 v2/Engram/v3 and hybrid A/B reports remain immutable.
+
+## Query-writer model comparison: upstage solar mini vs kilo-auto (lexical-only, preliminary)
+
+This is a separate lexical-only query-writer comparison using the same
+`--lexical-only` mode, binaries, 10 conversations, 1,531-question
+complete-evidence set, 1,536-question ranking set, 9 exclusions, exact
+Qwen3-0.6B tokenizer, `top_k=10`, `limit=100` and 2x2 arms as the lexical-only
+A/B eval above. It differs only in the frozen query-writer model: the previous
+runs used `testdata/locomo-v2-ab-queries.json` (sha256
+`092364f98d9ba03c349ced5f7f194f9668ef26aa2652f38c235d804fb22aeca5`, model
+`kilo/kilo-auto/free`), while these runs use the new
+[`testdata/locomo-v2-ab-queries-upstage-solar-mini-4-5-free.json`](testdata/locomo-v2-ab-queries-upstage-solar-mini-4-5-free.json)
+(sha256 `1ae68c1c3f999f5e537a19bd88bc82b7eda4e231604fea345f3a1b120289b328`,
+1,540 entries, 0 fallbacks, model `kilo/upstage/solar-mini-4-5-free`, generated
+2026-12-24T18:25:38Z, same prompt template sha256
+`6b9809e43961bb858a540cdd1845ad105d2f22d1b41533dbd4e9ad44333bfb2a`). The new
+file has exactly the same 1,540 `(sample_id, qa_index, question_sha256)` keys
+in the same order as the previous file (no missing, duplicate or changed
+entries); the previous file was not touched. Model selection came from a fixed
+30-question probe (`conv-26:0..29`, batch 30): `kilo/upstage/solar-mini-4-5-free`
+was the fastest successful concrete model (9.00 s total, 30/30 valid, 0
+retries, high quality: preserves names, dates/numbers, proper nouns and quoted
+phrase, no invented facts, max 5 words) and beat the `kilo/kilo-auto/free`
+reference on retention (auto dropped `4 years` and part of the quoted title);
+models that leaked `counseling` into conv-26:13 and slow/timeout models were
+rejected. The Kilo key was passed only as a process environment variable and is
+not in the repo or logs.
+
+Baseline-L/B-L used the v2 base binary
+(`0b75c8d69608bc4263128af903234d55115d4287f71f9c3b6eac0d1f87396df8`);
+A-L/A+B-L used the v2+A binary
+(`ad510b6a0f31cc36f2a27d88997a18198e2899e3888c1728ff2dec74dc586036`); all four
+used the existing harness binary
+(`3b804bf9ec897ff67fb8b2ee917bb2daf6bdd9b00c4bfeb4155250d065954dd3`, no
+rebuild) and ran sequentially on the same host (`GOMAXPROCS=2`). Every report
+records `retrieval_mode: lexical-only`, `lexical_only: true`, the lexical-only
+model/bank mode and the preliminary-mode note; B-L/A+B-L also record
+`query_mode: frozen-json` with the new file's path, sha256 and model.
+
+| Run | Query-writer | Engine | Query input | five / short / long (out of 1,531) | R@1 | R@3 | R@10 | MRR | nDCG@10 | Runtime | Search p50 / p95 (mean) ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| baseline-L (previous) | — | v2 base | raw question | 598 (39.06%) / 732 (47.81%) / 857 (55.98%) | 0.2292 | 0.3698 | 0.4948 | 0.3458 | 0.3674 | 21.87 s | 5.195 / 8.228 (5.351) |
+| baseline-L (new) | — | v2 base | raw question | 598 (39.06%) / 732 (47.81%) / 857 (55.98%) | 0.2292 | 0.3698 | 0.4948 | 0.3458 | 0.3674 | 20.91 s | 5.393 / 8.323 (5.508) |
+| A-L (previous) | — | v2+A | raw question | 598 (39.06%) / 732 (47.81%) / 857 (55.98%) | 0.2292 | 0.3698 | 0.4948 | 0.3458 | 0.3674 | 30.57 s | 6.235 / 11.402 (6.688) |
+| A-L (new) | — | v2+A | raw question | 598 (39.06%) / 732 (47.81%) / 857 (55.98%) | 0.2292 | 0.3698 | 0.4948 | 0.3458 | 0.3674 | 31.88 s | 6.131 / 9.689 (6.301) |
+| B-L (previous) | kilo-auto | v2 base | frozen keyword JSON (previous) | 611 (39.91%) / 734 (47.94%) / 827 (54.02%) | 0.2339 | 0.3765 | 0.5073 | 0.3572 | 0.3783 | 21.30 s | 2.200 / 4.483 (2.424) |
+| B-L (new) | solar-mini | v2 base | frozen keyword JSON (new) | 620 (40.50%) / 754 (49.25%) / 842 (55.00%) | 0.2353 | 0.3766 | 0.5149 | 0.3599 | 0.3825 | 19.33 s | 2.343 / 4.413 (2.497) |
+| A+B-L (previous) | kilo-auto | v2+A | frozen keyword JSON (previous) | 611 (39.91%) / 734 (47.94%) / 827 (54.02%) | 0.2339 | 0.3765 | 0.5071 | 0.3571 | 0.3782 | 23.08 s | 2.957 / 5.973 (3.211) |
+| A+B-L (new) | solar-mini | v2+A | frozen keyword JSON (new) | 620 (40.50%) / 754 (49.25%) / 842 (55.00%) | 0.2353 | 0.3766 | 0.5147 | 0.3596 | 0.3822 | 21.23 s | 3.405 / 7.327 (3.838) |
+
+New reports: `locomo-retrieval-v2-lexical-qw-upstage-solar-mini-4-5-free-{baseline,a,b,ab}.{json,md}`
+in [`reports/`](reports/); the previous lexical-only reports
+(`locomo-retrieval-v2-lexical-ab-{baseline,a,b,ab}.{json,md}`) remain
+untouched. Deltas and reading (compare within lexical-only mode only; do not
+mix these numbers with the hybrid table above): the new baseline-L and A-L
+reproduce the previous raw-question baseline exactly (0 CE and 0 ranking
+delta; A-L is still a no-op on raw questions). **New B-L vs new baseline-L**
+raises five by +22 (+1.44 pp), short by +22 (+1.44 pp), and ranking by +0.0061
+R@1 / +0.0068 R@3 / +0.0201 R@10 / +0.0141 MRR / +0.0151 nDCG@10, while long
+CE drops by −15 (−0.98 pp). By category, gains come from multi-hop
+(9→14 / 18→27 / 35→40), temporal (153→179 / 189→204 / 213→221) and
+open-domain five/short (9→16 / 16→17), while single-hop drops (427→411 /
+509→506 / 588→563) and open-domain long drops slightly (21→18). **New A+B-L**
+changes no CE hits vs new B-L and changes ranking only by −0.0002 R@10,
+−0.0003 MRR, −0.0003 nDCG@10, like the previous A+B pattern. **New writer vs
+previous kilo-auto writer**: new B-L improves on old B-L by +9 five (+0.59 pp),
++20 short (+1.31 pp), +15 long (+0.98 pp) and by +0.0014 R@1 / +0.0002 R@3 /
++0.0076 R@10 / +0.0026 MRR / +0.0042 nDCG@10; new A+B-L improves over old
+A+B-L by the same +9/+20/+15 CE hits and +0.0014 R@1 / +0.0002 R@3 / +0.0076
+R@10 / +0.0024 MRR / +0.0041 nDCG@10. By category, new vs old B-L gains are
+concentrated in single-hop (+9 / +15 / +12), with multi-hop (+2 / +2 / +1) and
+temporal short/long (+4 / +3, five −1), while open-domain is −1 at every
+cutoff. Relative to raw questions the new writer still lowers long CE (−15)
+but less than the previous writer did (−30), and raises five/short more. This
+is a preliminary lexical-only diagnostic, not the normal/hybrid configuration;
+latency numbers are host/load dependent and shorter keyword queries run faster.
+Existing v2/Engram/v3, hybrid A/B, previous lexical-only A/B reports and the
+previous frozen query file remain immutable.
 
 ## Engram comparison run
 
