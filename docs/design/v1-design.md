@@ -22,8 +22,8 @@ binary):
 
 - `openlore mcp` — servidor MCP por stdio (interfaz principal de agentes).
 - `openlore kb import <archivo|carpeta>` — carga manual de KB (operador).
-- `openlore bank set-embedding [--db <path>] [--bank <name|id>] [--clear]` — enables the supported embedding config and reindexes the bank, or clears it: lexical-only (no model). New banks already default to hybrid.
-- `openlore model pull` — forces e5-small download+load into the model cache (`OPENLORE_MODEL_CACHE` or `~/.cache/openlore/models`), touches no DB, and prints the cache path/ready line; used by installer prefetch.
+- `openlore bank set-embedding [--db <path>] [--bank <name|id>] [--model <id>] [--clear]` — enables a registered embedding config (default descriptor) and reindexes the bank, or clears it: lexical-only (no model). New banks already default to hybrid.
+- `openlore model pull [--model <id>]` — forces download+load of a registered model (default e5-small) into the model cache (`OPENLORE_MODEL_CACHE` or `~/.cache/openlore/models`), touches no DB, and prints the cache path/ready line; used by installer prefetch.
 - `openlore migrate` — migraciones embebidas (`embed.FS`).
 - `openlore --version` — prints `openlore <version>` (`dev` by default; release builds inject the version with `-ldflags "-s -w -X main.version=<version>"`).
 - `openlore-evals` — runner de evals retrieval-only A/B/C (dataset v1.1 actual, reportes JSON/Markdown).
@@ -35,7 +35,8 @@ cmd/openlore/          CLI: migrate, kb import, bank set-embedding, model pull, 
 cmd/openlore-evals/    runner de evals A/B/C
 internal/features/     banks, embeddings, events, knowledge, memory, tags
 internal/mcp/          protocolo JSON-RPC 2.0 stdio + tools V1
-internal/infra/        embeddings (hugot), sqlite (driver pure-Go + migraciones)
+internal/modelregistry/ descriptores de modelos de embeddings (registry)
+internal/infra/        embeddings (hugot genérico), sqlite (driver pure-Go + migraciones)
 internal/evals/        datasets/ (v1.1 actual, v1 archivo), reports/, README
 docs/                  plan/, design/
 ```
@@ -67,14 +68,18 @@ New banks default to hybrid retrieval: `banks.DefaultConfig()` includes
 creates new banks with active embeddings. Existing banks keep their stored
 config; a stored nil/absent `embedding` remains lexical-only until
 `openlore bank set-embedding` is run once. `openlore bank set-embedding --clear`
-is the explicit lexical-only (no model) opt-out. En V1 el único id de modelo
-aceptado es `intfloat/multilingual-e5-small` con `dim: 384`; el shorthand
-`multilingual-e5-small` u otro id/dim se rechaza al iniciar MCP/`kb import`.
+is the explicit lexical-only (no model) opt-out. Los modelos soportados son
+descriptores en `internal/modelregistry`; el default es
+`intfloat/multilingual-e5-small` con `dim: 384`, y existe un segundo descriptor
+registrado (`ibm-granite/granite-embedding-97m-multilingual-r2`, dim 384).
+`--model <id>` selecciona un descriptor registrado; un id no registrado o un
+dim que no coincide con el descriptor se rechaza al iniciar MCP/`kb import`.
 `extractor`/`ontology` son V1.5 (se ignoran en V1).
 
 Operators enable or clear an existing bank's embedding config with
 `openlore bank set-embedding` (`--clear` -> lexical-only (no model)). Enabling
-loads the embedder first, activates `intfloat/multilingual-e5-small` (dim 384),
+loads the embedder first, activates the selected/default registered model
+(default `intfloat/multilingual-e5-small`, dim 384),
 and reindexes active memories plus KB chunks; if loading or reindexing fails,
 the previous config is restored (all-or-nothing). Existing embedding rows are
 ignored after `--clear` until re-enabled, which reindexes again. The model cache
@@ -197,8 +202,9 @@ una transacción. Sin OCR, PDFs ni conectores en V1.
 
 Resuelto en V1:
 
-- Modelo de embeddings: `intfloat/multilingual-e5-small` (dim 384) pure-Go con
-  hugot/GoMLX; único id aceptado en V1 (ver §3).
+- Modelo de embeddings: default `intfloat/multilingual-e5-small` (dim 384)
+  pure-Go con hugot/GoMLX; los modelos soportados son descriptores en
+  `internal/modelregistry` y `--model <id>` selecciona otro registrado (ver §3).
 - Dataset y métricas de evals: dataset v1.1 actual
   (`internal/evals/datasets/v1.1/cases.jsonl`) con pools expandidos; Recall@1/3/10, MRR
   y nDCG@10; baseline v1.1 en `internal/evals/reports/v1.1-baseline.{json,md}`; v1 queda

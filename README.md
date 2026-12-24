@@ -115,10 +115,10 @@ openlore kb import [--db <path>] [--bank <name>] <file|dir>
                                                 # env OPENLORE_BANK, default bank "default"
 
 # Enable hybrid retrieval on an existing/legacy bank, or opt out to lexical-only
-openlore bank set-embedding [--db <path>] [--bank <name|id>] [--clear]
+openlore bank set-embedding [--db <path>] [--bank <name|id>] [--model <id>] [--clear]
 
-# Prefetch/load the embedding model into the cache (touches no database)
-openlore model pull
+# Prefetch/load a registered embedding model into the cache (touches no database)
+openlore model pull [--model <id>]
 
 # MCP server over stdio (JSON-RPC 2.0, 8 tools)
 openlore mcp [--db <path>] [--bank <name|id>]   # env OPENLORE_DB, OPENLORE_BANK
@@ -136,7 +136,7 @@ openlore-bench locomo | locomo-v2 | locomo-engram [flags]
 
 ## Hybrid retrieval and embeddings
 
-New banks created by `mcp`, `kb import` or `bank set-embedding` default to hybrid retrieval: FTS5/BM25 plus `intfloat/multilingual-e5-small` (dim 384, the only accepted pair in v0.1.0). Existing banks keep their stored config; a legacy bank without an embedding config stays lexical-only until you run `openlore bank set-embedding` once.
+New banks created by `mcp`, `kb import` or `bank set-embedding` default to hybrid retrieval: FTS5/BM25 plus `intfloat/multilingual-e5-small` (dim 384, the default registered model in v0.1.0). Embedding models are described in a registry (`internal/modelregistry`); `bank set-embedding --model <id>` and `model pull --model <id>` accept any registered id (for example `ibm-granite/granite-embedding-97m-multilingual-r2`), and a bank declaring an unregistered model fails at startup with a clear error. Existing banks keep their stored config; a legacy bank without an embedding config stays lexical-only until you run `openlore bank set-embedding` once.
 
 ```sh
 openlore bank set-embedding --db ./openlore.db --bank default
@@ -148,9 +148,9 @@ openlore bank set-embedding --db ./openlore.db --bank default --clear
 
 - Flags `--db` and `--bank` override `OPENLORE_DB` and `OPENLORE_BANK`. The command applies migrations and resolves the bank the same way `mcp` does.
 - All-or-nothing: the embedder loads before the config is activated, then active memories and KB chunks are reindexed. On failure the previous config is restored and the command exits non-zero.
-- Model cache: `OPENLORE_MODEL_CACHE` or `os.UserCacheDir()/openlore/models` (`~/.cache/openlore/models` on Linux, `~/Library/Caches/openlore/models` on macOS, `%LocalAppData%\openlore\models` on Windows), never the repository. The first load downloads about 470 MB of ONNX and tokenizer files. Inference is pure-Go GoMLX in-process, so loading the model and embedding large banks has noticeable startup and RAM cost. A lexical-only bank never loads the model and never touches the cache.
+- Model cache: `OPENLORE_MODEL_CACHE` or `os.UserCacheDir()/openlore/models` (`~/.cache/openlore/models` on Linux, `~/Library/Caches/openlore/models` on macOS, `%LocalAppData%\openlore\models` on Windows), never the repository. The first load downloads the model's ONNX and tokenizer files (about 470 MB for the default model). Inference is pure-Go GoMLX in-process, so loading the model and embedding large banks has noticeable startup and RAM cost. A lexical-only bank never loads the model and never touches the cache.
 - If a bank has an active embedding config and the model cannot be loaded or downloaded at startup, the error mentions the opt-out `openlore bank set-embedding --clear`.
-- `openlore model pull` forces the download and load into the cache, touches no database and prints `openlore: model intfloat/multilingual-e5-small ready in <dir>`.
+- `openlore model pull [--model <id>]` forces the download and load into the cache, touches no database and prints `openlore: model intfloat/multilingual-e5-small ready in <dir>` for the default model.
 - No approximate index in v0.1.0: vector search is an exact scan in Go, fused with FTS5 ranks by reciprocal rank fusion (RRF).
 
 ## Evals

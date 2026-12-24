@@ -35,8 +35,10 @@ cmd/openlore (CLI + MCP entrypoint)
 
 - Retrieval = lexical FTS5 BM25 branch + optional semantic cosine branch,
   combined with reciprocal rank fusion (RRF). Bank config controls
-  `top_k`, `context_tokens`, and the embedding model; the model cache lives
-  outside the repo (`OPENLORE_MODEL_CACHE`, else the user cache).
+  `top_k`, `context_tokens`, and the embedding model; supported models are
+  descriptors in `internal/modelregistry` (default stays
+  `intfloat/multilingual-e5-small` until the owner decides), and the model
+  cache lives outside the repo (`OPENLORE_MODEL_CACHE`, else the user cache).
 - Evals: `cmd/openlore-evals` + `internal/evals`, with co-located
   `datasets/` and `reports/`. Retrieval-only systems A (no memory),
   B (FTS5 only), C (hybrid); see `internal/evals/README.md`.
@@ -55,7 +57,8 @@ cmd/openlore (CLI + MCP entrypoint)
 | `internal/mcp/` | MCP protocol/server; `tools.go` is the tool-contract source of truth |
 | `internal/features/` | Domain features: `banks`, `memory`, `knowledge`, `events`, `tags`, `embeddings` |
 | `internal/infra/sqlite/` | SQLite store, queries, FTS helpers, `migrations/` |
-| `internal/infra/embeddings/` | Hugot embedder (`hugot.go`) and deterministic fake for tests |
+| `internal/infra/embeddings/` | Generic Hugot embedder driven by model descriptors (`hugot.go`) and deterministic fake for tests |
+| `internal/modelregistry/` | Supported embedding model descriptors (id, dims, pooling, prefixes, ONNX candidates, max tokens) |
 | `internal/evals/` | Eval runner/metrics/reports code, `README.md` |
 | `internal/evals/datasets/` | Committed eval datasets (`v1/`, `v1.1/`, `beauty-kb/`) |
 | `internal/evals/reports/` | Committed baseline reports (`v1-baseline.*`, `v1.1-baseline.*`) |

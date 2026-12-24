@@ -39,16 +39,17 @@ Diagrama editable: `db-model.excalidraw` · Render: `db-model.png`
   detalladas (incluido `memory_search`, `memory_read` y `memory_get_context`)
   están en `docs/design/v1-design.md` §7.
 - **`banks.config_json`:** implementado en `internal/features/banks` e
-  `internal/infra/sqlite`. V1 admite `embedding` opcional con único modelo
-  aceptado `intfloat/multilingual-e5-small` (dim 384; shorthand/otro id se
+  `internal/infra/sqlite`. V1 admite `embedding` opcional con un modelo
+  registrado en `internal/modelregistry` (default `intfloat/multilingual-e5-small`,
+  dim 384; un id no registrado o un dim que no coincide con el descriptor se
   rechaza al iniciar MCP o `kb import`) y `retrieval` (`top_k=10`,
   `context_tokens=800` por defecto). `extractor`/`ontology` son V1.5 y se
-  ignoran en V1. `openlore bank set-embedding` sets the supported embedding
-  config and reindexes active memories + KB chunks (restoring the previous
-  config on failure); `--clear` sets `embedding` to nil (lexical-only (no
-  model)) and existing embedding rows are ignored until re-enabled. New banks
-  default to `intfloat/multilingual-e5-small` (dim 384); old banks with nil
-  embedding become hybrid only after running `openlore bank set-embedding`
+  ignoran en V1. `openlore bank set-embedding` sets the selected registered
+  embedding config and reindexes active memories + KB chunks (restoring the
+  previous config on failure); `--clear` sets `embedding` to nil (lexical-only
+  (no model)) and existing embedding rows are ignored until re-enabled. New
+  banks default to `intfloat/multilingual-e5-small` (dim 384); old banks with
+  nil embedding become hybrid only after running `openlore bank set-embedding`
   once. Referencia: `docs/design/v1-design.md` §3.
 - **Evals:** implementadas y documentadas en `internal/evals/README.md`; baseline
   actual v1.1 en `internal/evals/reports/v1.1-baseline.{json,md}` con Recall@1/3/10,

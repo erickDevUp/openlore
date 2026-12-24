@@ -40,9 +40,9 @@ Configurar el cliente MCP para lanzar el binario local:
 Embeddings are configured per bank from the CLI, not from MCP tools:
 
 ```sh
-openlore bank set-embedding [--db <path>] [--bank <name|id>]
+openlore bank set-embedding [--db <path>] [--bank <name|id>] [--model <id>]
 openlore bank set-embedding [--db <path>] [--bank <name|id>] --clear
-openlore model pull
+openlore model pull [--model <id>]
 openlore --version
 ```
 
@@ -53,8 +53,13 @@ openlore --version
 - `--db` / `--bank` override `OPENLORE_DB` / `OPENLORE_BANK` (defaults:
   `./openlore.db` and bank `"default"`). The command applies migrations and
   resolves the bank like `mcp` (existing id/name, else creates it).
-- The only supported embedding pair is `intfloat/multilingual-e5-small`
-  (dim 384); there are no model/dim flags.
+- Supported models come from the descriptor registry; the default is
+  `intfloat/multilingual-e5-small` (dim 384, mean pooling, query/passage
+  prefixes). A registered non-default model (for example
+  `ibm-granite/granite-embedding-97m-multilingual-r2`, dim 384, CLS pooling)
+  can be selected with `--model <id>` on `bank set-embedding` and
+  `model pull`. A bank declaring an unregistered model or a mismatched dim
+  fails at startup with a clear error.
 - Enabling loads the embedder first, activates the config, then reindexes
   active memories and KB chunks (all-or-nothing: if reindexing fails, the
   previous embedding config is restored and the command exits non-zero). On
