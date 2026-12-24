@@ -20,6 +20,7 @@ type FrozenQueryGenerator struct {
 	PromptSHA256  string `json:"prompt_sha256"`
 	GeneratedAt   string `json:"generated_at"`
 	FallbackCount int    `json:"fallback_count"`
+	Note          string `json:"note,omitempty"`
 }
 
 // FrozenQueryEntry is one frozen query for a non-adversarial LoCoMo question.
@@ -51,6 +52,7 @@ type QueriesJSONMeta struct {
 	PromptSHA256  string `json:"prompt_sha256"`
 	GeneratedAt   string `json:"generated_at"`
 	FallbackCount int    `json:"fallback_count"`
+	Note          string `json:"note,omitempty"`
 }
 
 type frozenQueryKey struct {
@@ -171,6 +173,7 @@ func LoadFrozenQueries(path, datasetSHA256 string, dataset *Dataset) (*FrozenQue
 		PromptSHA256:  file.Generator.PromptSHA256,
 		GeneratedAt:   file.Generator.GeneratedAt,
 		FallbackCount: fallbacks,
+		Note:          file.Generator.Note,
 	}
 	return &FrozenQueries{meta: meta, byKey: byKey}, nil
 }

@@ -256,8 +256,12 @@ func RenderMarkdownV2(report *V2Report) string {
 	fmt.Fprintf(&b, "- Query mode: `%s`", meta.QueryMode)
 	if meta.QueriesJSON != nil {
 		q := meta.QueriesJSON
-		fmt.Fprintf(&b, " (`%s`, sha256 `%s`, %d entries, model `%s`, prompt sha256 `%s`, generated `%s`, fallbacks %d)",
+		fmt.Fprintf(&b, " (`%s`, sha256 `%s`, %d entries, model `%s`, prompt sha256 `%s`, generated `%s`, fallbacks %d",
 			q.Path, q.SHA256, q.Entries, q.Model, q.PromptSHA256, q.GeneratedAt, q.FallbackCount)
+		if q.Note != "" {
+			fmt.Fprintf(&b, ", note %s", q.Note)
+		}
+		b.WriteString(")")
 	}
 	b.WriteString("\n")
 	fmt.Fprintf(&b, "- Dataset: `%s` (%s @ `%s`) sha256 `%s`, %d bytes\n", ds.Name, ds.Source, ds.Commit, ds.SHA256, ds.Bytes)
