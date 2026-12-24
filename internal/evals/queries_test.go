@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	featureembeddings "openlore/internal/features/embeddings"
 	infraembeddings "openlore/internal/infra/embeddings"
@@ -279,5 +280,81 @@ func writeCaseFile(t *testing.T, path string, cases []Case) {
 	}
 	if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
 		t.Fatalf("write case file: %v", err)
+	}
+}
+
+func validFrozenQuery(q string) bool {
+	if q == "" || q != strings.TrimSpace(q) || strings.ContainsAny(q, "\r\n") || len(q) > 120 {
+		return false
+	}
+	words := strings.Fields(q)
+	return len(words) >= 2 && len(words) <= 5
+}
+
+func TestFrozenV2QueryWriterFile(t *testing.T) {
+	var cases []Case
+	for _, path := range v2DatasetPaths() {
+		loaded, err := LoadCases(path)
+		if err != nil {
+			t.Fatalf("LoadCases(%s): %v", path, err)
+		}
+		cases = append(cases, loaded...)
+	}
+	if len(cases) != 71 {
+		t.Fatalf("v2 cases = %d, want 71", len(cases))
+	}
+	frozenPath := filepath.Join("testdata", "v2-queries-upstage-solar-mini-4-5-free.json")
+	raw, err := os.ReadFile(frozenPath)
+	if err != nil {
+		t.Fatalf("read frozen queries: %v", err)
+	}
+	var doc struct {
+		Generator struct {
+			Model         string `json:"model"`
+			PromptSHA256  string `json:"prompt_sha256"`
+			GeneratedAt   string `json:"generated_at"`
+			FallbackCount int    `json:"fallback_count"`
+			Note          string `json:"note"`
+		} `json:"generator"`
+		Queries map[string]string `json:"queries"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("decode frozen queries: %v", err)
+	}
+	if doc.Generator.Model != "kilo/upstage/solar-mini-4-5-free" {
+		t.Fatalf("generator model = %q", doc.Generator.Model)
+	}
+	if doc.Generator.PromptSHA256 != "32512ce9b6ef97a3a3fc9877b627cc2396d70798cf7700467c175d02503b05cf" {
+		t.Fatalf("generator prompt_sha256 = %q", doc.Generator.PromptSHA256)
+	}
+	if doc.Generator.FallbackCount != 0 || strings.TrimSpace(doc.Generator.Note) == "" {
+		t.Fatalf("generator fallback/note = %d/%q", doc.Generator.FallbackCount, doc.Generator.Note)
+	}
+	if _, err := time.Parse(time.RFC3339, doc.Generator.GeneratedAt); err != nil {
+		t.Fatalf("generator generated_at %q: %v", doc.Generator.GeneratedAt, err)
+	}
+	if len(doc.Queries) != len(cases) {
+		t.Fatalf("frozen queries = %d, want exactly %d case ids", len(doc.Queries), len(cases))
+	}
+	for _, c := range cases {
+		q, ok := doc.Queries[c.ID]
+		if !ok {
+			t.Fatalf("missing frozen query for case %q", c.ID)
+		}
+		if !validFrozenQuery(q) {
+			t.Errorf("case %q frozen query %q violates 2-5 words / <=120 chars / single line", c.ID, q)
+		}
+	}
+	loaded, meta, err := loadFrozenQueries(frozenPath, cases)
+	if err != nil {
+		t.Fatalf("loadFrozenQueries: %v", err)
+	}
+	if len(loaded) != len(cases) || meta.Model != doc.Generator.Model || meta.Path != filepath.ToSlash(frozenPath) || len(meta.SHA256) != 64 {
+		t.Fatalf("loaded frozen metadata = %+v", meta)
+	}
+	for _, c := range cases {
+		if loaded[c.ID] != doc.Queries[c.ID] {
+			t.Errorf("loaded query %q = %q, want %q", c.ID, loaded[c.ID], doc.Queries[c.ID])
+		}
 	}
 }
