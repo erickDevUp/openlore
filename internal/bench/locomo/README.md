@@ -183,13 +183,16 @@ host/load dependent.
   default bank mode; `top_k=10`, `limit=10`; excluded categories; counts;
   `runtime_seconds`; host `goos`/`goarch`), `overall`, `by_category` (1-4),
   `by_conversation`, latency stats, `excluded_questions`, `unresolved_evidence`.
-- v2 JSON + Markdown add `schema_version: 2`, metadata with the v2 rules and
-  tokenizer identity, `complete_evidence` (overall and by category for the
+- v2 JSON + Markdown add `schema_version: 2`, metadata with the v2 rules,
+  tokenizer identity, `retrieval_mode` (`hybrid` or `lexical-only`) and
+  `lexical_only` flag, `complete_evidence` (overall and by category for the
   three cutoffs with hits, questions and percentages), `ranking` (the
   v1-compatible metrics), `latency`, the 9 exclusions (`excluded_questions`
   for empty evidence and `unresolved_evidence` for strict raw-token failures),
   and `external_snapshot` (the published external comparison snapshot,
-  clearly labelled as external and not re-run by the harness).
+  clearly labelled as external and not re-run by the harness). Lexical-only
+  reports also record the lexical-only model/bank mode and a preliminary-mode
+  note stating it is not the hybrid benchmark.
 - The Markdown reports are meant to be read alongside this README.
 
 ## Comparison with AgentMemory (external published snapshot)
@@ -257,6 +260,11 @@ binary SHA-256 and dataset SHA-256.
 | [`locomo-retrieval-v2-ab-a.json`](reports/locomo-retrieval-v2-ab-a.json) / [`.md`](reports/locomo-retrieval-v2-ab-a.md) | 2026-12-24 | `v2+A` (full-query reservation) / `ad510b6a0f31cc36f2a27d88997a18198e2899e3888c1728ff2dec74dc586036` | 457 (29.85%) / 662 (43.24%) / 877 (57.28%) | 0.1340 | 0.2606 | 0.4241 | 0.2399 | 0.2737 |
 | [`locomo-retrieval-v2-ab-b.json`](reports/locomo-retrieval-v2-ab-b.json) / [`.md`](reports/locomo-retrieval-v2-ab-b.md) | 2026-12-24 | `v2 base` + frozen keyword queries (B) / `0b75c8d69608bc4263128af903234d55115d4287f71f9c3b6eac0d1f87396df8` | 338 (22.08%) / 553 (36.12%) / 819 (53.49%) | 0.1039 | 0.1921 | 0.3249 | 0.1861 | 0.2096 |
 | [`locomo-retrieval-v2-ab-ab.json`](reports/locomo-retrieval-v2-ab-ab.json) / [`.md`](reports/locomo-retrieval-v2-ab-ab.md) | 2026-12-24 | `v2+A` + frozen keyword queries (A+B) / `ad510b6a0f31cc36f2a27d88997a18198e2899e3888c1728ff2dec74dc586036` | 338 (22.08%) / 553 (36.12%) / 819 (53.49%) | 0.1046 | 0.1927 | 0.3249 | 0.1867 | 0.2100 |
+
+Lexical-only preliminary A/B runs use `--lexical-only` (no embedding model
+loaded) and are a separate diagnostic mode; they are listed in their own table
+in the [lexical-only A/B eval](#lexical-only-ab-eval-preliminary-diagnostic)
+section below and are not mixed with the hybrid rows above.
 
 v1 baseline details: 10 conversations, 5,882 turns ingested, 1,536/1,540
 questions scored (4 excluded), 4 unresolved evidence tokens; runtime 1258.82 s
@@ -378,6 +386,60 @@ per-category tables, exclusions and caveats; the frozen JSON is used only by
 the B and A+B runs. No protocol, tokenizer, evidence or ranking-rule tuning
 was applied. Existing v2/Engram/v3 reports remain immutable.
 
+## Lexical-only A/B eval (preliminary diagnostic)
+
+This is the lexical counterpart to the hybrid A/B eval above: each conversation's
+fresh bank has its embedding config cleared before ingest/search with
+`openlore bank set-embedding --db <tmp> --bank default --clear`, and no
+embedding model is loaded. It uses the same 10 conversations, 1,531-question
+complete-evidence set, 1,536-question ranking set, 9 exclusions, exact
+Qwen3-0.6B tokenizer, `top_k=10`, `limit=100` and frozen query-writer JSON
+(`testdata/locomo-v2-ab-queries.json`, sha256
+`092364f98d9ba03c349ced5f7f194f9668ef26aa2652f38c235d804fb22aeca5`, 1,540
+entries, model `kilo/kilo-auto/free`) as the hybrid runs. The 2x2 arms are:
+baseline-L (v2 base + raw question), A-L (v2+A + raw question), B-L (v2 base
++ frozen keywords), and A+B-L (v2+A + frozen keywords).
+
+Every lexical-only report records `retrieval_mode: lexical-only`,
+`lexical_only: true`, model `none (lexical-only; no embedding model loaded)`,
+bank mode `lexical-only (fresh bank embedding config cleared via openlore bank
+set-embedding --clear before ingest)`, and the mode note `preliminary
+lexical-only run: no embedding model loaded; each fresh conversation bank
+cleared with ...; not the hybrid benchmark`. Baseline-L/B-L used the v2 base
+binary (`0b75c8d69608bc4263128af903234d55115d4287f71f9c3b6eac0d1f87396df8`);
+A-L/A+B-L used the v2+A binary
+(`ad510b6a0f31cc36f2a27d88997a18198e2899e3888c1728ff2dec74dc586036`); all four
+used the fresh harness binary
+(`3b804bf9ec897ff67fb8b2ee917bb2daf6bdd9b00c4bfeb4155250d065954dd3`) and ran
+sequentially on the same host (`GOMAXPROCS=2`).
+
+| Run | Engine | Query input | five / short / long (out of 1,531) | R@1 | R@3 | R@10 | MRR | nDCG@10 | Runtime | Search p50 / p95 (mean) ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| baseline-L | v2 base | raw question | 598 (39.06%) / 732 (47.81%) / 857 (55.98%) | 0.2292 | 0.3698 | 0.4948 | 0.3458 | 0.3674 | 21.87 s | 5.195 / 8.228 (5.351) |
+| A-L | v2+A | raw question | 598 (39.06%) / 732 (47.81%) / 857 (55.98%) | 0.2292 | 0.3698 | 0.4948 | 0.3458 | 0.3674 | 30.57 s | 6.235 / 11.402 (6.688) |
+| B-L | v2 base | frozen keyword JSON | 611 (39.91%) / 734 (47.94%) / 827 (54.02%) | 0.2339 | 0.3765 | 0.5073 | 0.3572 | 0.3783 | 21.30 s | 2.200 / 4.483 (2.424) |
+| A+B-L | v2+A | frozen keyword JSON | 611 (39.91%) / 734 (47.94%) / 827 (54.02%) | 0.2339 | 0.3765 | 0.5071 | 0.3571 | 0.3782 | 23.08 s | 2.957 / 5.973 (3.211) |
+
+Reports: `locomo-retrieval-v2-lexical-ab-{baseline,a,b,ab}.{json,md}` in
+[`reports/`](reports/). Deltas and reading (compare within lexical-only mode
+only; do not mix these numbers with the hybrid table above): **A-L** is
+identical to baseline-L on raw questions (0 CE and 0 ranking delta), like
+hybrid A, consistent with natural-language questions rarely matching every
+query token under FTS5 `AND`. **B-L** raises five by +13 (+0.85 pp), short by
++2 (+0.13 pp), and ranking by +0.0047 R@1 / +0.0067 R@3 / +0.0125 R@10 /
++0.0114 MRR / +0.0109 nDCG@10, but lowers long CE by −30 (−1.96 pp). By
+category, B-L's five/short gains come from temporal (153→180 / 189→200),
+open-domain (9→17 / 16→18) and multi-hop (9→12 / 18→25), while single-hop
+drops (427→402 / 509→491); the long CE loss is mostly single-hop (588→551,
+−37), partially offset by temporal +5 (213→218) and multi-hop +4 (35→39),
+with open-domain −2 (21→19). **A+B-L** changes no CE hits vs B-L and changes
+ranking only by −0.0002 R@10, −0.0001 MRR, −0.0001 nDCG@10. So in lexical-only
+mode B helps five/short/ranking but hurts long complete-evidence coverage, A
+is a no-op on raw questions, and A+B is essentially B. This is a preliminary
+diagnostic, not the normal/hybrid configuration; latency numbers are host/load
+dependent and lower for B because shorter queries run faster. Existing
+v2/Engram/v3 and hybrid A/B reports remain immutable.
+
 ## Engram comparison run
 
 Engram is measured as a parallel external system on the same v2
@@ -448,6 +510,10 @@ committed v2 report retains the full original snapshot.
   v3 no-neighbors report ran in parallel with LongMemEval v3 no-neighbors on
   this 2-core host: its runtime/latency are contaminated by CPU contention and
   must not be used for latency claims (CE/ranking remain valid).
-- **Retrieval configuration**: fresh DB bank with default hybrid retrieval
-  (`intfloat/multilingual-e5-small`), no explicit bank config, `top_k=10`,
-  `memory_search` `limit=100` in v2 (`limit=10` in v1).
+- **Retrieval configuration**: normal runs use a fresh DB bank with default
+  hybrid retrieval (`intfloat/multilingual-e5-small`), no explicit bank config,
+  `top_k=10`, `memory_search` `limit=100` in v2 (`limit=10` in v1).
+  `--lexical-only` runs are a preliminary diagnostic that clears each fresh
+  bank's embedding config before ingest/search and loads no embedding model;
+  see the lexical-only A/B section above, and do not mix those numbers with
+  hybrid rows.
