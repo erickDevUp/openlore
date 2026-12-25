@@ -558,6 +558,12 @@ func mcpUsage(w io.Writer) {
 	fmt.Fprintln(w, "  --bank <name|id>   Bank name or id (env OPENLORE_BANK; default \"default\")")
 }
 
+func isolateMCPStdout(stdout io.Writer) {
+	if f, ok := stdout.(*os.File); ok && f == os.Stdout {
+		os.Stdout = os.Stderr
+	}
+}
+
 func runMCP(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	for _, arg := range args {
 		if arg == "-h" || arg == "--help" || arg == "-help" {
@@ -565,6 +571,9 @@ func runMCP(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return 0
 		}
 	}
+	// Keep stdout reserved for JSON-RPC: third-party libraries (e.g. hugot's
+	// GoMLX fallback notice) may fmt.Printf to the global os.Stdout.
+	isolateMCPStdout(stdout)
 
 	fs := flag.NewFlagSet("mcp", flag.ContinueOnError)
 	fs.SetOutput(stderr)

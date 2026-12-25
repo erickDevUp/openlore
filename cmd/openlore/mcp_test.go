@@ -204,6 +204,34 @@ func TestMCPHelp(t *testing.T) {
 	}
 }
 
+func TestIsolateMCPStdout(t *testing.T) {
+	origOut, origErr := os.Stdout, os.Stderr
+	defer func() { os.Stdout, os.Stderr = origOut, origErr }()
+	outFile, err := os.CreateTemp(t.TempDir(), "stdout")
+	if err != nil {
+		t.Fatalf("create stdout temp: %v", err)
+	}
+	defer outFile.Close()
+	errFile, err := os.CreateTemp(t.TempDir(), "stderr")
+	if err != nil {
+		t.Fatalf("create stderr temp: %v", err)
+	}
+	defer errFile.Close()
+	os.Stdout, os.Stderr = outFile, errFile
+
+	isolateMCPStdout(outFile)
+	if os.Stdout != errFile {
+		t.Fatal("MCP protocol stdout was not redirected to stderr")
+	}
+
+	var buf bytes.Buffer
+	os.Stdout = outFile
+	isolateMCPStdout(&buf)
+	if os.Stdout != outFile {
+		t.Fatal("non-os.Stdout writer changed global os.Stdout")
+	}
+}
+
 func TestMCPStdioLexicalToolsEndToEnd(t *testing.T) {
 	bin := buildBinary(t)
 	work := t.TempDir()
