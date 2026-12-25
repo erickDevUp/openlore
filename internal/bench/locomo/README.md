@@ -264,6 +264,8 @@ binary SHA-256 and dataset SHA-256.
 | [`locomo-retrieval-v2-embedding-granite-97m-r2.json`](reports/locomo-retrieval-v2-embedding-granite-97m-r2.json) / [`.md`](reports/locomo-retrieval-v2-embedding-granite-97m-r2.md) | 2026-12-24 | `openlore dev` / `002ce9b25d366dfe5087e7b6dff66d08fab47aaebd4b0e4b1660eff72e4aab2c` | 539 (35.21%) / 717 (46.83%) / 911 (59.50%) | 0.1837 | 0.3140 | 0.4807 | 0.2994 | 0.3300 |
 | [`locomo-retrieval-v3-embedding-e5-small.json`](reports/locomo-retrieval-v3-embedding-e5-small.json) / [`.md`](reports/locomo-retrieval-v3-embedding-e5-small.md) | 2026-12-24 | `openlore dev` / `98b95c2ef6a4f3f9b9ce72e1132c4ab6bc005a4ca0d3d3349e285705b1fecdd8` (v3 scratch build) | 567 (37.03%) / 767 (50.10%) / 1021 (66.69%) | 0.1347 | 0.3117 | 0.5114 | 0.2702 | 0.3166 |
 | [`locomo-retrieval-v3-embedding-granite-97m-r2.json`](reports/locomo-retrieval-v3-embedding-granite-97m-r2.json) / [`.md`](reports/locomo-retrieval-v3-embedding-granite-97m-r2.md) | 2026-12-24 | `openlore dev` / `98b95c2ef6a4f3f9b9ce72e1132c4ab6bc005a4ca0d3d3349e285705b1fecdd8` (v3 scratch build) | 632 (41.28%) / 825 (53.89%) / 1055 (68.91%) | 0.1782 | 0.3716 | 0.5567 | 0.3242 | 0.3655 |
+| [`locomo-retrieval-v2-embedding-e5-small-qint8.json`](reports/locomo-retrieval-v2-embedding-e5-small-qint8.json) / [`.md`](reports/locomo-retrieval-v2-embedding-e5-small-qint8.md) | 2026-12-25 | `openlore dev` / `9add04302cc9b399e452b61b2fc01675175fa8ce0e6cd3e5b4c950833933550e` (forced qint8 candidate) | 474 (30.96%) / 672 (43.89%) / 882 (57.61%) | 0.1458 | 0.2783 | 0.4283 | 0.2527 | 0.2846 |
+| [`locomo-retrieval-v2-embedding-granite-97m-r2-fp32.json`](reports/locomo-retrieval-v2-embedding-granite-97m-r2-fp32.json) / [`.md`](reports/locomo-retrieval-v2-embedding-granite-97m-r2-fp32.md) | 2026-12-25 | `openlore dev` / `c85f134bb9b138d053a0746a4bea6ddb22923110994c37e4d7354f537bc7e1ff` (forced fp32 candidate; concrete-shape fallback) | 538 (35.14%) / 723 (47.22%) / 907 (59.24%) | 0.1857 | 0.3204 | 0.4840 | 0.3000 | 0.3324 |
 
 v1 baseline details: 10 conversations, 5,882 turns ingested, 1,536/1,540
 questions scored (4 excluded), 4 unresolved evidence tokens; runtime 1258.82 s
@@ -286,18 +288,28 @@ recommendation: [`reports/embedding-granite-97m-vs-e5-small.md`](reports/embeddi
 
 - The e5 controls reproduce the committed baselines exactly: v2 457/662/877
   and v3 567/767/1021 (plus matching ranking metrics and counts).
-- Granite wins on both decision benchmarks: LoCoMo complete-evidence hits
-  (v2 539/717/911, v3 632/825/1055) and every ranking metric improve, with
-  ~2.9x lower peak RSS and ~3.8–4.8x smaller ONNX/cache footprint.
-- Granite is ~4.3–5.4x slower end-to-end; microbenchmarks show ~6–7x slower
-  per-token inference with tokenizer, pooling, padding, batching, loading and
-  compile ruled out. Remaining cause is its quantized ModernBERT graph on the
-  pure-Go GoMLX simplego backend (dynamic quantization / `MatMulInteger` /
-  `Cast` / `LayerNormalization` / RoPE ops; fp32 granite not measured due to
-  slow download).
-- Recommendation: keep `intfloat/multilingual-e5-small` as the default model;
-  use granite as an opt-in via `--model` for LoCoMo/long-conversation
-  retrieval where quality, RAM, and disk matter more than latency.
+- Granite wins on both decision benchmarks on the original artifacts: LoCoMo
+  complete-evidence hits (v2 539/717/911, v3 632/825/1055) and every ranking
+  metric improve.
+- Equal-precision follow-up (106-B2, LoCoMo v2, same harness, new reports):
+  e5 qint8 474/672/882 (R@1 .1458) vs e5 fp32 457/662/877 (.1340), RSS
+  827.10 vs 2134.87 MiB, p50 220.1 vs 108.7 ms, runtime 2955 vs 1361 s;
+  granite fp32 538/723/907 (.1857) vs granite qint8 539/717/911 (.1837),
+  RSS 1662.01 vs 736.98 MiB, p50 132.3 vs 449.5 ms, runtime 1898 vs 6394 s.
+  Quality is near parity across quantization; quantized GoMLX execution is
+  ~2–3.4x slower for ~2.3–2.6x lower RSS and ~4x smaller ONNX. At equal fp32
+  granite is only ~1.39x slower (p50 1.22x) than e5 with better quality,
+  1.28x lower RSS and 1.21x smaller ONNX; at equal qint8 granite is ~2.16x
+  slower with 1.12x lower RSS. The earlier 4.3–5.4x / 2.9x figures compared
+  e5 fp32 with granite qint8 and mixed precision.
+- Granite fp32 needs hugot's GoMLX concrete-shape fallback (dynamic-axes
+  broadcast compile failure) and its fallback notice originally went to
+  stdout; `6c1796e` keeps `openlore mcp` stdout JSON-RPC-only.
+- Recommendation: keep `intfloat/multilingual-e5-small` fp32 as the
+  low-latency default; granite opt-in via `--model` (prefer fp32 artifact if
+  promoting later; candidate order unchanged); e5 qint8 is an owner option
+  for RAM-bound deployments (drops RSS ~2.13 GiB -> ~827 MiB with near-parity
+  quality at ~2.2x latency; default code untouched).
 
 ## Engram comparison run
 

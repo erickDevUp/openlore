@@ -11,7 +11,8 @@
       "reason": "Skipped: no ONNX artifacts available in this environment (torch/optimum not installed; no network/artifact prep allowed) so it could not be run through the OpenLore Go/ONNX embedder."
     },
     "decision_metric": "LoCoMo v2 and v3 (complete-evidence hits and ranking metrics) determine the model verdict.",
-    "eval_v1_1_role": "Spanish v1.1 evals are regression/invariant checks only (leaks=0, isolation parity, exact e5 baseline reproduction), not a decision metric."
+    "eval_v1_1_role": "Spanish v1.1 evals are regression/invariant checks only (leaks=0, isolation parity, exact e5 baseline reproduction), not a decision metric.",
+    "equal_precision_followup": "106-B2 follow-up adds LoCoMo v2 equal-precision runs (e5 qint8 and granite fp32) in the same harness, with selectable ONNX candidate via bench --model-file / OPENLORE_MODEL_FILE. v1.1 evals and v3 were not rerun at the new artifacts; historical reports are unchanged."
   },
   "artifacts": [
     {
@@ -27,7 +28,8 @@
       "dims": 384,
       "pooling": "mean",
       "query_prefix": "query: ",
-      "passage_prefix": "passage: "
+      "passage_prefix": "passage: ",
+      "precision": "fp32"
     },
     {
       "model": "ibm-granite/granite-embedding-97m-multilingual-r2",
@@ -39,6 +41,41 @@
       "onnx_mib": 93.7,
       "model_cache_dir_bytes": 123564810,
       "model_cache_dir_mib": 117.84,
+      "dims": 384,
+      "pooling": "cls",
+      "query_prefix": "",
+      "passage_prefix": "",
+      "precision": "qint8"
+    },
+    {
+      "model": "intfloat/multilingual-e5-small",
+      "repository": "intfloat/multilingual-e5-small",
+      "revision": null,
+      "onnx_file": "onnx/model_qint8_avx512_vnni.onnx",
+      "precision": "qint8",
+      "onnx_sha256": "dd476dd0c2514e9b9be83aeb3853fac0763e0bdf4a71645407587d77c48a2d88",
+      "onnx_bytes": 118346824,
+      "onnx_mib": 112.86,
+      "model_cache_dir_bytes": 605699329,
+      "model_cache_dir_mib": 577.64,
+      "cache_dir_note": "model_disk_bytes in report includes sibling fp32 ONNX candidate in the same cache directory; use onnx_bytes for exact artifact size",
+      "dims": 384,
+      "pooling": "mean",
+      "query_prefix": "query: ",
+      "passage_prefix": "passage: "
+    },
+    {
+      "model": "ibm-granite/granite-embedding-97m-multilingual-r2",
+      "repository": "ibm-granite/granite-embedding-97m-multilingual-r2",
+      "revision": "d0638e6c9b1f30388df3fd3187951b547c422883",
+      "onnx_file": "onnx/model.onnx",
+      "precision": "fp32",
+      "onnx_sha256": "68e592b160673d30250824c1116bc6ab33f70efb22b97c9e1d7ce1e69c1c9d70",
+      "onnx_bytes": 390004608,
+      "onnx_mib": 371.94,
+      "model_cache_dir_bytes": 513569418,
+      "model_cache_dir_mib": 489.78,
+      "cache_dir_note": "model_disk_bytes in report includes sibling qint8 ONNX candidate in the same cache directory; use onnx_bytes for exact artifact size",
       "dims": 384,
       "pooling": "cls",
       "query_prefix": "",
@@ -63,7 +100,49 @@
     ],
     "scratch_head": "c7aafa3",
     "scratch_v3_run_binary_sha256": "98b95c2ef6a4f3f9b9ce72e1132c4ab6bc005a4ca0d3d3349e285705b1fecdd8",
-    "scratch_note": "The v3 reports were produced by a binary built from the scratch tree right after cherry-picking 5b87ad1, 8d2b7a3 and c5813a1 onto b4213d1 (commit bc8f6a5); HEAD c7aafa3 only adds a test-only locomo-v3 --model test, which does not affect non-test sources. Rebuilding at c7aafa3 changes only the Go VCS stamp."
+    "scratch_note": "The v3 reports were produced by a binary built from the scratch tree right after cherry-picking 5b87ad1, 8d2b7a3 and c5813a1 onto b4213d1 (commit bc8f6a5); HEAD c7aafa3 only adds a test-only locomo-v3 --model test, which does not affect non-test sources. Rebuilding at c7aafa3 changes only the Go VCS stamp.",
+    "equal_precision_followup": {
+      "commits": [
+        {
+          "sha": "260385e",
+          "subject": "feat(bench): allow forcing a registered ONNX candidate per run"
+        },
+        {
+          "sha": "6c1796e",
+          "subject": "fix(mcp): keep stdout exclusive to JSON-RPC protocol"
+        }
+      ],
+      "downloads": {
+        "e5_qint8": {
+          "url": "https://huggingface.co/intfloat/multilingual-e5-small/resolve/main/onnx/model_qint8_avx512_vnni.onnx",
+          "bytes": 118346824,
+          "sha256": "dd476dd0c2514e9b9be83aeb3853fac0763e0bdf4a71645407587d77c48a2d88",
+          "status": "completed",
+          "duration_seconds": 313,
+          "avg_mb_per_s": 0.37
+        },
+        "granite_fp32": {
+          "url": "https://huggingface.co/ibm-granite/granite-embedding-97m-multilingual-r2/resolve/d0638e6c9b1f30388df3fd3187951b547c422883/onnx/model.onnx",
+          "bytes": 390004608,
+          "sha256": "68e592b160673d30250824c1116bc6ab33f70efb22b97c9e1d7ce1e69c1c9d70",
+          "status": "completed",
+          "duration_seconds": 561,
+          "avg_mb_per_s": 0.68
+        }
+      },
+      "binaries": {
+        "e5_qint8": {
+          "openlore_sha256": "9add04302cc9b399e452b61b2fc01675175fa8ce0e6cd3e5b4c950833933550e",
+          "openlore_bench_sha256": "9e59ee87a729aee3b7285c1d06f142202b12d7015701c1ed87c4e5ac10d26901",
+          "note": "built before 6c1796e stdout isolation; e5 qint8 does not trigger hugot fallback notice"
+        },
+        "granite_fp32": {
+          "openlore_sha256": "c85f134bb9b138d053a0746a4bea6ddb22923110994c37e4d7354f537bc7e1ff",
+          "openlore_bench_sha256": "8528e3ac0b28e8d9fcccaca8e186a4acfb356be97befeabe989ec7091674ced5",
+          "note": "built at 6c1796e with MCP stdout isolation"
+        }
+      }
+    }
   },
   "control_match": {
     "evals_v1_1_e5": "Exact metric match to committed v1.1-baseline (A/B/C quality identical ignoring latency; leaks=0; system C model file onnx/model.onnx).",
@@ -820,14 +899,26 @@
   },
   "recommendation": {
     "default_model": "intfloat/multilingual-e5-small",
-    "summary": "Keep intfloat/multilingual-e5-small as the default bank model in v0.1.0. LoCoMo v2/v3 (decision metric) show granite-embedding-97m-multilingual-r2 clearly ahead on every complete-evidence cutoff and ranking metric, with ~2.9x lower RSS and ~3.8-4.8x smaller disk/cache. It is ~4.3-5.4x slower end-to-end and ~6-7x slower per-token in microbenchmarks, caused by its quantized ModernBERT ONNX graph executing on GoMLX simplego (tokenizer, pooling, padding, batching, loading, and first-call compile ruled out). v1.1 evals are regression/invariants only (leaks=0, isolation parity, exact e5 baseline), not a verdict metric. Expose granite as opt-in; revisit default only after isolating/fixing quantized-ModernBERT execution or measuring equal precision.",
+    "summary": "Keep intfloat/multilingual-e5-small fp32 as the default bank model in v0.1.0 (code default unchanged). On LoCoMo v2/v3 (decision metrics), granite-embedding-97m-multilingual-r2 is clearly better in quality, confirmed at equal precision on LoCoMo v2: fp32 five +81 hits (+5.29 pp), R@1 .1857 vs .1340, MRR .3000 vs .2399; qint8 five +65 hits (+4.25 pp), R@1 .1837 vs .1458, MRR .2994 vs .2527. Earlier 2.9x less RSS / 4.3-5.4x slower headline mixed e5 fp32 with granite qint8: at equal fp32 granite is ~1.39x slower (p50 1.22x), 1.28x less RSS, 1.21x smaller ONNX; at equal qint8 granite is ~2.16x slower (p50 2.04x), 1.12x less RSS, 1.20x smaller ONNX. Quantization in GoMLX simplego is a latency-for-memory trade for both models (e5 qint8: RSS 2135->827 MiB, ONNX 470->118 MB, ~2.17x slower, quality near parity; granite qint8: RSS 1662->737 MiB, ONNX 390->98 MB, ~3.37x slower, quality near parity). v1.1 evals remain regression/invariants only. Keep e5 fp32 default; granite opt-in (prefer fp32 artifact if promoting later; candidate order unchanged); e5 qint8 is an owner option for RAM-bound deployments at ~2.2x latency cost.",
     "keep_default_e5": true,
     "granite_opt_in": true,
     "decision_metrics": [
       "locomo_v2",
       "locomo_v3"
     ],
-    "v1_1_eval_role": "regression_invariants_only_non_decisive"
+    "v1_1_eval_role": "regression_invariants_only_non_decisive",
+    "equal_precision_summary": "Precision-controlled LoCoMo v2 matrix completed (e5 fp32/qint8, granite qint8/fp32); see equal_precision_followup.",
+    "owner_options": [
+      "Keep e5 fp32 default for latency (current recommendation; code default unchanged).",
+      "If quality matters more than ~1.2-1.4x latency and ~1.3x RSS, prefer granite fp32 opt-in over registry-first granite qint8.",
+      "If RAM is the priority, e5 qint8 can drop peak RSS ~2.13 GiB -> ~827 MiB with near-parity quality at ~2.2x latency cost (default unchanged; owner decides)."
+    ],
+    "next_steps": [
+      "Per-op profile GoMLX simplego quantized ops (DynamicQuantizeLinear/MatMulInteger/Cast/LayerNormalization/RoPE) and why e5 qint8 is ~2.2x slower than fp32.",
+      "Fix or evaluate ModernBERT fp32 dynamic-axes broadcast compile failure; current granite fp32 run uses concrete-shape fallback with padding.",
+      "If promoting granite opt-in, consider fp32 candidate order in a separate change (order unchanged here).",
+      "Harrier remains unmeasured due to missing ONNX artifacts."
+    ]
   },
   "decision_framework": {
     "decision_metrics": [
@@ -1080,16 +1171,315 @@
       "first-call compilation (after 0.54-1.13 s first call, steady-state remains 5.7-6.7x apart)",
       "input length mismatch (matched-token samples show ~6-7x slowdown and linear scaling with tokens)"
     ],
-    "remaining_hypothesis": "Quantized ModernBERT graph execution on GoMLX pure-Go simplego backend: dynamic per-call activation quantization (99 DynamicQuantizeLinear), MatMulInteger/Cast/LayerNormalization and ModernBERT attention/RoPE ops are much more expensive than e5 fp32 BERT MatMul path; onnx-gomlx DynamicQuantizeLinear+MatMulInteger (QuantizedDense) fusion does not appear to yield a speedup in simplego here. Exact split between quantization overhead and ModernBERT architecture is unmeasured.",
+    "remaining_hypothesis": "Quantized ONNX execution on GoMLX pure-Go simplego is slow for both models (e5 qint8 2.17x slower than e5 fp32; granite qint8 3.37x slower than granite fp32), with quality near parity; dynamic per-call DynamicQuantizeLinear/MatMulInteger/Cast/LayerNormalization and (for granite) ModernBERT attention/RoPE ops execute far slower than the fp32 BERT MatMul path, and onnx-gomlx QuantizedDense fusion does not offset it here. At equal precision granite is 1.39x slower than e5 at fp32 and 2.16x slower at qint8. Per-op profiling remains unmeasured.",
     "unmeasured": {
-      "granite_fp32": "onnx/model.onnx (390,004,608 B) download from pinned HF revision d0638e6c9b1f30388df3fd3187951b547c422883 attempted twice; host throughput ~0.14-0.87 MB/s, timed out at ~52-59 MB partial (removed). RAM available 1.5-2.3 GiB of 7.7 GiB total (6.8 GiB swap free); fp32 load likely tight but feasible on a faster link.",
-      "next_measurements": [
-        "speedprobe with fp32 granite onnx/model.onnx to separate quantization overhead from ModernBERT architecture",
-        "per-op profiling in GoMLX (or quantized e5 candidate) to quantify DynamicQuantizeLinear/Cast/LayerNormalization/RoPE shares",
-        "verify onnx-gomlx fusion detection and simplego int8 kernel behavior for this graph",
-        "only if pure-Go speed cannot be recovered, evaluate non-default backend against CGO_ENABLED=0 constraint"
+      "resolved": {
+        "granite_fp32": "106-B2 download completed (390,004,608 B, sha256 68e592b160673d30250824c1116bc6ab33f70efb22b97c9e1d7ce1e69c1c9d70) and LoCoMo v2 run completed; earlier 106-B1 attempts had timed out at ~52-59 MB.",
+        "e5_qint8": "downloaded (118,346,824 B, sha256 dd476dd0c2514e9b9be83aeb3853fac0763e0bdf4a71645407587d77c48a2d88) and LoCoMo v2 run completed."
+      },
+      "still_unmeasured": [
+        "per-op profiling in GoMLX to quantify DynamicQuantizeLinear/Cast/LayerNormalization/RoPE shares and why e5 qint8 is ~2.2x slower than fp32",
+        "verify onnx-gomlx fusion detection and simplego int8 kernel behavior for these quantized graphs",
+        "fix/evaluate the ModernBERT fp32 dynamic-axes broadcast compile failure (currently uses concrete-shape fallback)",
+        "only if accepted, evaluate non-default backend against CGO_ENABLED=0 constraint"
       ]
     },
-    "adoption_implications": "Smaller quantized footprint does not mean faster inference in this pure-Go stack: granite trades ~2.9x lower RSS and ~4.8x smaller ONNX for ~4.3-5.4x slower end-to-end and ~6-7x slower per-token inference (slower ingest, ~3.6-4.1x slower search p50, ~5.35x longer evals). Prefer e5 for latency-sensitive interactive memory; granite is opt-in for quality/RAM/disk-sensitive offline or batch workloads until the quantized/ModernBERT path is profiled/fixed or measured at equal precision."
+    "adoption_implications": "Smaller quantized footprint is not faster in this pure-Go stack: e5 qint8 and granite qint8 trade ~2.3-2.6x lower RSS and ~4x smaller ONNX for ~2-3.4x slower runtime with negligible quality change. The original 4.3-5.4x granite slowdown was precision-mixed; at equal fp32 granite is ~1.2-1.4x slower than e5, at equal qint8 ~2x slower. Prefer e5 fp32 for latency-sensitive interactive memory; granite fp32 is a more attractive quality opt-in than granite qint8 if ~1.4x latency is acceptable; e5 qint8 can cut default RSS to ~827 MiB at ~2.2x latency cost without changing model (owner decision, default untouched).",
+    "equal_precision_evidence": {
+      "status": "resolved by 106-B2 LoCoMo v2 runs (e5 qint8 and granite fp32)",
+      "runs_reference": "equal_precision_followup.matrix_runs",
+      "summary": "Original ~6-7x per-token and ~4.3-5.4x end-to-end gap was dominated by comparing e5 fp32 against granite qint8; at equal fp32 granite is ~1.2-1.4x slower, at equal qint8 ~2x slower. Quantized artifacts of both models are ~2-3.4x slower than their fp32 counterparts while saving ~2.3-2.6x RSS and ~4x ONNX."
+    }
+  },
+  "equal_precision_followup": {
+    "description": "106-B2 equal-precision LoCoMo v2 artifact matrix (same harness; new report files; runs sequential on one host). Separation of model vs precision effects for quality, RSS, latency, ingest and runtime.",
+    "matrix_runs": {
+      "e5_fp32": {
+        "report_files": [
+          "locomo-retrieval-v2-embedding-e5-small.json",
+          "locomo-retrieval-v2-embedding-e5-small.md"
+        ],
+        "generated_at_utc": "2026-12-24T19:34:42Z",
+        "openlore_binary_sha256": "002ce9b25d366dfe5087e7b6dff66d08fab47aaebd4b0e4b1660eff72e4aab2c",
+        "openlore_bench_sha256": "0b1be73553e1564654c9158d116cd297a461ba9507cd85f44ba23e536cd39bcf",
+        "model_artifact": {
+          "name": "intfloat/multilingual-e5-small",
+          "bank_mode": "hybrid default (new bank on fresh DB; no explicit config)",
+          "onnx_file": "onnx/model.onnx",
+          "onnx_sha256": "ca456c06b3a9505ddfd9131408916dd79290368331e7d76bb621f1cba6bc8665",
+          "onnx_bytes": 470268510,
+          "model_disk_bytes": 487352505,
+          "dims": 384
+        },
+        "complete_evidence": {
+          "five": {
+            "hits": 457,
+            "percent": 29.84977139124755
+          },
+          "short": {
+            "hits": 662,
+            "percent": 43.239712606139776
+          },
+          "long": {
+            "hits": 877,
+            "percent": 57.28282168517309
+          },
+          "questions": 1531
+        },
+        "ranking": {
+          "recall_at_1": 0.13404511070526695,
+          "recall_at_3": 0.26061512633778255,
+          "recall_at_10": 0.42407810405570046,
+          "mrr": 0.23993701430224848,
+          "ndcg_at_10": 0.27366172582362075,
+          "questions": 1536
+        },
+        "latency": {
+          "queries": 1536,
+          "mean_ms": 121.86088476562486,
+          "p50_ms": 108.669,
+          "p95_ms": 228.56
+        },
+        "resources": {
+          "peak_rss_mib": 2134.8671875,
+          "peak_rss_method": "max VmHWM from /proc/<pid>/status across conversation openlore mcp server processes, sampled before shutdown",
+          "ingest_seconds": 1155.4331933830001,
+          "ingest_turns_per_second": 5.090731366975926
+        },
+        "runtime_seconds": 1361.412049906
+      },
+      "e5_qint8": {
+        "report_files": [
+          "locomo-retrieval-v2-embedding-e5-small-qint8.json",
+          "locomo-retrieval-v2-embedding-e5-small-qint8.md"
+        ],
+        "generated_at_utc": "2026-12-25T01:14:55Z",
+        "openlore_binary_sha256": "9add04302cc9b399e452b61b2fc01675175fa8ce0e6cd3e5b4c950833933550e",
+        "openlore_bench_sha256": "9e59ee87a729aee3b7285c1d06f142202b12d7015701c1ed87c4e5ac10d26901",
+        "model_artifact": {
+          "name": "intfloat/multilingual-e5-small",
+          "bank_mode": "hybrid configured via 'bank set-embedding --db <tmp> --bank default --model intfloat/multilingual-e5-small' on fresh DB",
+          "onnx_file": "onnx/model_qint8_avx512_vnni.onnx",
+          "precision": "qint8",
+          "onnx_sha256": "dd476dd0c2514e9b9be83aeb3853fac0763e0bdf4a71645407587d77c48a2d88",
+          "onnx_bytes": 118346824,
+          "model_disk_bytes": 605699329,
+          "dims": 384
+        },
+        "complete_evidence": {
+          "five": {
+            "hits": 474,
+            "percent": 30.960156760287393
+          },
+          "short": {
+            "hits": 672,
+            "percent": 43.892880470280865
+          },
+          "long": {
+            "hits": 882,
+            "percent": 57.60940561724363
+          },
+          "questions": 1531
+        },
+        "ranking": {
+          "recall_at_1": 0.1457964127886003,
+          "recall_at_3": 0.2782692061988937,
+          "recall_at_10": 0.4283318954159947,
+          "mrr": 0.2527204241071424,
+          "ndcg_at_10": 0.28458459475054987,
+          "questions": 1536
+        },
+        "latency": {
+          "queries": 1536,
+          "mean_ms": 232.97355208333354,
+          "p50_ms": 220.094,
+          "p95_ms": 354.995
+        },
+        "resources": {
+          "peak_rss_mib": 827.09765625,
+          "peak_rss_method": "max VmHWM from /proc/<pid>/status across conversation openlore mcp server processes, sampled before shutdown",
+          "ingest_seconds": 2577.253287629,
+          "ingest_turns_per_second": 2.2822747101474348
+        },
+        "runtime_seconds": 2955.081595883
+      },
+      "granite_qint8": {
+        "report_files": [
+          "locomo-retrieval-v2-embedding-granite-97m-r2.json",
+          "locomo-retrieval-v2-embedding-granite-97m-r2.md"
+        ],
+        "generated_at_utc": "2026-12-24T21:22:00Z",
+        "openlore_binary_sha256": "002ce9b25d366dfe5087e7b6dff66d08fab47aaebd4b0e4b1660eff72e4aab2c",
+        "openlore_bench_sha256": "0b1be73553e1564654c9158d116cd297a461ba9507cd85f44ba23e536cd39bcf",
+        "model_artifact": {
+          "name": "ibm-granite/granite-embedding-97m-multilingual-r2",
+          "bank_mode": "hybrid configured via 'bank set-embedding --db <tmp> --bank default --model ibm-granite/granite-embedding-97m-multilingual-r2' on fresh DB",
+          "revision": "d0638e6c9b1f30388df3fd3187951b547c422883",
+          "onnx_file": "onnx/model_quint8_avx2.onnx",
+          "onnx_sha256": "a6022dd8220ea6f6595562a1328ee216f4a94faa55362f2f4747c80f1e78772e",
+          "onnx_bytes": 98247878,
+          "model_disk_bytes": 123564810,
+          "dims": 384
+        },
+        "complete_evidence": {
+          "five": {
+            "hits": 539,
+            "percent": 35.205747877204445
+          },
+          "short": {
+            "hits": 717,
+            "percent": 46.83213585891574
+          },
+          "long": {
+            "hits": 911,
+            "percent": 59.503592423252776
+          },
+          "questions": 1531
+        },
+        "ranking": {
+          "recall_at_1": 0.183731473965849,
+          "recall_at_3": 0.3140403288840788,
+          "recall_at_10": 0.48066601477571025,
+          "mrr": 0.2993843522652114,
+          "ndcg_at_10": 0.3300259009206194,
+          "questions": 1536
+        },
+        "latency": {
+          "queries": 1536,
+          "mean_ms": 467.0567942708329,
+          "p50_ms": 449.511,
+          "p95_ms": 691.791
+        },
+        "resources": {
+          "peak_rss_mib": 736.98046875,
+          "peak_rss_method": "max VmHWM from /proc/<pid>/status across conversation openlore mcp server processes, sampled before shutdown",
+          "ingest_seconds": 5658.948640479,
+          "ingest_turns_per_second": 1.0394156889718866
+        },
+        "runtime_seconds": 6393.571828369
+      },
+      "granite_fp32": {
+        "report_files": [
+          "locomo-retrieval-v2-embedding-granite-97m-r2-fp32.json",
+          "locomo-retrieval-v2-embedding-granite-97m-r2-fp32.md"
+        ],
+        "generated_at_utc": "2026-12-25T01:48:40Z",
+        "openlore_binary_sha256": "c85f134bb9b138d053a0746a4bea6ddb22923110994c37e4d7354f537bc7e1ff",
+        "openlore_bench_sha256": "8528e3ac0b28e8d9fcccaca8e186a4acfb356be97befeabe989ec7091674ced5",
+        "model_artifact": {
+          "name": "ibm-granite/granite-embedding-97m-multilingual-r2",
+          "bank_mode": "hybrid configured via 'bank set-embedding --db <tmp> --bank default --model ibm-granite/granite-embedding-97m-multilingual-r2' on fresh DB",
+          "revision": "d0638e6c9b1f30388df3fd3187951b547c422883",
+          "onnx_file": "onnx/model.onnx",
+          "precision": "fp32",
+          "onnx_sha256": "68e592b160673d30250824c1116bc6ab33f70efb22b97c9e1d7ce1e69c1c9d70",
+          "onnx_bytes": 390004608,
+          "model_disk_bytes": 513569418,
+          "dims": 384
+        },
+        "complete_evidence": {
+          "five": {
+            "hits": 538,
+            "percent": 35.14043109079034
+          },
+          "short": {
+            "hits": 723,
+            "percent": 47.22403657740039
+          },
+          "long": {
+            "hits": 907,
+            "percent": 59.24232527759634
+          },
+          "questions": 1531
+        },
+        "ranking": {
+          "recall_at_1": 0.18566289757696008,
+          "recall_at_3": 0.3204066098109067,
+          "recall_at_10": 0.4840388674803886,
+          "mrr": 0.300032293733465,
+          "ndcg_at_10": 0.33238880203344107,
+          "questions": 1536
+        },
+        "latency": {
+          "queries": 1536,
+          "mean_ms": 146.82556640625,
+          "p50_ms": 132.331,
+          "p95_ms": 256.587
+        },
+        "resources": {
+          "peak_rss_mib": 1662.01171875,
+          "peak_rss_method": "max VmHWM from /proc/<pid>/status across conversation openlore mcp server processes, sampled before shutdown",
+          "ingest_seconds": 1635.2230678729998,
+          "ingest_turns_per_second": 3.5970627589365853
+        },
+        "runtime_seconds": 1898.136153119
+      }
+    },
+    "derived_comparisons": {
+      "e5_qint8_vs_e5_fp32": {
+        "quality_five_delta_hits": 17,
+        "quality_short_delta_hits": 10,
+        "quality_long_delta_hits": 5,
+        "ranking_recall_at_1_delta": 0.0118,
+        "ranking_mrr_delta": 0.0128,
+        "note": "quality near parity / slightly higher on these metrics; treat as quantization noise, not claimed improvement",
+        "peak_rss_ratio": 0.39,
+        "onnx_bytes_ratio": 0.25,
+        "search_p50_ratio": 2.03,
+        "runtime_ratio": 2.17,
+        "ingest_ratio": 2.23
+      },
+      "granite_qint8_vs_granite_fp32": {
+        "quality_five_delta_hits": 1,
+        "quality_short_delta_hits": -6,
+        "quality_long_delta_hits": 4,
+        "ranking_recall_at_1_delta": -0.0019,
+        "ranking_mrr_delta": -0.0006,
+        "note": "quality near parity",
+        "peak_rss_ratio": 0.44,
+        "onnx_bytes_ratio": 0.25,
+        "search_p50_ratio": 3.4,
+        "runtime_ratio": 3.37,
+        "ingest_ratio": 3.46
+      },
+      "granite_fp32_vs_e5_fp32": {
+        "quality_five_delta_hits": 81,
+        "quality_short_delta_hits": 61,
+        "quality_long_delta_hits": 30,
+        "ranking_recall_at_1_delta": 0.0516,
+        "ranking_mrr_delta": 0.0601,
+        "peak_rss_ratio": 0.78,
+        "onnx_bytes_ratio": 0.83,
+        "search_p50_ratio": 1.22,
+        "runtime_ratio": 1.39,
+        "ingest_ratio": 1.42
+      },
+      "granite_qint8_vs_e5_qint8": {
+        "quality_five_delta_hits": 65,
+        "quality_short_delta_hits": 45,
+        "quality_long_delta_hits": 29,
+        "ranking_recall_at_1_delta": 0.0379,
+        "ranking_mrr_delta": 0.0467,
+        "peak_rss_ratio": 0.89,
+        "onnx_bytes_ratio": 0.83,
+        "search_p50_ratio": 2.04,
+        "runtime_ratio": 2.16,
+        "ingest_ratio": 2.2
+      }
+    },
+    "conclusions": [
+      "Earlier 2.9x less RSS and 4.3-5.4x slower headline compared e5 fp32 vs granite qint8 and mixed model with precision.",
+      "At equal fp32, granite is ~1.39x slower overall (search p50 1.22x), uses 1.28x less RSS and 1.21x smaller ONNX, with clearly better LoCoMo quality.",
+      "At equal qint8, granite is ~2.16x slower (search p50 2.04x), uses 1.12x less RSS and 1.20x smaller ONNX, with clearly better quality.",
+      "Quantization in pure-Go GoMLX simplego is a latency-for-memory/disk trade for both models: e5 qint8 ~2.17x slower but 2.58x lower RSS and 3.97x smaller ONNX; granite qint8 ~3.37x slower but 2.25x lower RSS and 3.97x smaller ONNX; quality near parity for both.",
+      "e5 qint8 could lower default RSS from ~2.13 GiB to ~827 MiB without changing model or quality, at ~2.2x latency cost; owner decision, default code untouched."
+    ],
+    "granite_fp32_go_mlx_fallback": {
+      "problem": "hugot v0.9.1 GoMLX dynamic execution fails to compile ModernBERT broadcast: axis #1 is dynamic for one operand, and the other is not 1 for BinaryOp (Add); automatically retries with concrete input shapes (DynamicAxesEnabled=false, PaddingEnabled=true) and prints notice to stdout via fmt.Printf.",
+      "first_attempt_failure": "granite fp32 v2 run failed at first memory_remember because the hugot stdout notice corrupted MCP JSON-RPC: decode MCP response ... invalid character G",
+      "fix_commit": "6c1796e fix(mcp): keep stdout exclusive to JSON-RPC protocol",
+      "successful_run_note": "recorded granite fp32 run used binary built at 6c1796e and measures the concrete-shape/padding fallback path; other artifacts use dynamic-axes path"
+    },
+    "scope_note": "LoCoMo v2 only for the two new runs; v1.1 evals and v3 not rerun at new artifacts. model_disk_bytes in report metadata is full cache dir including sibling candidates; matrix uses exact onnx_bytes."
   }
 }
