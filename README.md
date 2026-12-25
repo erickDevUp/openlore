@@ -139,7 +139,7 @@ openlore-bench locomo | locomo-v2 | locomo-engram [flags]
 
 New banks created by `mcp`, `kb import` or `bank set-embedding` default to hybrid retrieval: FTS5/BM25 plus `ibm-granite/granite-embedding-97m-multilingual-r2` (dim 384, fp32 `onnx/model.onnx` candidate first). Embedding models are described in a registry (`internal/modelregistry`); `--model <id>` selects any registered descriptor and `OPENLORE_MODEL_FILE=<candidate>` forces one of its ONNX candidates. Alternatives remain selectable: `intfloat/multilingual-e5-small` fp32 (`onnx/model.onnx`, via `--model intfloat/multilingual-e5-small`), e5 qint8 (`onnx/model_qint8_avx512_vnni.onnx`, via `--model intfloat/multilingual-e5-small` with `OPENLORE_MODEL_FILE=onnx/model_qint8_avx512_vnni.onnx`), and granite qint8 (`onnx/model_quint8_avx2.onnx`). A bank declaring an unregistered model fails at startup with a clear error.
 
-Existing banks keep their stored config, and a legacy bank without an embedding config stays lexical-only until you run `openlore bank set-embedding` once. The bank guard matches model id and dim, so existing e5 banks (`intfloat/multilingual-e5-small`, dim 384) still load unchanged; however their stored vectors are in e5 vector space while new queries embed in granite space, so retrieval quality degrades. When switching an existing bank from e5 to granite, re-embed with `openlore bank set-embedding --db <path> --bank <name>` (uses the new default) or opt out to lexical-only with `--clear`; there is no automatic migration or database rewrite.
+Existing banks keep their stored config, and a legacy bank without an embedding config stays lexical-only until you run `openlore bank set-embedding` once. The bank guard matches model id and dim, and the embedder is resolved from the bank's stored config, so an existing e5 bank (`intfloat/multilingual-e5-small`, dim 384) keeps loading and querying with e5 and its stored vectors stay consistent (no e5-to-granite mismatch or retrieval degradation by itself). To switch an existing bank to the new granite fp32 default, run `openlore bank set-embedding --db <path> --bank <name>` without `--model` (uses the new default and re-embeds), or opt out to lexical-only with `--clear`; there is no automatic migration or database rewrite.
 
 ```sh
 openlore bank set-embedding --db ./openlore.db --bank default
@@ -196,6 +196,7 @@ scripts/install.sh --from-dist dist --no-local-embedding   # binary only
 - [`skills/openlore/SKILL.md`](skills/openlore/SKILL.md): usage skill and protocol for agents.
 - [`internal/evals/README.md`](internal/evals/README.md): v1.1 dataset, runner, metrics, caveats and baseline.
 - [`internal/bench/locomo/`](internal/bench/locomo/): external LoCoMo benchmark, reports and comparison article.
+- [`CHANGELOG.md`](CHANGELOG.md): release notes and history.
 
 ## Development
 
