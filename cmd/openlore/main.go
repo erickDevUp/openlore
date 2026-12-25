@@ -362,7 +362,7 @@ func modelPullUsage(w io.Writer) {
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Forces download and load of a registered embedding model into the model cache.")
 	fmt.Fprintf(w, "Default model: %s (dim %d, fp32 onnx/model.onnx).\n", modelregistry.Default().ID, modelregistry.Default().Dim)
-	fmt.Fprintln(w, "Registered models (select alternatives with --model; e.g. e5 fp32 or e5 qint8 via --model-file):")
+	fmt.Fprintln(w, "Registered models (select alternatives with --model; e.g. e5 fp32 or e5 qint8 via OPENLORE_MODEL_FILE):")
 	for _, model := range modelregistry.All() {
 		fmt.Fprintf(w, "  %s (dim %d; ONNX: %s)\n", model.ID, model.Dim, strings.Join(model.ONNXCandidates, ", "))
 	}

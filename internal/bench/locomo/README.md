@@ -107,7 +107,7 @@ parallel; each server loads the model unless `--lexical-only`), the harness
 creates a fresh temp SQLite DB outside the repository (presetting the bank model
 when `--model` is given) and spawns `openlore mcp --db <tmp> --bank default`
 with the inherited environment (including `OPENLORE_MODEL_CACHE`, plus
-`OPENLORE_MODEL_FILE` when `--model-file` is set), performs the MCP`initialize` / `notifications/initialized` handshake, and ingests every turn
+`OPENLORE_MODEL_FILE` when `--model-file` is set), performs the MCP `initialize` / `notifications/initialized` handshake, and ingests every turn
 via `memory_remember`:
 
 - `content` = turn `text` only (`blip_caption` and `img_url` are ignored)

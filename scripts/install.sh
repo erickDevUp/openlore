@@ -34,7 +34,7 @@ Local embeddings model:
                          --clear`). `openlore model pull` can be run anytime.
 
 Environment:
-  OPENLORE_VERSION       Optional release version (for example 0.1.0 or v0.1.0).
+  OPENLORE_VERSION       Optional release version (for example 0.2.0 or v0.2.0).
                          In --from-dist mode, selects the archive when more than
                          one version is present.
   OPENLORE_INSTALL_DIR   Install directory (default $HOME/.local/bin).

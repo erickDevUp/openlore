@@ -30,7 +30,7 @@ Diagrama editable: `db-model.excalidraw` · Render: `db-model.png`
    `banks.config_json`; cambiar modelo = reindexar y podar viejos. `events` no
    se embebe (solo FTS5). New banks default to hybrid with granite fp32
    `ibm-granite/granite-embedding-97m-multilingual-r2` (dim 384; e5 fp32/qint8
-   remain selectable via `--model`/`--model-file`). Existing banks keep their
+   remain selectable via `--model`/`OPENLORE_MODEL_FILE`). Existing banks keep their
    stored config, and a nil/absent embedding is lexical-only. `openlore bank
    set-embedding --clear` is the explicit lexical-only (no model) opt-out.
    Existing e5 banks still load (guard matches model+dim) but their vectors are
@@ -47,7 +47,7 @@ Diagrama editable: `db-model.excalidraw` · Render: `db-model.png`
   `internal/infra/sqlite`. V1 admite `embedding` opcional con un modelo
   registrado en `internal/modelregistry` (default granite fp32
   `ibm-granite/granite-embedding-97m-multilingual-r2`, dim 384, `onnx/model.onnx`;
-  e5 fp32/qint8 siguen seleccionables con `--model`/`--model-file`; un id no registrado o un dim que no coincide con el descriptor se
+  e5 fp32/qint8 siguen seleccionables con `--model`/`OPENLORE_MODEL_FILE`; un id no registrado o un dim que no coincide con el descriptor se
   rechaza al iniciar MCP o `kb import`) y `retrieval` (`top_k=10`,
   `context_tokens=800` por defecto). `extractor`/`ontology` son V1.5 y se
   ignoran en V1. `openlore bank set-embedding` sets the selected registered

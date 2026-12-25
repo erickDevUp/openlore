@@ -63,7 +63,7 @@ openlore --version
   (`onnx/model.onnx` first candidate, dim 384, CLS pooling, no prefixes).
   `intfloat/multilingual-e5-small` remains selectable via `--model`
   (dim 384, fp32 `onnx/model.onnx`, mean pooling, query/passage prefixes),
-  and `--model-file` / `OPENLORE_MODEL_FILE` forces a registered ONNX
+  and `OPENLORE_MODEL_FILE` forces a registered ONNX
   candidate such as e5 qint8 `onnx/model_qint8_avx512_vnni.onnx` or granite
   qint8 `onnx/model_quint8_avx2.onnx`. A bank declaring an unregistered model
   or a mismatched dim fails at startup with a clear error.

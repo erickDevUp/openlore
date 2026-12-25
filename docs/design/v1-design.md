@@ -23,7 +23,7 @@ binary):
 - `openlore mcp` — servidor MCP por stdio (interfaz principal de agentes).
 - `openlore kb import <archivo|carpeta>` — carga manual de KB (operador).
 - `openlore bank set-embedding [--db <path>] [--bank <name|id>] [--model <id>] [--clear]` — enables a registered embedding config (default descriptor) and reindexes the bank, or clears it: lexical-only (no model). New banks already default to hybrid.
-- `openlore model pull [--model <id>]` — forces download+load of a registered model (default granite fp32 `ibm-granite/granite-embedding-97m-multilingual-r2`, `onnx/model.onnx`) into the model cache (`OPENLORE_MODEL_CACHE` or `~/.cache/openlore/models`), touches no DB, and prints the cache path/ready line; used by installer prefetch. `--model intfloat/multilingual-e5-small` selects e5 fp32; `--model-file`/`OPENLORE_MODEL_FILE` forces a registered ONNX candidate (e.g. e5 qint8 `onnx/model_qint8_avx512_vnni.onnx`).
+- `openlore model pull [--model <id>]` — forces download+load of a registered model (default granite fp32 `ibm-granite/granite-embedding-97m-multilingual-r2`, `onnx/model.onnx`) into the model cache (`OPENLORE_MODEL_CACHE` or `~/.cache/openlore/models`), touches no DB, and prints the cache path/ready line; used by installer prefetch. `--model intfloat/multilingual-e5-small` selects e5 fp32; `OPENLORE_MODEL_FILE` forces a registered ONNX candidate (e.g. e5 qint8 `onnx/model_qint8_avx512_vnni.onnx`).
 - `openlore migrate` — migraciones embebidas (`embed.FS`).
 - `openlore --version` — prints `openlore <version>` (`dev` by default; release builds inject the version with `-ldflags "-s -w -X main.version=<version>"`).
 - `openlore-evals` — runner de evals retrieval-only A/B/C (dataset v1.1 actual, reportes JSON/Markdown).
@@ -73,7 +73,7 @@ descriptores en `internal/modelregistry`; el default es granite fp32
 (`ibm-granite/granite-embedding-97m-multilingual-r2`, dim 384, `onnx/model.onnx`
 como primer candidato del descriptor); e5 fp32 (`intfloat/multilingual-e5-small`,
 `onnx/model.onnx`) y e5 qint8 (`onnx/model_qint8_avx512_vnni.onnx` vía
-`--model-file` / `OPENLORE_MODEL_FILE`) siguen seleccionables. Banks existentes con e5 cargan
+`OPENLORE_MODEL_FILE`) siguen seleccionables. Banks existentes con e5 cargan
 sin cambios (el guard coincide en model id y dim), pero sus vectores están en
 espacio e5 y las consultas nuevas se embeben en espacio granite, degradando la
 recuperación: re-embebé con `openlore bank set-embedding --db <path> --bank
@@ -213,7 +213,7 @@ una transacción. Sin OCR, PDFs ni conectores en V1.
 
 Resuelto en V1:
 
-- Modelo de embeddings: default `ibm-granite/granite-embedding-97m-multilingual-r2` fp32 (dim 384, `onnx/model.onnx`); e5 fp32/qint8 siguen seleccionables por `--model`/`--model-file`
+- Modelo de embeddings: default `ibm-granite/granite-embedding-97m-multilingual-r2` fp32 (dim 384, `onnx/model.onnx`); e5 fp32/qint8 siguen seleccionables por `--model`/`OPENLORE_MODEL_FILE`
   pure-Go con hugot/GoMLX; los modelos soportados son descriptores en
   `internal/modelregistry` y `--model <id>` selecciona otro registrado (ver §3).
 - Dataset y métricas de evals: dataset v1.1 actual

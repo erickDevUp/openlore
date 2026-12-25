@@ -12,7 +12,7 @@ OpenLore is a Go, local-first memory/knowledge-base engine for agents:
   memory, derived memories with provenance/feedback, and a curated KB with chunking.
 - Optional hybrid retrieval: lexical FTS5 BM25 plus a semantic branch using
   granite fp32 `ibm-granite/granite-embedding-97m-multilingual-r2` embeddings
-  (dim 384, `onnx/model.onnx`; e5 remains selectable via `--model`/`--model-file`),
+  (dim 384, `onnx/model.onnx`; e5 remains selectable via `--model`/`OPENLORE_MODEL_FILE`),
   fused with RRF. Embeddings are per-bank config; new banks default to hybrid,
   legacy banks can opt in, and `--clear` opts out to lexical-only (no model loaded).
 - Interfaces: MCP stdio server (`openlore mcp`, 8 tools), CLI commands
@@ -40,7 +40,7 @@ cmd/openlore (CLI + MCP entrypoint)
   `top_k`, `context_tokens`, and the embedding model; supported models are
   descriptors in `internal/modelregistry` (default granite fp32
   `ibm-granite/granite-embedding-97m-multilingual-r2`; e5 fp32/qint8 remain
-  selectable via `--model`/`--model-file`), and the model
+  selectable via `--model`/`OPENLORE_MODEL_FILE`), and the model
   cache lives outside the repo (`OPENLORE_MODEL_CACHE`, else the user cache).
 - Evals: `cmd/openlore-evals` + `internal/evals`, with co-located
   `datasets/` and `reports/`. Retrieval-only systems A (no memory),
