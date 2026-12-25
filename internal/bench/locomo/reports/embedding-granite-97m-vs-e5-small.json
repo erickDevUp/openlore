@@ -12,7 +12,9 @@
     },
     "decision_metric": "LoCoMo v2 and v3 (complete-evidence hits and ranking metrics) determine the model verdict.",
     "eval_v1_1_role": "Spanish v1.1 evals are regression/invariant checks only (leaks=0, isolation parity, exact e5 baseline reproduction), not a decision metric.",
-    "equal_precision_followup": "106-B2 follow-up adds LoCoMo v2 equal-precision runs (e5 qint8 and granite fp32) in the same harness, with selectable ONNX candidate via bench --model-file / OPENLORE_MODEL_FILE. v1.1 evals and v3 were not rerun at the new artifacts; historical reports are unchanged."
+    "equal_precision_followup": "106-B2 follow-up adds LoCoMo v2 equal-precision runs (e5 qint8 and granite fp32) in the same harness, with selectable ONNX candidate via bench --model-file / OPENLORE_MODEL_FILE. v1.1 evals and v3 were not rerun at the new artifacts; historical reports are unchanged.",
+    "final_default_model": "ibm-granite/granite-embedding-97m-multilingual-r2 (fp32 onnx/model.onnx; owner decision 2026-12-25)",
+    "default_model_note": "default_model_unchanged records the measurement-time default before the 2026-12-25 owner decision; see final_decision."
   },
   "artifacts": [
     {
@@ -918,7 +920,9 @@
       "Fix or evaluate ModernBERT fp32 dynamic-axes broadcast compile failure; current granite fp32 run uses concrete-shape fallback with padding.",
       "If promoting granite opt-in, consider fp32 candidate order in a separate change (order unchanged here).",
       "Harrier remains unmeasured due to missing ONNX artifacts."
-    ]
+    ],
+    "superseded_by": "final_decision",
+    "superseded_at_utc": "2026-12-25"
   },
   "decision_framework": {
     "decision_metrics": [
@@ -1481,5 +1485,121 @@
       "successful_run_note": "recorded granite fp32 run used binary built at 6c1796e and measures the concrete-shape/padding fallback path; other artifacts use dynamic-axes path"
     },
     "scope_note": "LoCoMo v2 only for the two new runs; v1.1 evals and v3 not rerun at new artifacts. model_disk_bytes in report metadata is full cache dir including sibling candidates; matrix uses exact onnx_bytes."
+  },
+  "final_decision": {
+    "decided_at_utc": "2026-12-25",
+    "owner_decision": true,
+    "supersedes_recommendation": true,
+    "default_model": "ibm-granite/granite-embedding-97m-multilingual-r2",
+    "default_onnx_file": "onnx/model.onnx",
+    "default_precision": "fp32",
+    "dim": 384,
+    "pooling": "cls",
+    "candidate_order": [
+      "onnx/model.onnx",
+      "onnx/model_quint8_avx2.onnx"
+    ],
+    "rationale": "At equal fp32 precision granite fp32 beats e5 fp32 in quality on every LoCoMo v2 metric (five 538 vs 457, R@1 0.1857 vs 0.1340, MRR 0.3000 vs 0.2399) with 1.28x less peak RSS (1662.01 vs 2134.87 MiB) and 1.22x higher search p50 (132.3 vs 108.7 ms); measured granite fp32 used the concrete-shape fallback path.",
+    "four_corner_matrix_locomo_v2": [
+      {
+        "model": "intfloat/multilingual-e5-small",
+        "onnx_file": "onnx/model.onnx",
+        "precision": "fp32",
+        "five": 457,
+        "short": 662,
+        "long": 877,
+        "recall_at_1": 0.134,
+        "recall_at_3": 0.2606,
+        "recall_at_10": 0.4241,
+        "mrr": 0.2399,
+        "ndcg_at_10": 0.2737,
+        "peak_rss_mib": 2134.87,
+        "search_p50_ms": 108.7,
+        "report_files": [
+          "internal/bench/locomo/reports/locomo-retrieval-v2-embedding-e5-small.json",
+          "internal/bench/locomo/reports/locomo-retrieval-v2-embedding-e5-small.md"
+        ]
+      },
+      {
+        "model": "intfloat/multilingual-e5-small",
+        "onnx_file": "onnx/model_qint8_avx512_vnni.onnx",
+        "precision": "qint8",
+        "five": 474,
+        "short": 672,
+        "long": 882,
+        "recall_at_1": 0.1458,
+        "recall_at_3": 0.2783,
+        "recall_at_10": 0.4283,
+        "mrr": 0.2527,
+        "ndcg_at_10": 0.2846,
+        "peak_rss_mib": 827.1,
+        "search_p50_ms": 220.1,
+        "report_files": [
+          "internal/bench/locomo/reports/locomo-retrieval-v2-embedding-e5-small-qint8.json",
+          "internal/bench/locomo/reports/locomo-retrieval-v2-embedding-e5-small-qint8.md"
+        ]
+      },
+      {
+        "model": "ibm-granite/granite-embedding-97m-multilingual-r2",
+        "onnx_file": "onnx/model.onnx",
+        "precision": "fp32",
+        "five": 538,
+        "short": 723,
+        "long": 907,
+        "recall_at_1": 0.1857,
+        "recall_at_3": 0.3204,
+        "recall_at_10": 0.484,
+        "mrr": 0.3,
+        "ndcg_at_10": 0.3324,
+        "peak_rss_mib": 1662.01,
+        "search_p50_ms": 132.3,
+        "report_files": [
+          "internal/bench/locomo/reports/locomo-retrieval-v2-embedding-granite-97m-r2-fp32.json",
+          "internal/bench/locomo/reports/locomo-retrieval-v2-embedding-granite-97m-r2-fp32.md"
+        ]
+      },
+      {
+        "model": "ibm-granite/granite-embedding-97m-multilingual-r2",
+        "onnx_file": "onnx/model_quint8_avx2.onnx",
+        "precision": "qint8",
+        "five": 539,
+        "short": 717,
+        "long": 911,
+        "recall_at_1": 0.1837,
+        "recall_at_3": 0.314,
+        "recall_at_10": 0.4807,
+        "mrr": 0.2994,
+        "ndcg_at_10": 0.33,
+        "peak_rss_mib": 736.98,
+        "search_p50_ms": 449.5,
+        "report_files": [
+          "internal/bench/locomo/reports/locomo-retrieval-v2-embedding-granite-97m-r2.json",
+          "internal/bench/locomo/reports/locomo-retrieval-v2-embedding-granite-97m-r2.md"
+        ]
+      }
+    ],
+    "alternatives": {
+      "e5_fp32": {
+        "model": "intfloat/multilingual-e5-small",
+        "onnx_file": "onnx/model.onnx",
+        "select": "--model intfloat/multilingual-e5-small"
+      },
+      "e5_qint8": {
+        "model": "intfloat/multilingual-e5-small",
+        "onnx_file": "onnx/model_qint8_avx512_vnni.onnx",
+        "select": "--model intfloat/multilingual-e5-small --model-file onnx/model_qint8_avx512_vnni.onnx (or OPENLORE_MODEL_FILE)"
+      },
+      "granite_qint8": {
+        "model": "ibm-granite/granite-embedding-97m-multilingual-r2",
+        "onnx_file": "onnx/model_quint8_avx2.onnx",
+        "select": "--model-file onnx/model_quint8_avx2.onnx (or OPENLORE_MODEL_FILE)"
+      }
+    },
+    "existing_banks": "Bank guard matches model id and dim, so existing e5 banks (intfloat/multilingual-e5-small, dim 384) still load unchanged; however their stored vectors are in e5 vector space while new queries embed in granite vector space, so retrieval quality degrades. Re-embed with 'openlore bank set-embedding --db <path> --bank <name>' (uses the new default) or opt out with '--clear'. No automatic migration is added and user databases are not rewritten.",
+    "hugot_fallback": "Granite fp32 under hugot v0.9.1 fails the ModernBERT dynamic-axes compile ('axis #1 is dynamic for one operand, and the other is not 1 for BinaryOp (Add)') and falls back to concrete shape with padding enabled, printing a warning to stdout. The measured granite fp32 LoCoMo v2 run used this fallback path. Commit 6c1796e isolates openlore mcp stdout to JSON-RPC so the warning no longer corrupts protocol output and stays its own separate commit.",
+    "cancelled": [
+      "106-B3 (e5 qint8 default)",
+      "item 107 (e5 qint8 perf/static graph)"
+    ]
   }
 }

@@ -37,7 +37,7 @@ curl -fsSL https://raw.githubusercontent.com/erickDevUp/openlore/main/scripts/in
 
 The installer detects OS/arch (`linux`/`darwin`, `x86_64|amd64` -> `amd64`, `arm64|aarch64` -> `arm64`), downloads the release archive for the latest release, verifies its sha256 against `checksums.txt` (fail closed), extracts `openlore` into `OPENLORE_INSTALL_DIR` (default `$HOME/.local/bin`), sets mode 755 and runs `openlore --version`.
 
-By default it also runs `openlore model pull` to prefetch the recommended local embeddings model (`intfloat/multilingual-e5-small`, about 470 MB, one-time download to the model cache). Pass `--no-local-embedding` to skip it; the binary is still installed and the model will download on first use unless the bank is lexical-only. If the prefetch fails (for example offline), the binary stays installed, the installer prints the retry hint `openlore model pull` and exits non-zero.
+By default it also runs `openlore model pull` to prefetch the recommended local embeddings model (`ibm-granite/granite-embedding-97m-multilingual-r2`, fp32 `onnx/model.onnx`, about 390 MB, one-time download to the model cache). Pass `--no-local-embedding` to skip it; the binary is still installed and the model will download on first use unless the bank is lexical-only. If the prefetch fails (for example offline), the binary stays installed, the installer prints the retry hint `openlore model pull` and exits non-zero.
 
 Pin a release with `OPENLORE_VERSION=v0.1.0` and choose the target with `OPENLORE_INSTALL_DIR=/some/dir`.
 
@@ -137,11 +137,13 @@ openlore-bench locomo | locomo-v2 | locomo-engram [flags]
 
 ## Hybrid retrieval and embeddings
 
-New banks created by `mcp`, `kb import` or `bank set-embedding` default to hybrid retrieval: FTS5/BM25 plus `intfloat/multilingual-e5-small` (dim 384, the default registered model in v0.1.0). Embedding models are described in a registry (`internal/modelregistry`); `bank set-embedding --model <id>` and `model pull --model <id>` accept any registered id (for example `ibm-granite/granite-embedding-97m-multilingual-r2`), and a bank declaring an unregistered model fails at startup with a clear error. Existing banks keep their stored config; a legacy bank without an embedding config stays lexical-only until you run `openlore bank set-embedding` once.
+New banks created by `mcp`, `kb import` or `bank set-embedding` default to hybrid retrieval: FTS5/BM25 plus `ibm-granite/granite-embedding-97m-multilingual-r2` (dim 384, fp32 `onnx/model.onnx` candidate first). Embedding models are described in a registry (`internal/modelregistry`); `--model <id>` selects any registered descriptor and `--model-file <candidate>` (or `OPENLORE_MODEL_FILE`) forces one of its ONNX candidates. Alternatives remain selectable: `intfloat/multilingual-e5-small` fp32 (`onnx/model.onnx`, via `--model intfloat/multilingual-e5-small`), e5 qint8 (`onnx/model_qint8_avx512_vnni.onnx`, via `--model intfloat/multilingual-e5-small --model-file onnx/model_qint8_avx512_vnni.onnx`, or `OPENLORE_MODEL_FILE`), and granite qint8 (`onnx/model_quint8_avx2.onnx`). A bank declaring an unregistered model fails at startup with a clear error.
+
+Existing banks keep their stored config, and a legacy bank without an embedding config stays lexical-only until you run `openlore bank set-embedding` once. The bank guard matches model id and dim, so existing e5 banks (`intfloat/multilingual-e5-small`, dim 384) still load unchanged; however their stored vectors are in e5 vector space while new queries embed in granite space, so retrieval quality degrades. When switching an existing bank from e5 to granite, re-embed with `openlore bank set-embedding --db <path> --bank <name>` (uses the new default) or opt out to lexical-only with `--clear`; there is no automatic migration or database rewrite.
 
 ```sh
 openlore bank set-embedding --db ./openlore.db --bank default
-# openlore: bank "default": embeddings enabled (intfloat/multilingual-e5-small, 384); indexed N memories, M chunks
+# openlore: bank "default": embeddings enabled (ibm-granite/granite-embedding-97m-multilingual-r2, 384); indexed N memories, M chunks
 
 openlore bank set-embedding --db ./openlore.db --bank default --clear
 # openlore: bank "default": embeddings disabled; search is lexical-only (no model)
@@ -149,14 +151,14 @@ openlore bank set-embedding --db ./openlore.db --bank default --clear
 
 - Flags `--db` and `--bank` override `OPENLORE_DB` and `OPENLORE_BANK`. The command applies migrations and resolves the bank the same way `mcp` does.
 - All-or-nothing: the embedder loads before the config is activated, then active memories and KB chunks are reindexed. On failure the previous config is restored and the command exits non-zero.
-- Model cache: `OPENLORE_MODEL_CACHE` or `os.UserCacheDir()/openlore/models` (`~/.cache/openlore/models` on Linux, `~/Library/Caches/openlore/models` on macOS, `%LocalAppData%\openlore\models` on Windows), never the repository. The first load downloads the model's ONNX and tokenizer files (about 470 MB for the default model). Inference is pure-Go GoMLX in-process, so loading the model and embedding large banks has noticeable startup and RAM cost. A lexical-only bank never loads the model and never touches the cache.
+- Model cache: `OPENLORE_MODEL_CACHE` or `os.UserCacheDir()/openlore/models` (`~/.cache/openlore/models` on Linux, `~/Library/Caches/openlore/models` on macOS, `%LocalAppData%\openlore\models` on Windows), never the repository. The first load downloads the model's ONNX and tokenizer files (about 390 MB for the default granite fp32 model). Inference is pure-Go GoMLX in-process, so loading the model and embedding large banks has noticeable startup and RAM cost. Note: under hugot v0.9.1, granite fp32 hits a GoMLX dynamic-axes compile failure (`axis #1 is dynamic ... BinaryOp (Add)`) and falls back to concrete shapes with padding, printing a warning; commit `6c1796e` keeps `openlore mcp` stdout exclusive to JSON-RPC so that warning does not corrupt protocol output. A lexical-only bank never loads the model and never touches the cache.
 - If a bank has an active embedding config and the model cannot be loaded or downloaded at startup, the error mentions the opt-out `openlore bank set-embedding --clear`.
-- `openlore model pull [--model <id>]` forces the download and load into the cache, touches no database and prints `openlore: model intfloat/multilingual-e5-small ready in <dir>` for the default model.
+- `openlore model pull [--model <id>]` forces the download and load into the cache, touches no database and prints `openlore: model ibm-granite/granite-embedding-97m-multilingual-r2 ready in <dir>` for the default model. `--model intfloat/multilingual-e5-small` selects e5 fp32; `--model <id> --model-file <candidate>` (or `OPENLORE_MODEL_FILE`) forces a registered ONNX candidate such as e5 qint8 `onnx/model_qint8_avx512_vnni.onnx`.
 - No approximate index in v0.1.0: vector search is an exact scan in Go, fused with FTS5 ranks by reciprocal rank fusion (RRF).
 
 ## Evals
 
-`openlore-evals` runs retrieval-only A/B/C on the v1.1 dataset: A (no memory), B (FTS5 only, no model) and C (hybrid FTS5 + a registered embedding model via `-model <id>`, default `intfloat/multilingual-e5-small`, + RRF), with fresh banks per case and verified bank isolation. Reports include Recall@1/3/10, MRR, nDCG@10, leaks, latency p50/p95 and context tokens overall, by category, by language, cross-lingual and by system x language x category. Dataset: 70 cases (en=22, es=48; 15 cross-lingual, 4 out-of-corpus). Config shared by B and C: `top_k=10`, `context_tokens=800`.
+`openlore-evals` runs retrieval-only A/B/C on the v1.1 dataset: A (no memory), B (FTS5 only, no model) and C (hybrid FTS5 + a registered embedding model via `-model <id>`, default `ibm-granite/granite-embedding-97m-multilingual-r2`, + RRF), with fresh banks per case and verified bank isolation. Reports include Recall@1/3/10, MRR, nDCG@10, leaks, latency p50/p95 and context tokens overall, by category, by language, cross-lingual and by system x language x category. Dataset: 70 cases (en=22, es=48; 15 cross-lingual, 4 out-of-corpus). Config shared by B and C: `top_k=10`, `context_tokens=800`.
 
 Headline from the committed [v1.1 baseline](internal/evals/reports/v1.1-baseline.md) (one host, leaks=0 in A/B/C, runtime 310.68 s with `GOMAXPROCS=2`):
 

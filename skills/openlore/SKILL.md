@@ -29,11 +29,16 @@ Configurar el cliente MCP para lanzar el binario local:
 - `OPENLORE_DB` elige el archivo SQLite (default `./openlore.db`); el servidor aplica migraciones al iniciar.
 - `OPENLORE_BANK` elige el bank por nombre o id (default `"default"`); se crea si no existe.
 - El bank lo resuelve el servidor desde el entorno, nunca desde los argumentos de la tool. No envíes `bank_id`: los datos de otro bank no son visibles ni sobrescribibles.
-- New banks default to hybrid retrieval (FTS5 + `intfloat/multilingual-e5-small`,
-  dim 384). Existing/legacy banks keep their stored config; a bank with
+- New banks default to hybrid retrieval (FTS5 + `ibm-granite/granite-embedding-97m-multilingual-r2`, fp32 `onnx/model.onnx`, dim 384). Existing/legacy banks keep their stored config; a bank with
   nil/absent embedding stays lexical-only until `openlore bank set-embedding`
   is run once. `openlore bank set-embedding --clear` is the explicit opt-out:
   lexical-only (no model). A lexical-only bank never loads the model.
+- Existing e5 banks (`intfloat/multilingual-e5-small`, dim 384) still load
+  unchanged because the guard matches model id and dim, but their stored
+  vectors are in e5 space while new queries embed in granite space, so
+  retrieval quality degrades. Re-embed with
+  `openlore bank set-embedding --db <path> --bank <name>` (uses the new
+  default) or opt out with `--clear`; no automatic migration or DB rewrite.
 
 ## Hybrid retrieval and `bank set-embedding` (operator CLI)
 
@@ -54,17 +59,19 @@ openlore --version
   `./openlore.db` and bank `"default"`). The command applies migrations and
   resolves the bank like `mcp` (existing id/name, else creates it).
 - Supported models come from the descriptor registry; the default is
-  `intfloat/multilingual-e5-small` (dim 384, mean pooling, query/passage
-  prefixes). A registered non-default model (for example
-  `ibm-granite/granite-embedding-97m-multilingual-r2`, dim 384, CLS pooling)
-  can be selected with `--model <id>` on `bank set-embedding` and
-  `model pull`. A bank declaring an unregistered model or a mismatched dim
-  fails at startup with a clear error.
+  `ibm-granite/granite-embedding-97m-multilingual-r2` fp32
+  (`onnx/model.onnx` first candidate, dim 384, CLS pooling, no prefixes).
+  `intfloat/multilingual-e5-small` remains selectable via `--model`
+  (dim 384, fp32 `onnx/model.onnx`, mean pooling, query/passage prefixes),
+  and `--model-file` / `OPENLORE_MODEL_FILE` forces a registered ONNX
+  candidate such as e5 qint8 `onnx/model_qint8_avx512_vnni.onnx` or granite
+  qint8 `onnx/model_quint8_avx2.onnx`. A bank declaring an unregistered model
+  or a mismatched dim fails at startup with a clear error.
 - Enabling loads the embedder first, activates the config, then reindexes
   active memories and KB chunks (all-or-nothing: if reindexing fails, the
   previous embedding config is restored and the command exits non-zero). On
   success it prints
-  `openlore: bank "X": embeddings enabled (intfloat/multilingual-e5-small, 384); indexed N memories, M chunks`.
+  `openlore: bank "X": embeddings enabled (ibm-granite/granite-embedding-97m-multilingual-r2, 384); indexed N memories, M chunks`.
 - `--clear` sets the embedding config to nil and prints
   `openlore: bank "X": embeddings disabled; search is lexical-only (no model)`.
   Existing embedding rows are ignored until re-enabled; re-enabling reindexes
@@ -72,10 +79,12 @@ openlore --version
 - `openlore model pull` forces download+load of the model into the configured
   cache (`OPENLORE_MODEL_CACHE` or `~/.cache/openlore/models`; never the
   repository), touches no database, and prints
-  `openlore: model intfloat/multilingual-e5-small ready in <dir>` (non-zero
-  with a clear error on failure). It prefetches the ~470 MB model/tokenizer
+  `openlore: model ibm-granite/granite-embedding-97m-multilingual-r2 ready in <dir>` (non-zero
+  with a clear error on failure). It prefetches the ~390 MB fp32 model/tokenizer
   files used by pure-Go in-process inference so the first MCP connection does
-  not wait for the download.
+  not wait for the download. Under hugot v0.9.1 granite fp32 falls back from
+  dynamic axes to concrete shapes with a warning; `6c1796e` keeps `openlore
+  mcp` stdout exclusive to JSON-RPC so the warning does not corrupt it.
 - If a bank has active embeddings and the model cannot be loaded/downloaded at
   startup, the error mentions the opt-out `openlore bank set-embedding --clear`.
 - `openlore --version` prints one line: `openlore <version>` (`dev` by
@@ -86,7 +95,7 @@ openlore --version
   Behavior is deterministic. By default, and with
   `--local-embedding` (recommended), the installer runs the installed
   `openlore model pull` and prints before the pull that local embeddings are
-  the recommended install: the model (~470 MB, one-time download to the cache)
+  the recommended install: the model (~390 MB, one-time download to the cache)
   enables hybrid semantic + lexical retrieval, and `--no-local-embedding`
   skips it. `--no-local-embedding` (not recommended) installs the binary only
   and prints a clear notice that skipping the recommended local embeddings

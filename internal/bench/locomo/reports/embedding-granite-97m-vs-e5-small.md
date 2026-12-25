@@ -1,7 +1,7 @@
 # Embedding model comparison: granite-embedding-97m-multilingual-r2 vs multilingual-e5-small
 
-- Generated (UTC): `2026-12-24`; updated `2026-12-25` with the v2/v3 decision framing, the throughput-inversion investigation, and the equal-precision follow-up (106-B2: e5 qint8 + granite fp32).
-- Default model (unchanged): `intfloat/multilingual-e5-small`
+- Generated (UTC): `2026-12-24`; updated `2026-12-25` with the v2/v3 decision framing, the throughput-inversion investigation, and the equal-precision follow-up (106-B2: e5 qint8 + granite fp32); updated `2026-12-25` with the final owner decision (default = granite fp32).
+- Default model at measurement time: `intfloat/multilingual-e5-small`; **final owner decision (2026-12-25): default = granite fp32 `ibm-granite/granite-embedding-97m-multilingual-r2`, `onnx/model.onnx`** (see final conclusion section).
 - Candidate: `ibm-granite/granite-embedding-97m-multilingual-r2`
 - Companion structured data: [`embedding-granite-97m-vs-e5-small.json`](embedding-granite-97m-vs-e5-small.json)
 - Scope: retrieval-only Spanish v1.1 evals (systems A/B/C), LoCoMo v2 (complete-evidence rules), LoCoMo v3 (same rules/presentation as the v3 scratch build from `b4213d1`), and the equal-precision follow-up LoCoMo v2 runs for e5 qint8 and granite fp32. All real runs were sequential on one host; new follow-up runs used new report files and historical reports were not modified.
@@ -288,7 +288,7 @@ Next measurements: (1) per-op profiling in GoMLX to quantify `DynamicQuantizeLin
 - `metadata.model` gains an additive `precision` field; historical reports were not modified. All new reports are committed alongside this comparison.
 - Dataset, tokenizer, model weights and caches stay outside the repository; only reports and documentation are committed; temporary probes were removed from the worktree.
 
-## Recommendation
+## Prior recommendation (before owner decision)
 
 **Keep `intfloat/multilingual-e5-small` as the default model in v0.1.0 (code default unchanged).** On the decision metrics (LoCoMo v2 and v3), granite-embedding-97m-multilingual-r2 is the clear quality winner: every complete-evidence cutoff and ranking metric improves on both original benchmarks, and the equal-precision LoCoMo v2 follow-up confirms the quality gain persists at both fp32 (five +81 hits / +5.29 pp, R@1 0.1857 vs 0.1340, MRR 0.3000 vs 0.2399) and qint8 (five +65 hits / +4.25 pp, R@1 0.1837 vs 0.1458, MRR 0.2994 vs 0.2527). However, the earlier "2.9x less RSS and 4.3–5.4x slower" framed e5 fp32 against granite qint8. At equal precision:
 - **fp32:** granite is only ~1.39x slower (search p50 1.22x), uses 1.28x less RSS (1662 vs 2135 MiB) and 1.21x smaller ONNX (372 vs 448 MiB), with clearly better quality.
@@ -297,3 +297,21 @@ Next measurements: (1) per-op profiling in GoMLX to quantify `DynamicQuantizeLin
 The v1.1 Spanish eval remains a non-decisive regression/invariant check (`leaks=0`, isolation parity, exact e5 control; no failures recorded).
 
 **Recommendation:** keep `intfloat/multilingual-e5-small` fp32 as the low-latency default; document granite as opt-in via `--model`, and if promoting granite later prefer the fp32 artifact (quality/disk/RSS trade is much better than qint8's latency) rather than the current registry-first `model_quint8_avx2.onnx` candidate (candidate order unchanged here). For RAM-bound deployments, e5 qint8 drops peak RSS from ~2.13 GiB to ~827 MiB with the same model and near-parity quality at ~2.2x latency; that is an owner decision and the code default is untouched. Next: per-op profiling of the quantized GoMLX simplego path and the ModernBERT dynamic-axes broadcast compile failure; Harrier remains unmeasured due to missing ONNX artifacts.
+
+## Final conclusion — owner decision (2026-12-25)
+
+**Default = granite fp32** (`ibm-granite/granite-embedding-97m-multilingual-r2`, `onnx/model.onnx`, dim 384, candidate order fp32 first then `onnx/model_quint8_avx2.onnx`). This supersedes the prior recommendation above: the owner decided on 2026-12-25 that granite fp32 becomes the default model (106-B4). Prior 106-B3 (e5 qint8 default) and item 107 (e5 qint8 performance/static graph) are cancelled.
+
+- **Four-corner LoCoMo v2 matrix (recorded above):**
+
+  | Corner | ONNX file (precision) | five / short / long | R@1 | R@3 | R@10 | MRR | nDCG@10 | Peak RSS (MiB) | Search p50 (ms) |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | e5 fp32 | `onnx/model.onnx` (fp32) | 457 / 662 / 877 | 0.1340 | 0.2606 | 0.4241 | 0.2399 | 0.2737 | 2134.87 | 108.7 |
+  | e5 qint8 | `onnx/model_qint8_avx512_vnni.onnx` (qint8) | 474 / 672 / 882 | 0.1458 | 0.2783 | 0.4283 | 0.2527 | 0.2846 | 827.10 | 220.1 |
+  | granite fp32 | `onnx/model.onnx` (fp32) | 538 / 723 / 907 | 0.1857 | 0.3204 | 0.4840 | 0.3000 | 0.3324 | 1662.01 | 132.3 |
+  | granite qint8 | `onnx/model_quint8_avx2.onnx` (qint8) | 539 / 717 / 911 | 0.1837 | 0.3140 | 0.4807 | 0.2994 | 0.3300 | 736.98 | 449.5 |
+
+- **Rationale:** at equal fp32 precision granite fp32 beats e5 fp32 in quality on every metric with **1.28x less peak RSS** (1662.01 vs 2134.87 MiB) and **1.22x higher search p50** (132.3 vs 108.7 ms); measured granite fp32 used the concrete-shape fallback path described below.
+- **Alternatives remain selectable via `--model`/`--model-file`** (or `OPENLORE_MODEL_FILE`): e5 fp32 (`intfloat/multilingual-e5-small`, `onnx/model.onnx`, `--model intfloat/multilingual-e5-small`), e5 qint8 (`onnx/model_qint8_avx512_vnni.onnx`, `--model intfloat/multilingual-e5-small --model-file onnx/model_qint8_avx512_vnni.onnx`), and granite qint8 (`onnx/model_quint8_avx2.onnx`, `--model-file onnx/model_quint8_avx2.onnx`).
+- **Existing banks:** the bank guard matches model id and dim, so existing e5 banks (`intfloat/multilingual-e5-small`, dim 384) still load unchanged; however their stored vectors are in e5 vector space while new queries embed in granite vector space, so retrieval quality degrades. When switching an existing bank's default from e5 to granite, re-embed with `openlore bank set-embedding --db <path> --bank <name>` (uses the new granite default) or opt out with `--clear`. No automatic migration is added and user databases are not rewritten.
+- **Hugot fallback note:** under hugot v0.9.1, granite fp32 fails the ModernBERT dynamic-axes compile (`axis #1 is dynamic for one operand, and the other is not 1 for BinaryOp (Add)`) and falls back to concrete shape with padding enabled, printing a warning to stdout. The measured granite fp32 LoCoMo v2 run used this fallback path. Commit `6c1796e` isolates `openlore mcp` stdout to JSON-RPC so the warning no longer corrupts protocol output and stays its own separate commit.

@@ -28,10 +28,15 @@ Diagrama editable: `db-model.excalidraw` · Render: `db-model.png`
    `target_id`, `rating`; `content` = comment.
 5. **Embeddings**: `PK(owner_type, owner_id, model)`; modelo activo por bank en
    `banks.config_json`; cambiar modelo = reindexar y podar viejos. `events` no
-   se embebe (solo FTS5). New banks default to hybrid with
-   `intfloat/multilingual-e5-small` (dim 384); existing banks keep their stored
-   config, and a nil/absent embedding is lexical-only. `openlore bank
+   se embebe (solo FTS5). New banks default to hybrid with granite fp32
+   `ibm-granite/granite-embedding-97m-multilingual-r2` (dim 384; e5 fp32/qint8
+   remain selectable via `--model`/`--model-file`). Existing banks keep their
+   stored config, and a nil/absent embedding is lexical-only. `openlore bank
    set-embedding --clear` is the explicit lexical-only (no model) opt-out.
+   Existing e5 banks still load (guard matches model+dim) but their vectors are
+   in e5 space while new queries embed in granite space; re-embed with
+   `openlore bank set-embedding --db <path> --bank <name>` (no automatic
+   migration).
 
 ## Decisiones implementadas (antes pendientes)
 
@@ -40,15 +45,20 @@ Diagrama editable: `db-model.excalidraw` · Render: `db-model.png`
   están en `docs/design/v1-design.md` §7.
 - **`banks.config_json`:** implementado en `internal/features/banks` e
   `internal/infra/sqlite`. V1 admite `embedding` opcional con un modelo
-  registrado en `internal/modelregistry` (default `intfloat/multilingual-e5-small`,
-  dim 384; un id no registrado o un dim que no coincide con el descriptor se
+  registrado en `internal/modelregistry` (default granite fp32
+  `ibm-granite/granite-embedding-97m-multilingual-r2`, dim 384, `onnx/model.onnx`;
+  e5 fp32/qint8 siguen seleccionables con `--model`/`--model-file`; un id no registrado o un dim que no coincide con el descriptor se
   rechaza al iniciar MCP o `kb import`) y `retrieval` (`top_k=10`,
   `context_tokens=800` por defecto). `extractor`/`ontology` son V1.5 y se
   ignoran en V1. `openlore bank set-embedding` sets the selected registered
   embedding config and reindexes active memories + KB chunks (restoring the
   previous config on failure); `--clear` sets `embedding` to nil (lexical-only
   (no model)) and existing embedding rows are ignored until re-enabled. New
-  banks default to `intfloat/multilingual-e5-small` (dim 384); old banks with
+  banks default to granite fp32 `ibm-granite/granite-embedding-97m-multilingual-r2`
+  (dim 384); existing e5 banks still load unchanged (model+dim guard) but their
+  stored vectors are e5-space while new queries embed in granite-space
+  (quality degrades) — re-embed with `openlore bank set-embedding --db <path>
+  --bank <name>` or opt out with `--clear`; old banks with
   nil embedding become hybrid only after running `openlore bank set-embedding`
   once. Referencia: `docs/design/v1-design.md` §3.
 - **Evals:** implementadas y documentadas en `internal/evals/README.md`; baseline

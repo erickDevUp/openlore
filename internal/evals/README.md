@@ -23,8 +23,9 @@ server in the loop.
 - `internal/evals/datasets/beauty-kb/` — 10 Beauty knowledge documents adapted from
   `beauty-chat-agent`, with attribution in `ATTRIBUTION.md`.
 - `internal/evals/reports/v1.1-baseline.json` and `internal/evals/reports/v1.1-baseline.md` —
-  **current** real baseline run of systems A/B/C on v1.1 with the cached
-  `intfloat/multilingual-e5-small` model.
+  **current** real baseline run of systems A/B/C on v1.1 (produced with
+  `intfloat/multilingual-e5-small` when it was the default; current default is
+  `ibm-granite/granite-embedding-97m-multilingual-r2`, fp32 `onnx/model.onnx`).
 - `internal/evals/reports/v1-baseline.json` and `internal/evals/reports/v1-baseline.md` —
   **historical archive** of the v1 baseline (frozen, untouched).
 
@@ -179,7 +180,9 @@ frozen as an archive.
   FTS5/BM25 path; no model is instantiated or loaded.
 - **C — hybrid**: a single embedder is loaded lazily once for the whole run
   (only when system C is selected). Each main bank gets the active embedding
-  config (`intfloat/multilingual-e5-small`, dim 384) before seeding, so chunks
+  config (the registered model selected by `-model`; default
+  `ibm-granite/granite-embedding-97m-multilingual-r2`, dim 384; alternative
+  `intfloat/multilingual-e5-small`) before seeding, so chunks
   and memories are embedded; retrieval uses FTS5 + exact cosine + RRF. The
   forbidden bank has its embedding config explicitly cleared and is never queried. The runner wraps
   the real embedder with an exact-text passage memo for the run (queries are
@@ -246,7 +249,7 @@ Flags and defaults:
 | `-out` | `internal/evals/reports` | Output directory |
 | `-name` | `v1.1-baseline` | Report base filename (without extension) |
 | `-systems` | `A,B,C` | Comma-separated systems from `A`, `B`, `C` |
-| `-model` | `intfloat/multilingual-e5-small` | Registered embedding model id for system C |
+| `-model` | `ibm-granite/granite-embedding-97m-multilingual-r2` | Registered embedding model id for system C (`intfloat/multilingual-e5-small` remains selectable) |
 | `-model-cache` | `OPENLORE_MODEL_CACHE`, else user cache | Real embedder model cache dir |
 | `-format` | `json,md` | Comma-separated report formats (`json`, `md`) |
 | `-h`, `--help` | — | Print usage |
@@ -351,7 +354,8 @@ Run metadata:
 - OpenLore commit: `0cebdc6eed039eefcc99b995619606372266a365` (`dirty: false`;
   reports committed right after this code commit)
 - Model: `intfloat/multilingual-e5-small`, dim 384, loaded file
-  `onnx/model.onnx` (fp32 pure-Go Hugot/GoMLX)
+  `onnx/model.onnx` (fp32 pure-Go Hugot/GoMLX; historical baseline produced
+  when e5 was the default)
 - Dataset: `internal/evals/datasets/v1.1/cases.jsonl` sha256
   `5e708f82942c333db978e46d419dfaffa1389875274a837294f111012ddcbaf5` (70 cases,
   66 ranking + 4 out-of-corpus)

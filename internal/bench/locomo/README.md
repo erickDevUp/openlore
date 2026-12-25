@@ -36,7 +36,7 @@ Shape: 10 conversations, 272 sessions, 5,882 turns, 1,986 QA (categories:
 CGO_ENABLED=0 go build -o /tmp/openlore/openlore ./cmd/openlore
 
 # 2. Prefetch the embedding model once into a cache outside the repo
-#    (~470 MB; a new bank on a fresh DB defaults to hybrid retrieval).
+#    (~390 MB fp32 default model; a new bank on a fresh DB defaults to hybrid retrieval).
 OPENLORE_MODEL_CACHE=/tmp/openlore-models /tmp/openlore/openlore model pull
 
 # 3. Download locomo10.json from the pinned URL above (outside the repo).
@@ -72,14 +72,18 @@ Flags (v2; v1 has the same flags without `--tokenizer`):
   DBs (default OS temp dir). Each conversation's temp dir is removed afterwards.
 - `--model <id>`: registered embedding model id for hybrid retrieval (registry
   in `internal/modelregistry`; default leaves the fresh-bank default
-  `intfloat/multilingual-e5-small` untouched). An explicit id presets each
-  fresh temp DB with `openlore bank set-embedding --db <tmp> --bank default
-  --model <id>` before spawning the MCP server. Unknown ids fail before any
-  run. Prefetch a non-default model once with `openlore model pull --model <id>`.
+  `ibm-granite/granite-embedding-97m-multilingual-r2`, fp32 `onnx/model.onnx`,
+  untouched). An explicit id (for example `intfloat/multilingual-e5-small`)
+  presets each fresh temp DB with `openlore bank set-embedding --db <tmp>
+  --bank default --model <id>` before spawning the MCP server. Unknown ids fail
+  before any run. Prefetch a non-default model once with
+  `openlore model pull --model <id>`.
 - `--model-file <path>`: optionally forces one of the selected descriptor's
-  ONNX candidates (for example `onnx/model_qint8_avx512_vnni.onnx`); passed to
-  the spawned `openlore` processes as `OPENLORE_MODEL_FILE`. Empty keeps the
-  descriptor candidate order. Unknown candidates fail before any run, and the
+  ONNX candidates (for example e5 qint8
+  `onnx/model_qint8_avx512_vnni.onnx` with e5, or granite
+  `onnx/model_quint8_avx2.onnx`); passed to the spawned `openlore` processes as
+  `OPENLORE_MODEL_FILE`. Empty keeps the descriptor candidate order (granite
+  fp32 `onnx/model.onnx` first). Unknown candidates fail before any run, and the
   actual ONNX file, precision, size and SHA-256 are recorded in report
   metadata (`model.onnx_file`, `model.precision`, `model.onnx_bytes`,
   `model.onnx_sha256`).
@@ -180,7 +184,8 @@ host/load dependent.
 
 - v1 JSON + Markdown render the same data: metadata (`generated_at` UTC;
   dataset name/url/commit/sha256/bytes; `openlore_version`;
-  `openlore_binary_sha256`; model `intfloat/multilingual-e5-small` with hybrid
+  `openlore_binary_sha256`; model `ibm-granite/granite-embedding-97m-multilingual-r2`
+  (or the run's selected model) with hybrid
   default bank mode; `top_k=10`, `limit=10`; excluded categories; counts;
   `runtime_seconds`; host `goos`/`goarch`), `overall`, `by_category` (1-4),
   `by_conversation`, latency stats, `excluded_questions`, `unresolved_evidence`.
@@ -276,15 +281,17 @@ v2 details: 10 conversations, 5,882 turns ingested, 1,531/1,540 complete-evidenc
 
 ## Embedding comparison runs
 
-Retrieval-only comparison of the default `intfloat/multilingual-e5-small`
-against `ibm-granite/granite-embedding-97m-multilingual-r2` on LoCoMo v2 and
-LoCoMo v3 (scratch build from `b4213d1` with the model-selection commits),
-which decide the verdict; the Spanish v1.1 evals are reported as
+Retrieval-only comparison of `intfloat/multilingual-e5-small` (then the
+default) against `ibm-granite/granite-embedding-97m-multilingual-r2` on LoCoMo
+v2 and LoCoMo v3 (scratch build from `b4213d1` with the model-selection
+commits), which decide the verdict; the Spanish v1.1 evals are reported as
 regression/invariants only (synthetic-heavy, small case counts, lexically
 dominated by FTS5-only B). Full artifacts, resources, quality tables, the
 throughput-inversion microbenchmark and ONNX op evidence, caveats and
 recommendation: [`reports/embedding-granite-97m-vs-e5-small.md`](reports/embedding-granite-97m-vs-e5-small.md)
-(+ [JSON](reports/embedding-granite-97m-vs-e5-small.json)).
+(+ [JSON](reports/embedding-granite-97m-vs-e5-small.json)). **Final owner
+decision (2026-12-25): default = granite fp32** (`onnx/model.onnx` first
+candidate, dim 384).
 
 - The e5 controls reproduce the committed baselines exactly: v2 457/662/877
   and v3 567/767/1021 (plus matching ranking metrics and counts).
@@ -305,11 +312,24 @@ recommendation: [`reports/embedding-granite-97m-vs-e5-small.md`](reports/embeddi
 - Granite fp32 needs hugot's GoMLX concrete-shape fallback (dynamic-axes
   broadcast compile failure) and its fallback notice originally went to
   stdout; `6c1796e` keeps `openlore mcp` stdout JSON-RPC-only.
-- Recommendation: keep `intfloat/multilingual-e5-small` fp32 as the
-  low-latency default; granite opt-in via `--model` (prefer fp32 artifact if
-  promoting later; candidate order unchanged); e5 qint8 is an owner option
-  for RAM-bound deployments (drops RSS ~2.13 GiB -> ~827 MiB with near-parity
-  quality at ~2.2x latency; default code untouched).
+- Final owner decision (2026-12-25): default is **granite fp32**
+  (`ibm-granite/granite-embedding-97m-multilingual-r2`, `onnx/model.onnx`,
+  dim 384). Four-corner LoCoMo v2 matrix: e5 fp32 457/662/877 (.1340), e5 qint8
+  474/672/882 (.1458), granite fp32 538/723/907 (.1857), granite qint8
+  539/717/911 (.1837); granite fp32 beats e5 fp32 in quality with 1.28x less
+  peak RSS (1662 vs 2135 MiB) and 1.22x higher search p50 (132.3 vs 108.7 ms),
+  and measured granite fp32 uses the concrete-shape fallback path. Alternatives
+  remain selectable via `--model`/`--model-file`: e5 fp32
+  (`intfloat/multilingual-e5-small`, `onnx/model.onnx`), e5 qint8
+  (`onnx/model_qint8_avx512_vnni.onnx` via `--model-file`), granite qint8
+  (`onnx/model_quint8_avx2.onnx` via `--model-file`). The prior 106-B3 e5 qint8
+  default and item 107 e5 qint8 work are cancelled.
+- Existing e5 banks (`intfloat/multilingual-e5-small`, dim 384) still load
+  unchanged because the guard matches model id and dim, but their stored
+  vectors are in e5 space while new queries embed in granite space (retrieval
+  quality degrades). Re-embed with `openlore bank set-embedding --db <path>
+  --bank <name>` (new default) or opt out with `--clear`; no automatic
+  migration or DB rewrite.
 
 ## Engram comparison run
 
@@ -378,5 +398,7 @@ committed v2 report retains the full original snapshot.
 - **Latency is host-dependent**: `memory_search` wall time depends on CPU,
   model loading and host load; compare relative/order-of-magnitude only.
 - **Retrieval configuration**: fresh DB bank with default hybrid retrieval
-  (`intfloat/multilingual-e5-small`), no explicit bank config, `top_k=10`,
+  (current default: granite fp32 `ibm-granite/granite-embedding-97m-multilingual-r2`;
+  historical runs recorded before 2026-12-25 used e5
+  `intfloat/multilingual-e5-small`), no explicit bank config, `top_k=10`,
   `memory_search` `limit=100` in v2 (`limit=10` in v1).
