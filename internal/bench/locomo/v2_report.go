@@ -249,8 +249,8 @@ func RenderMarkdownV2(report *V2Report) string {
 	fmt.Fprintf(&b, "- Dataset URL: %s\n", ds.URL)
 	fmt.Fprintf(&b, "- Model: `%s` (%s)\n", meta.Model.Name, meta.Model.BankMode)
 	if meta.Model.ONNXFile != "" || meta.Model.ModelDiskBytes > 0 || meta.Model.Revision != "" {
-		fmt.Fprintf(&b, "- Model artifact: repo `%s` revision `%s` ONNX `%s` sha256 `%s` (%d bytes, %.2f MiB), model disk %d bytes (%.2f MiB), dims %d\n",
-			meta.Model.Name, meta.Model.Revision, meta.Model.ONNXFile, meta.Model.ONNXSHA256,
+		fmt.Fprintf(&b, "- Model artifact: repo `%s` revision `%s` ONNX `%s` precision `%s` sha256 `%s` (%d bytes, %.2f MiB), model disk %d bytes (%.2f MiB), dims %d\n",
+			meta.Model.Name, meta.Model.Revision, meta.Model.ONNXFile, meta.Model.Precision, meta.Model.ONNXSHA256,
 			meta.Model.ONNXBytes, bytesToMiB(uint64(meta.Model.ONNXBytes)),
 			meta.Model.ModelDiskBytes, bytesToMiB(uint64(meta.Model.ModelDiskBytes)), meta.Model.Dims)
 	}

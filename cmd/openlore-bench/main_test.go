@@ -28,7 +28,7 @@ func TestHelpAndUsage(t *testing.T) {
 	}
 	help := stdout.String()
 	for _, want := range []string{
-		"--openlore", "--dataset", "--out-json", "--out-md", "--work-dir", "--model",
+		"--openlore", "--dataset", "--out-json", "--out-md", "--work-dir", "--model", "--model-file",
 		"intfloat/multilingual-e5-small",
 		"internal/bench/locomo/reports/locomo-retrieval.json",
 		"internal/bench/locomo/reports/locomo-retrieval.md",
@@ -60,7 +60,7 @@ func TestLocomoV2HelpAndRequiredFlags(t *testing.T) {
 	}
 	help := stdout.String()
 	for _, want := range []string{
-		"--openlore", "--dataset", "--tokenizer", "--out-json", "--out-md", "--work-dir", "--model",
+		"--openlore", "--dataset", "--tokenizer", "--out-json", "--out-md", "--work-dir", "--model", "--model-file",
 		"intfloat/multilingual-e5-small",
 		"internal/bench/locomo/reports/locomo-retrieval-v2.json",
 		"internal/bench/locomo/reports/locomo-retrieval-v2.md",
@@ -197,6 +197,30 @@ func TestUnknownModelFlagFailsClearly(t *testing.T) {
 				t.Fatalf("exit = %d, want 1; stdout=%q stderr=%q", code, stdout.String(), stderr.String())
 			}
 			for _, want := range []string{"unknown embedding model", "nope/unknown", "intfloat/multilingual-e5-small"} {
+				if !strings.Contains(stderr.String(), want) {
+					t.Fatalf("stderr = %q, want substring %q", stderr.String(), want)
+				}
+			}
+		})
+	}
+}
+
+func TestUnknownModelFileFlagFailsClearly(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{"locomo", []string{"locomo", "--dataset", "x.json", "--model-file", "onnx/nope.onnx"}},
+		{"locomo-v2", []string{"locomo-v2", "--dataset", "x.json", "--tokenizer", "t.json", "--model-file", "onnx/nope.onnx"}},
+		{"locomo-v2-granite", []string{"locomo-v2", "--dataset", "x.json", "--tokenizer", "t.json", "--model", "ibm-granite/granite-embedding-97m-multilingual-r2", "--model-file", "onnx/nope.onnx"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			if code := run(tc.args, &stdout, &stderr); code != 1 {
+				t.Fatalf("exit = %d, want 1; stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+			}
+			for _, want := range []string{"unknown ONNX candidate", "onnx/nope.onnx", "candidates:"} {
 				if !strings.Contains(stderr.String(), want) {
 					t.Fatalf("stderr = %q, want substring %q", stderr.String(), want)
 				}

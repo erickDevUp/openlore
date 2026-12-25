@@ -42,6 +42,10 @@ type V2Config struct {
 	// Empty keeps the fresh-bank default without touching the bank config;
 	// otherwise each fresh temp DB is configured with 'bank set-embedding'.
 	Model string
+	// ModelFile optionally forces one of the model descriptor's ONNX
+	// candidates for the spawned openlore processes. Empty uses descriptor
+	// candidate order.
+	ModelFile string
 	// Now is an optional clock for generated_at; default time.Now.
 	Now func() time.Time
 }
@@ -210,6 +214,10 @@ func RunV2(cfg V2Config) (*V2Report, error) {
 	if err != nil {
 		return nil, err
 	}
+	modelFile, err := resolveModelFile(modelDesc, cfg.ModelFile)
+	if err != nil {
+		return nil, err
+	}
 	preseedModel := ""
 	if explicitModel {
 		preseedModel = modelDesc.ID
@@ -267,7 +275,7 @@ func RunV2(cfg V2Config) (*V2Report, error) {
 		resources         runResources
 	)
 	for _, conv := range dataset.Conversations {
-		res, err := runConversationV2(conv, binaryPath, cfg.WorkDir, scorer, preseedModel)
+		res, err := runConversationV2(conv, binaryPath, cfg.WorkDir, scorer, preseedModel, modelFile)
 		if err != nil {
 			return nil, err
 		}
@@ -328,7 +336,7 @@ func RunV2(cfg V2Config) (*V2Report, error) {
 			Dataset:              DatasetMeta{Name: DatasetName, Source: DatasetSource, URL: DatasetURL, Commit: DatasetCommit, SHA256: dataset.SHA256, Bytes: dataset.Bytes},
 			OpenLoreVersion:      version,
 			OpenLoreBinarySHA256: binarySHA,
-			Model:                modelArtifactMeta(modelDesc, explicitModel),
+			Model:                modelArtifactMeta(modelDesc, explicitModel, modelFile),
 			Resources:            resources.metadata(),
 			TopK:                 TopK,
 			Limit:                V2SearchLimit,
@@ -388,7 +396,7 @@ func RunV2(cfg V2Config) (*V2Report, error) {
 	return report, nil
 }
 
-func runConversationV2(conv Conversation, binary, workDir string, scorer *CompleteEvidenceScorer, modelID string) (res conversationResultV2, err error) {
+func runConversationV2(conv Conversation, binary, workDir string, scorer *CompleteEvidenceScorer, modelID, modelFile string) (res conversationResultV2, err error) {
 	dir, err := newConversationDir(workDir)
 	if err != nil {
 		return res, fmt.Errorf("locomo: conversation %s: %w", conv.SampleID, err)
@@ -396,12 +404,12 @@ func runConversationV2(conv Conversation, binary, workDir string, scorer *Comple
 	defer os.RemoveAll(dir)
 	dbPath := filepath.Join(dir, "openlore.db")
 	if modelID != "" {
-		if err := configureFreshBankModel(binary, dbPath, dir, modelID); err != nil {
+		if err := configureFreshBankModel(binary, dbPath, dir, modelID, modelFile); err != nil {
 			return res, fmt.Errorf("locomo: conversation %s: %w", conv.SampleID, err)
 		}
 	}
 
-	client, err := startMCPClient(binary, dbPath, dir)
+	client, err := startMCPClient(binary, dbPath, dir, modelFile)
 	if err != nil {
 		return res, fmt.Errorf("locomo: conversation %s: %w", conv.SampleID, err)
 	}

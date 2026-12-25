@@ -68,6 +68,12 @@ func main() {
 			fmt.Fprintln(os.Stderr, failMsg)
 			os.Exit(1)
 		}
+		if logPath := os.Getenv("STUB_MCP_ENV_LOG"); logPath != "" {
+			if err := os.WriteFile(logPath, []byte(fmt.Sprintf("model_file=%s\n", os.Getenv("OPENLORE_MODEL_FILE"))), 0o644); err != nil {
+				fmt.Fprintf(os.Stderr, "stub: write STUB_MCP_ENV_LOG %q: %v\n", logPath, err)
+				os.Exit(1)
+			}
+		}
 		if err := openDB(dbPath); err != nil {
 			fmt.Fprintf(os.Stderr, "stub: %v\n", err)
 			os.Exit(1)
@@ -113,7 +119,7 @@ func runBank(args []string) error {
 		if err != nil {
 			return fmt.Errorf("open STUB_BANK_EMBEDDING_LOG %q: %w", logPath, err)
 		}
-		if _, err := fmt.Fprintf(lf, "bank=%s model=%s db=%s\n", bank, modelID, dbPath); err != nil {
+		if _, err := fmt.Fprintf(lf, "bank=%s model=%s model_file=%s db=%s\n", bank, modelID, os.Getenv("OPENLORE_MODEL_FILE"), dbPath); err != nil {
 			_ = lf.Close()
 			return fmt.Errorf("write STUB_BANK_EMBEDDING_LOG %q: %w", logPath, err)
 		}

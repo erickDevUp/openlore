@@ -56,6 +56,35 @@ func resolveRunModel(modelID string) (modelregistry.Descriptor, bool, error) {
 	return desc, true, nil
 }
 
+// resolveModelFile validates an optional forced ONNX candidate against the
+// descriptor's registered candidates. Empty keeps descriptor candidate order.
+func resolveModelFile(desc modelregistry.Descriptor, modelFile string) (string, error) {
+	override := strings.TrimSpace(modelFile)
+	if override == "" {
+		return "", nil
+	}
+	for _, candidate := range desc.ONNXCandidates {
+		if candidate == override {
+			return override, nil
+		}
+	}
+	return "", fmt.Errorf("locomo: model %s: unknown ONNX candidate %q (candidates: %s)", desc.ID, override, strings.Join(desc.ONNXCandidates, ", "))
+}
+
+func withModelFileEnv(base []string, modelFile string) []string {
+	if modelFile == "" {
+		return base
+	}
+	out := make([]string, 0, len(base)+1)
+	for _, kv := range base {
+		if strings.HasPrefix(kv, "OPENLORE_MODEL_FILE=") {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return append(out, "OPENLORE_MODEL_FILE="+modelFile)
+}
+
 func modelCacheDirPath() (string, error) {
 	if dir := strings.TrimSpace(os.Getenv("OPENLORE_MODEL_CACHE")); dir != "" {
 		return dir, nil
@@ -68,10 +97,10 @@ func modelCacheDirPath() (string, error) {
 }
 
 // modelArtifactMeta resolves the descriptor and, when the model is present in
-// the cache, records the ONNX graph that the embedder selects (first candidate
-// present) and the cache directory size. It is best-effort so offline stub
-// tests without a model cache keep working.
-func modelArtifactMeta(desc modelregistry.Descriptor, explicit bool) ModelMeta {
+// the cache, records the ONNX graph that the embedder selects (the forced
+// candidate or first candidate present) and the cache directory size. It is
+// best-effort so offline stub tests without a model cache keep working.
+func modelArtifactMeta(desc modelregistry.Descriptor, explicit bool, modelFile string) ModelMeta {
 	meta := ModelMeta{
 		Name:     desc.ID,
 		BankMode: ModelBankMode,
@@ -87,13 +116,18 @@ func modelArtifactMeta(desc modelregistry.Descriptor, explicit bool) ModelMeta {
 	}
 	modelDir := filepath.Join(cacheDir, strings.ReplaceAll(desc.ID, "/", "_"))
 	meta.ModelDiskBytes = dirSize(modelDir)
-	for _, candidate := range desc.ONNXCandidates {
+	candidates := desc.ONNXCandidates
+	if modelFile != "" {
+		candidates = []string{modelFile}
+	}
+	for _, candidate := range candidates {
 		full := filepath.Join(modelDir, filepath.FromSlash(candidate))
 		info, statErr := os.Stat(full)
 		if statErr != nil || info.IsDir() || info.Size() == 0 {
 			continue
 		}
 		meta.ONNXFile = candidate
+		meta.Precision = onnxPrecision(candidate)
 		meta.ONNXBytes = info.Size()
 		if sum, hashErr := fileSHA256(full); hashErr == nil {
 			meta.ONNXSHA256 = sum
@@ -101,6 +135,18 @@ func modelArtifactMeta(desc modelregistry.Descriptor, explicit bool) ModelMeta {
 		break
 	}
 	return meta
+}
+
+func onnxPrecision(file string) string {
+	lower := strings.ToLower(filepath.Base(file))
+	switch {
+	case strings.Contains(lower, "qint8"), strings.Contains(lower, "quint8"):
+		return "qint8"
+	case strings.Contains(lower, "fp16"):
+		return "fp16"
+	default:
+		return "fp32"
+	}
 }
 
 func dirSize(dir string) int64 {
@@ -119,10 +165,10 @@ func dirSize(dir string) int64 {
 
 // configureFreshBankModel preselects the embedding model on a fresh temp DB by
 // calling the openlore binary's bank set-embedding command.
-func configureFreshBankModel(binary, dbPath, dir, modelID string) error {
+func configureFreshBankModel(binary, dbPath, dir, modelID, modelFile string) error {
 	cmd := exec.Command(binary, "bank", "set-embedding", "--db", dbPath, "--bank", "default", "--model", modelID)
 	cmd.Dir = dir
-	cmd.Env = os.Environ()
+	cmd.Env = withModelFileEnv(os.Environ(), modelFile)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &out

@@ -298,6 +298,8 @@ func bankSetEmbeddingUsage(w io.Writer) {
 	fmt.Fprintln(w, "are ignored until re-enabled, and re-enabling reindexes the bank.")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Model cache: OPENLORE_MODEL_CACHE or ~/.cache/openlore/models.")
+	fmt.Fprintln(w, "Model artifact override: OPENLORE_MODEL_FILE=<hub-relative ONNX candidate> forces one")
+	fmt.Fprintln(w, "registered candidate (default: descriptor candidate order).")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Flags:")
 	fmt.Fprintf(w, "  --db <path>        SQLite database path (env OPENLORE_DB; default ./%s)\n", defaultDBName)
@@ -329,7 +331,11 @@ type embedderLoader func(ctx context.Context, model string) (featureembeddings.E
 type modelLoader func(ctx context.Context, cacheDir, model string) (featureembeddings.Embedder, func() error, error)
 
 func loadHugotModel(ctx context.Context, cacheDir, model string) (featureembeddings.Embedder, func() error, error) {
-	embedder, err := infraembeddings.NewHugotEmbedder(ctx, infraembeddings.HugotConfig{Model: model, CacheDir: cacheDir})
+	embedder, err := infraembeddings.NewHugotEmbedder(ctx, infraembeddings.HugotConfig{
+		Model:     model,
+		CacheDir:  cacheDir,
+		ModelFile: strings.TrimSpace(os.Getenv("OPENLORE_MODEL_FILE")),
+	})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -363,6 +369,8 @@ func modelPullUsage(w io.Writer) {
 	fmt.Fprintln(w, "Touches no database and exits non-zero on failure.")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Model cache: OPENLORE_MODEL_CACHE or ~/.cache/openlore/models.")
+	fmt.Fprintln(w, "Model artifact override: OPENLORE_MODEL_FILE=<hub-relative ONNX candidate> forces one")
+	fmt.Fprintln(w, "registered candidate (default: descriptor candidate order).")
 }
 
 func runModel(args []string, stdout, stderr io.Writer) int {

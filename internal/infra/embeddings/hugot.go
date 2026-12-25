@@ -69,9 +69,13 @@ func NewHugotEmbedder(ctx context.Context, cfg HugotConfig) (*HugotEmbedder, err
 		}
 	}
 	cacheDir = filepath.Clean(cacheDir)
+	override := strings.TrimSpace(cfg.ModelFile)
+	if override != "" && !candidateAllowed(desc, override) {
+		return nil, fmt.Errorf("embeddings: model %s: unknown ONNX candidate %q (candidates: %s)", desc.ID, override, strings.Join(desc.ONNXCandidates, ", "))
+	}
 
 	var errs []error
-	for _, modelFile := range modelCandidates(desc, cfg.ModelFile) {
+	for _, modelFile := range modelCandidates(desc, override) {
 		embedder, err := newHugotEmbedderWithFile(ctx, desc, cacheDir, modelFile)
 		if err == nil {
 			return embedder, nil
@@ -95,8 +99,17 @@ func resolveDescriptor(model string) (modelregistry.Descriptor, error) {
 	return desc, nil
 }
 
+func candidateAllowed(desc modelregistry.Descriptor, candidate string) bool {
+	for _, allowed := range desc.ONNXCandidates {
+		if allowed == candidate {
+			return true
+		}
+	}
+	return false
+}
+
 func modelCandidates(desc modelregistry.Descriptor, override string) []string {
-	if strings.TrimSpace(override) != "" {
+	if override != "" {
 		return []string{override}
 	}
 	return append([]string(nil), desc.ONNXCandidates...)

@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,6 +23,23 @@ func TestDefaultModelCacheDirEnvOverride(t *testing.T) {
 	}
 	if got != dir {
 		t.Fatalf("DefaultModelCacheDir = %q, want %q", got, dir)
+	}
+}
+
+func TestHugotEmbedderRejectsUnknownModelFile(t *testing.T) {
+	defaultModel := modelregistry.Default()
+	_, err := infraembeddings.NewHugotEmbedder(context.Background(), infraembeddings.HugotConfig{
+		Model:     defaultModel.ID,
+		CacheDir:  t.TempDir(),
+		ModelFile: "onnx/not-a-candidate.onnx",
+	})
+	if err == nil {
+		t.Fatal("unknown ModelFile loaded successfully, want error")
+	}
+	for _, want := range []string{"unknown ONNX candidate", "onnx/not-a-candidate.onnx", defaultModel.ID, "onnx/model.onnx", "onnx/model_qint8_avx512_vnni.onnx"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %q, want substring %q", err.Error(), want)
+		}
 	}
 }
 

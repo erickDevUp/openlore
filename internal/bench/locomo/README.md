@@ -76,6 +76,13 @@ Flags (v2; v1 has the same flags without `--tokenizer`):
   fresh temp DB with `openlore bank set-embedding --db <tmp> --bank default
   --model <id>` before spawning the MCP server. Unknown ids fail before any
   run. Prefetch a non-default model once with `openlore model pull --model <id>`.
+- `--model-file <path>`: optionally forces one of the selected descriptor's
+  ONNX candidates (for example `onnx/model_qint8_avx512_vnni.onnx`); passed to
+  the spawned `openlore` processes as `OPENLORE_MODEL_FILE`. Empty keeps the
+  descriptor candidate order. Unknown candidates fail before any run, and the
+  actual ONNX file, precision, size and SHA-256 are recorded in report
+  metadata (`model.onnx_file`, `model.precision`, `model.onnx_bytes`,
+  `model.onnx_sha256`).
 - `-h`, `--help`: usage.
 
 Preflight checks the model id, dataset SHA-256, loads the tokenizer (v2) and
@@ -84,7 +91,8 @@ SHA-256 of the binary. Then, for each conversation sequentially (never in
 parallel; each server loads the model), the harness creates a fresh temp
 SQLite DB outside the repository (presetting the bank model when `--model` is
 given) and spawns `openlore mcp --db <tmp> --bank default` with the
-inherited environment (including `OPENLORE_MODEL_CACHE`), performs the MCP
+inherited environment (including `OPENLORE_MODEL_CACHE`, plus
+`OPENLORE_MODEL_FILE` when `--model-file` is set), performs the MCP
 `initialize` / `notifications/initialized` handshake, and ingests every turn
 via `memory_remember`:
 

@@ -79,10 +79,10 @@ type mcpClient struct {
 // startMCPClient spawns "<binary> mcp --db <dbPath> --bank default" in dir,
 // inheriting the process environment (incl. OPENLORE_MODEL_CACHE), and runs
 // the initialize handshake. binary and dbPath must be absolute paths.
-func startMCPClient(binary, dbPath, dir string) (*mcpClient, error) {
+func startMCPClient(binary, dbPath, dir, modelFile string) (*mcpClient, error) {
 	cmd := exec.Command(binary, "mcp", "--db", dbPath, "--bank", "default")
 	cmd.Dir = dir
-	cmd.Env = os.Environ()
+	cmd.Env = withModelFileEnv(os.Environ(), modelFile)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, fmt.Errorf("create stdin pipe: %w", err)

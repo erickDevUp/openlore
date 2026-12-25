@@ -101,6 +101,20 @@ func TestBankSetEmbeddingSelectsRegisteredModel(t *testing.T) {
 	}
 }
 
+func TestLoadHugotModelRejectsUnknownEnvModelFile(t *testing.T) {
+	t.Setenv("OPENLORE_MODEL_FILE", "onnx/not-a-candidate.onnx")
+	defaultModel := modelregistry.Default()
+	_, _, err := loadHugotModel(context.Background(), t.TempDir(), defaultModel.ID)
+	if err == nil {
+		t.Fatal("unknown OPENLORE_MODEL_FILE loaded successfully, want error")
+	}
+	for _, want := range []string{"unknown ONNX candidate", "onnx/not-a-candidate.onnx", "onnx/model.onnx", "onnx/model_qint8_avx512_vnni.onnx"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %q, want substring %q", err.Error(), want)
+		}
+	}
+}
+
 func TestModelPullSelectsRegisteredModel(t *testing.T) {
 	cacheDir := filepath.Join(t.TempDir(), "model-cache")
 	t.Setenv("OPENLORE_MODEL_CACHE", cacheDir)

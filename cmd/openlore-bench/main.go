@@ -70,12 +70,14 @@ func runLocomo(args []string, stdout, stderr io.Writer) int {
 	outMD := defaultOutMD
 	workDir := ""
 	modelID := ""
+	modelFile := ""
 	fs.StringVar(&openlorePath, "openlore", openlorePath, "openlore binary path or PATH name")
 	fs.StringVar(&datasetPath, "dataset", datasetPath, "locomo10.json path (required; sha256 verified)")
 	fs.StringVar(&outJSON, "out-json", outJSON, "JSON report path")
 	fs.StringVar(&outMD, "out-md", outMD, "Markdown report path")
 	fs.StringVar(&workDir, "work-dir", workDir, "base dir for per-conversation temp DBs (default OS temp dir)")
 	fs.StringVar(&modelID, "model", modelID, "registered embedding model id (default fresh-bank model)")
+	fs.StringVar(&modelFile, "model-file", modelFile, "force one of the model descriptor's ONNX candidates (default candidate order)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -100,6 +102,7 @@ func runLocomo(args []string, stdout, stderr io.Writer) int {
 		DatasetPath:    datasetPath,
 		WorkDir:        workDir,
 		Model:          modelID,
+		ModelFile:      modelFile,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "openlore-bench locomo: %v\n", err)
@@ -156,6 +159,7 @@ func runLocomoV2(args []string, stdout, stderr io.Writer) int {
 	workDir := ""
 	tokenizerPath := ""
 	modelID := ""
+	modelFile := ""
 	fs.StringVar(&openlorePath, "openlore", openlorePath, "openlore binary path or PATH name")
 	fs.StringVar(&datasetPath, "dataset", datasetPath, "locomo10.json path (required; sha256 verified)")
 	fs.StringVar(&tokenizerPath, "tokenizer", tokenizerPath, "Qwen3-0.6B tokenizer.json path outside the repo (required)")
@@ -163,6 +167,7 @@ func runLocomoV2(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&outMD, "out-md", outMD, "Markdown report path")
 	fs.StringVar(&workDir, "work-dir", workDir, "base dir for per-conversation temp DBs (default OS temp dir)")
 	fs.StringVar(&modelID, "model", modelID, "registered embedding model id (default fresh-bank model)")
+	fs.StringVar(&modelFile, "model-file", modelFile, "force one of the model descriptor's ONNX candidates (default candidate order)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -192,6 +197,7 @@ func runLocomoV2(args []string, stdout, stderr io.Writer) int {
 		WorkDir:        workDir,
 		TokenizerPath:  tokenizerPath,
 		Model:          modelID,
+		ModelFile:      modelFile,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "openlore-bench locomo-v2: %v\n", err)
@@ -224,7 +230,7 @@ func runLocomoV2(args []string, stdout, stderr io.Writer) int {
 func printModelResources(w io.Writer, model locomo.ModelMeta, res locomo.ResourcesMeta) {
 	fmt.Fprintf(w, "  model: %s", model.Name)
 	if model.ONNXFile != "" {
-		fmt.Fprintf(w, " (onnx=%s, %d bytes, model_disk=%d bytes, dims=%d)", model.ONNXFile, model.ONNXBytes, model.ModelDiskBytes, model.Dims)
+		fmt.Fprintf(w, " (onnx=%s, precision=%s, %d bytes, model_disk=%d bytes, dims=%d)", model.ONNXFile, model.Precision, model.ONNXBytes, model.ModelDiskBytes, model.Dims)
 	}
 	fmt.Fprintln(w)
 	fmt.Fprintf(w, "  resources: peak_rss=%.2f MiB, ingest=%.2fs (%.2f turns/s)\n",
@@ -256,6 +262,7 @@ func printLocomoV2Usage(w io.Writer) {
 	fmt.Fprintf(w, "  --out-md <path>       Markdown report path (default %q)\n", defaultOutMDV2)
 	fmt.Fprintln(w, "  --work-dir <dir>      Base dir for per-conversation temp DBs (default OS temp dir)")
 	fmt.Fprintf(w, "  --model <id>          Registered embedding model id for hybrid retrieval; presets each fresh temp DB with 'openlore bank set-embedding' (default fresh-bank model %s)\n", locomo.ModelName)
+	fmt.Fprintln(w, "  --model-file <path>   Force one of the model descriptor's ONNX candidates for the spawned openlore processes (default descriptor order; unknown candidate fails)")
 	fmt.Fprintln(w, "  -h, --help            Show this help")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Example:")
@@ -285,6 +292,7 @@ func printLocomoUsage(w io.Writer) {
 	fmt.Fprintf(w, "  --out-md <path>     Markdown report path (default %q)\n", defaultOutMD)
 	fmt.Fprintln(w, "  --work-dir <dir>    Base dir for per-conversation temp DBs (default OS temp dir)")
 	fmt.Fprintf(w, "  --model <id>        Registered embedding model id for hybrid retrieval; presets each fresh temp DB with 'openlore bank set-embedding' (default fresh-bank model %s)\n", locomo.ModelName)
+	fmt.Fprintln(w, "  --model-file <path> Force one of the model descriptor's ONNX candidates for the spawned openlore processes (default descriptor order; unknown candidate fails)")
 	fmt.Fprintln(w, "  -h, --help          Show this help")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Example:")

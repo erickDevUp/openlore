@@ -107,9 +107,12 @@ func TestModelArtifactMetaSelectsFirstCandidateAndSizesCache(t *testing.T) {
 	if err != nil {
 		t.Fatalf("lookup granite: %v", err)
 	}
-	meta := modelArtifactMeta(desc, true)
+	meta := modelArtifactMeta(desc, true, "")
 	if meta.Name != graniteID || meta.Dims != 384 || meta.Revision != desc.Revision {
 		t.Fatalf("model meta = %+v", meta)
+	}
+	if meta.Precision != "qint8" {
+		t.Fatalf("first candidate precision = %q, want qint8", meta.Precision)
 	}
 	if !strings.Contains(meta.BankMode, "bank set-embedding") || !strings.Contains(meta.BankMode, graniteID) {
 		t.Fatalf("bank_mode = %q", meta.BankMode)
@@ -132,9 +135,73 @@ func TestModelArtifactMetaSelectsFirstCandidateAndSizesCache(t *testing.T) {
 		t.Fatalf("model_disk_bytes = %d, want %d", meta.ModelDiskBytes, wantDisk)
 	}
 
-	defaultMeta := modelArtifactMeta(modelregistry.Default(), false)
+	forcedMeta := modelArtifactMeta(desc, true, "onnx/model.onnx")
+	if forcedMeta.ONNXFile != "onnx/model.onnx" || forcedMeta.Precision != "fp32" {
+		t.Fatalf("forced meta = %+v", forcedMeta)
+	}
+	if forcedMeta.ONNXBytes != int64(len("fp32-graph-longer")) {
+		t.Fatalf("forced onnx_bytes = %d", forcedMeta.ONNXBytes)
+	}
+	wantForcedSHA, err := fileSHA256(secondPath)
+	if err != nil {
+		t.Fatalf("hash second: %v", err)
+	}
+	if forcedMeta.ONNXSHA256 != wantForcedSHA {
+		t.Fatalf("forced onnx_sha256 = %q, want %q", forcedMeta.ONNXSHA256, wantForcedSHA)
+	}
+
+	defaultMeta := modelArtifactMeta(modelregistry.Default(), false, "")
 	if defaultMeta.BankMode != ModelBankMode || defaultMeta.ONNXFile != "" || defaultMeta.ModelDiskBytes != 0 {
 		t.Fatalf("default meta = %+v", defaultMeta)
+	}
+}
+
+func TestResolveModelFileValidation(t *testing.T) {
+	desc := modelregistry.Default()
+	got, err := resolveModelFile(desc, "")
+	if err != nil || got != "" {
+		t.Fatalf("empty model file = %q, %v", got, err)
+	}
+	got, err = resolveModelFile(desc, " onnx/model_qint8_avx512_vnni.onnx ")
+	if err != nil || got != "onnx/model_qint8_avx512_vnni.onnx" {
+		t.Fatalf("forced model file = %q, %v", got, err)
+	}
+	if _, err := resolveModelFile(desc, "onnx/nope.onnx"); err == nil {
+		t.Fatal("unknown candidate accepted")
+	} else {
+		for _, want := range []string{"unknown ONNX candidate", "onnx/nope.onnx", desc.ID, "onnx/model.onnx", "onnx/model_qint8_avx512_vnni.onnx"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error = %q, want substring %q", err.Error(), want)
+			}
+		}
+	}
+}
+
+func TestWithModelFileEnv(t *testing.T) {
+	base := []string{"PATH=/bin", "OPENLORE_MODEL_FILE=onnx/old.onnx", "OPENLORE_MODEL_CACHE=/cache"}
+	got := withModelFileEnv(base, "onnx/model_qint8_avx512_vnni.onnx")
+	wantLast := "OPENLORE_MODEL_FILE=onnx/model_qint8_avx512_vnni.onnx"
+	if len(got) != len(base) || got[len(got)-1] != wantLast {
+		t.Fatalf("env = %v, want OPENLORE_MODEL_FILE=%s as last entry", got, wantLast)
+	}
+	if got[0] != "PATH=/bin" || got[1] != "OPENLORE_MODEL_CACHE=/cache" {
+		t.Fatalf("env = %v, got unexpected base entries", got)
+	}
+	if plain := withModelFileEnv(base, ""); len(plain) != len(base) || plain[1] != base[1] {
+		t.Fatalf("empty override changed env: %v", plain)
+	}
+}
+
+func TestRunUnknownModelFileError(t *testing.T) {
+	for _, modelFile := range []string{"onnx/nope.onnx"} {
+		_, err := Run(Config{ModelFile: modelFile, DatasetPath: "missing.json"})
+		if err == nil || !strings.Contains(err.Error(), "unknown ONNX candidate") || !strings.Contains(err.Error(), "onnx/nope.onnx") {
+			t.Fatalf("Run unknown model file err = %v", err)
+		}
+		_, err = RunV2(V2Config{ModelFile: modelFile, DatasetPath: "missing.json"})
+		if err == nil || !strings.Contains(err.Error(), "unknown ONNX candidate") || !strings.Contains(err.Error(), "onnx/nope.onnx") {
+			t.Fatalf("RunV2 unknown model file err = %v", err)
+		}
 	}
 }
 
@@ -244,6 +311,62 @@ func TestDefaultModelDoesNotPreseedBank(t *testing.T) {
 	}
 	if report.Metadata.Model.Name != ModelName || report.Metadata.Model.BankMode != ModelBankMode {
 		t.Fatalf("model metadata = %+v", report.Metadata.Model)
+	}
+}
+
+func TestV2ForcedModelFilePropagatesAndRecordsArtifact(t *testing.T) {
+	stub := buildStub(t)
+	fixture := filepath.Join("testdata", "synthetic.json")
+	tokenizerPath := filepath.Join("testdata", "tiny-qwen-tokenizer.json")
+	logPath := filepath.Join(t.TempDir(), "bank.log")
+	mcpEnvLog := filepath.Join(t.TempDir(), "mcp-env.log")
+	t.Setenv("STUB_BANK_EMBEDDING_LOG", logPath)
+	t.Setenv("STUB_MCP_ENV_LOG", mcpEnvLog)
+	cacheDir := t.TempDir()
+	t.Setenv("OPENLORE_MODEL_CACHE", cacheDir)
+	const forcedFile = "onnx/model_qint8_avx512_vnni.onnx"
+	forcedPath := filepath.Join(cacheDir, "intfloat_multilingual-e5-small", "onnx", "model_qint8_avx512_vnni.onnx")
+	if err := os.MkdirAll(filepath.Dir(forcedPath), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(forcedPath, []byte("fake-qint8-graph"), 0o644); err != nil {
+		t.Fatalf("write fake onnx: %v", err)
+	}
+	// The parent env may carry a stale override; the bench value must win.
+	t.Setenv("OPENLORE_MODEL_FILE", "onnx/stale.onnx")
+
+	report, err := RunV2(V2Config{
+		OpenLoreBinary: stub,
+		DatasetPath:    fixture,
+		DatasetSHA256:  testFileSHA(t, fixture),
+		TokenizerPath:  tokenizerPath,
+		Model:          modelregistry.Default().ID,
+		ModelFile:      forcedFile,
+	})
+	if err != nil {
+		t.Fatalf("RunV2: %v", err)
+	}
+	logged, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("read bank log: %v", err)
+	}
+	if !strings.Contains(string(logged), "model_file="+forcedFile) {
+		t.Fatalf("bank log missing forced model_file: %q", string(logged))
+	}
+	envLogged, err := os.ReadFile(mcpEnvLog)
+	if err != nil {
+		t.Fatalf("read mcp env log: %v", err)
+	}
+	if string(envLogged) != "model_file="+forcedFile+"\n" {
+		t.Fatalf("mcp env log = %q, want forced model_file", string(envLogged))
+	}
+	meta := report.Metadata.Model
+	if meta.ONNXFile != forcedFile || meta.Precision != "qint8" || meta.ONNXBytes != int64(len("fake-qint8-graph")) || meta.ONNXSHA256 == "" {
+		t.Fatalf("forced artifact metadata = %+v", meta)
+	}
+	md := RenderMarkdownV2(report)
+	if !strings.Contains(md, "precision `qint8`") {
+		t.Fatalf("markdown missing precision: %s", md)
 	}
 }
 
