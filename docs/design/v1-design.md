@@ -105,8 +105,7 @@ Build/install scripts (installer default/`--local-embedding` prefetches the
 recommended local embeddings model via `openlore model pull`; `--no-local-embedding`
 is not recommended, skips it and warns that the model downloads on first use;
 prefetch failure keeps the binary installed and exits non-zero; deterministic)
-and the quickstart are documented in the README "Build / installation"
-section.
+and the quickstart are documented in `docs/install.md` and the README.
 
 ## 4. Datos (resumen de decisiones cerradas)
 
