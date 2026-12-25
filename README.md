@@ -196,6 +196,7 @@ scripts/install.sh --from-dist dist --no-local-embedding   # binary only
 - [`skills/openlore/SKILL.md`](skills/openlore/SKILL.md): usage skill and protocol for agents.
 - [`internal/evals/README.md`](internal/evals/README.md): v1.1 dataset, runner, metrics, caveats and baseline.
 - [`internal/bench/locomo/`](internal/bench/locomo/): external LoCoMo benchmark, reports and comparison article.
+- [`CHANGELOG.md`](CHANGELOG.md): release notes and history.
 
 ## Development
 
