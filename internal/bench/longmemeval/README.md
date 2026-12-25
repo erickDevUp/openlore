@@ -33,6 +33,7 @@ metadata and mode notes.
 | v2 (`main` @ `61c0479`) | default engine before FTS5 v3 | lexical-only sanity check (B), no embeddings | [reports/longmemeval-lexical-v2.md](reports/longmemeval-lexical-v2.md) |
 | v3 (`openlore-fts5-v3` @ `b4213d1`) | FTS5 v3 retrieval candidate | lexical-only sanity check (B), no embeddings | [reports/longmemeval-lexical-v3.md](reports/longmemeval-lexical-v3.md) |
 | v3 (`openlore-fts5-v3` @ `b4213d1`) | FTS5 v3 retrieval candidate | lexical-only ablation, no-neighbors | [reports/longmemeval-lexical-v3-no-neighbors.md](reports/longmemeval-lexical-v3-no-neighbors.md) |
+| granite-fp32 (`openlore` from `erickDevUp/openlore-embedding` @ `3e63250a65c1f7ef7250dc4e885f890a45640143`) | post-flip granite fp32 default | hybrid default (C), directional diagnostic, not a gate | [reports/longmemeval-retrieval-granite-fp32.md](reports/longmemeval-retrieval-granite-fp32.md) |
 
 ## Historical hybrid results (C: v2 vs v3, n=30; not a gate)
 
@@ -145,6 +146,95 @@ runtime/latency are contaminated by CPU contention and must not be used for
 latency claims; complete-evidence and ranking remain deterministic and valid.
 Owner direction: keep v2; v3 is out (stemming not needed); this report is
 committed as evidence.
+
+## Granite fp32 default hybrid run (post-flip, n=30; not a gate)
+
+After the engine default flipped to granite fp32, one hybrid subset30 run was
+repeated with the same frozen dataset/tokenizer, mapping, rules and 1-a-1 MCP
+ingest/search path, with the default new-bank hybrid configuration
+(`ibm-granite/granite-embedding-97m-multilingual-r2`, fp32 `onnx/model.onnx`,
+`top_k=10`, `memory_search` limit 100) and no explicit bank config. Engine
+label `granite-fp32`, engine commit
+`3e63250a65c1f7ef7250dc4e885f890a45640143` (code commit `6e95cbc`), openlore
+binary sha256
+`9c288fa9b60f5f6c9b3ab3ef8da3b317cbd7c9f7ea1d981435094bcf42ba49c9`, harness
+binary sha256
+`5d37bc36355e5f12f83623ed926ccea57b95dc4b916e2723c39a7f6564d2b1e1`. No
+retrieval logic, rules or flags changed; only the default-hybrid model
+metadata/notes and tests were updated from e5-small to granite fp32.
+
+Runtime/suspend note: the host was suspended (lid closed) from 00:52:53 to
+10:25:44 local time (9 h 33 m) while one question's ingest was running. The
+reported `runtime_seconds` 29163.50 s (~8 h 06 m) is active runtime (the Go
+monotonic clock excludes suspend); wall-clock elapsed from `/usr/bin/time -v`
+was 17:38:51. No `memory_search` was in flight during the suspend, so the
+complete-evidence, ranking and latency metrics are unaffected.
+`/usr/bin/time -v`: 86% CPU, max RSS 2,022,952 KB (~1.93 GiB), 0 swaps,
+1,619,920 major page faults.
+
+Complete evidence (overall, n=30; hits/percent):
+
+| Engine | five (first 5 results) | short (400 tokens) | long (1200 tokens) |
+| --- | --- | --- | --- |
+| granite-fp32 | 17/30 (56.67%) | 10/30 (33.33%) | 18/30 (60.00%) |
+| hybrid-v3 | 16/30 (53.33%) | 8/30 (26.67%) | 15/30 (50.00%) |
+| hybrid-v2 | 22/30 (73.33%) | 13/30 (43.33%) | 22/30 (73.33%) |
+| granite − v3 | +1 (+3.33 pp) | +2 (+6.67 pp) | +3 (+10.00 pp) |
+| granite − v2 | −5 (−16.67 pp) | −3 (−10.00 pp) | −4 (−13.33 pp) |
+
+Complete evidence by `question_type` (five / short / long hits out of 5 each):
+
+| question_type | granite-fp32 | hybrid-v3 | hybrid-v2 |
+| --- | --- | --- | --- |
+| single-session-user | 3 / 2 / 4 | 3 / 2 / 3 | 3 / 2 / 3 |
+| single-session-assistant | 4 / 4 / 4 | 5 / 4 / 5 | 5 / 4 / 5 |
+| single-session-preference | 3 / 3 / 3 | 2 / 1 / 2 | 3 / 2 / 3 |
+| temporal-reasoning | 3 / 1 / 2 | 2 / 1 / 2 | 4 / 1 / 3 |
+| knowledge-update | 4 / 0 / 4 | 3 / 0 / 3 | 5 / 2 / 5 |
+| multi-session | 0 / 0 / 1 | 1 / 0 / 0 | 2 / 2 / 3 |
+
+Ranking overall (top-10; n=30):
+
+| Engine | Recall@1 | Recall@3 | Recall@10 | MRR | nDCG@10 |
+| --- | --- | --- | --- | --- | --- |
+| granite-fp32 | 0.6417 | 0.9000 | 0.9750 | 0.9150 | 0.9207 |
+| hybrid-v3 | 0.6417 | 0.9333 | 0.9917 | 0.9178 | 0.9297 |
+| hybrid-v2 | 0.6917 | 0.9333 | 0.9917 | 0.9583 | 0.9552 |
+| granite − v3 | 0 | −0.0333 | −0.0167 | −0.0028 | −0.0090 |
+| granite − v2 | −0.0500 | −0.0333 | −0.0167 | −0.0433 | −0.0345 |
+
+Ranking by `question_type` (R@1 / R@3 / R@10 / MRR / nDCG@10):
+
+| question_type | granite-fp32 | hybrid-v3 | hybrid-v2 |
+| --- | --- | --- | --- |
+| single-session-user | 1 / 1 / 1 / 1 / 1 | 0.8 / 0.8 / 1 / 0.84 / 0.8774 | 1 / 1 / 1 / 1 / 1 |
+| single-session-assistant | 1 / 1 / 1 / 1 / 1 | 1 / 1 / 1 / 1 / 1 | 1 / 1 / 1 / 1 / 1 |
+| single-session-preference | 0.4 / 0.8 / 1 / 0.64 / 0.7297 | 0.6 / 1 / 1 / 0.7667 / 0.8262 | 0.6 / 0.8 / 1 / 0.75 / 0.8123 |
+| temporal-reasoning | 0.65 / 0.9 / 0.95 / 1 / 0.9415 | 0.55 / 0.9 / 0.95 / 0.9 / 0.8938 | 0.65 / 0.9 / 0.95 / 1 / 0.9347 |
+| knowledge-update | 0.5 / 1 / 1 / 1 / 1 | 0.5 / 1 / 1 / 1 / 1 | 0.5 / 1 / 1 / 1 / 1 |
+| multi-session | 0.3 / 0.7 / 0.9 / 0.85 / 0.8528 | 0.4 / 0.9 / 1 / 1 / 0.9805 | 0.4 / 0.9 / 1 / 1 / 0.9839 |
+
+Runtime and `memory_search` latency (ms):
+
+| Engine | Runtime (active) | Mean | p50 | p95 |
+| --- | --- | --- | --- | --- |
+| granite-fp32 | 29163.50 s (~8 h 06 m; excludes host suspend) | 240.755 | 228.716 | 447.557 |
+| hybrid-v3 | 19012.19 s (~5 h 17 m) | 177.355 | 165.092 | 298.429 |
+| hybrid-v2 | 18293.78 s (~5 h 05 m) | 157.561 | 140.988 | 289.690 |
+
+Granite reading: granite fp32 hybrid beats hybrid-v3 on complete evidence
+(+1/+2/+3 hits; +3.33/+6.67/+10.00 pp) but stays below hybrid-v2
+(−5/−3/−4 hits). Against v3 the gains come from single-session-preference
+(+1/+2/+1), knowledge-update (+1/0/+1), temporal-reasoning (+1/0/0) and
+single-session-user long (+1), with single-session-assistant (−1/0/−1) and
+multi-session (−1/0/+1) mixed. Ranking is tied with v3 on Recall@1 (0.6417)
+and slightly below on Recall@3/Recall@10/MRR/nDCG@10 (still above v3 on
+temporal-reasoning and below on preference and multi-session), and below
+hybrid-v2 on all five metrics overall. Active runtime is ~1.53× hybrid-v3 and
+mean `memory_search` latency ~1.36×; the host had other desktop workloads and
+swap pressure during this run, so runtime and latency are host/load dependent
+while complete-evidence and ranking metrics are deterministic. No retrieval
+behavior was tuned.
 
 ## Probe: why batched embedding ingest was not used
 
