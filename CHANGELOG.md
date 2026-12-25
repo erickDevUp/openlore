@@ -11,10 +11,14 @@ and this project uses a Semantic Versioning-style scheme.
 
 ### Added
 
-- Memory provenance lineage and validity windows (PR #1): `memory_search` and
-  `memory_get_context` return only `active` memories whose
-  `[valid_from, valid_until)` window covers the current instant and accept an
-  optional `as_of` RFC3339 timestamp. `memory_read` exposes `supersedes_chain`
+- Memory provenance lineage and validity windows (PR #1): by default (`as_of`
+  absent), `memory_search` and `memory_get_context` return only `active`
+  memories whose `[valid_from, valid_until)` window covers the current instant
+  (`memory_read` by id still serves historical memories). Both accept an
+  optional `as_of` RFC3339 timestamp: the window must cover `as_of`, and
+  `superseded` memories remain visible until a direct successor is effective at
+  `as_of` (its `valid_from`, or `created_at` if it has none), while `retracted`
+  and `expired` are always excluded. `memory_read` exposes `supersedes_chain`
   and `memory_get_context` adds per-memory `lineage`.
 - Embedding model registry (`internal/modelregistry`): models are selected via
   descriptors, and `--model <id>` selects any registered descriptor. `e5 fp32`
@@ -31,10 +35,12 @@ and this project uses a Semantic Versioning-style scheme.
 - Default embedding model for new banks, evals and benchmarks is now
   `ibm-granite/granite-embedding-97m-multilingual-r2` (fp32 `onnx/model.onnx`
   candidate first, dim 384).
-- Existing banks keep their stored config. Existing e5 banks still load (the
-  guard matches model id and dim), but their stored vectors live in e5 space
-  while new queries embed in granite space; re-embed with
-  `openlore bank set-embedding` (or opt out to lexical-only with `--clear`).
+- Existing banks keep their stored config; a bank with an e5 config keeps
+  loading and querying with e5 (the guard matches model id and dim). To switch
+  an existing bank to the new granite fp32 default, run
+  `openlore bank set-embedding` without `--model` (uses the new default and
+  re-embeds), or opt out to lexical-only with `--clear`; there is no automatic
+  migration or database rewrite.
 - `memory_search` reserves the first half of result slots for full-query
   (all-token) matches, and its description guides toward 2-3 distinctive
   keywords instead of a full question.
