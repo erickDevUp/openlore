@@ -9,9 +9,15 @@ import (
 
 func TestDefaultConfigIsHybrid(t *testing.T) {
 	defaultModel := modelregistry.Default()
+	if defaultModel.ID != "ibm-granite/granite-embedding-97m-multilingual-r2" || defaultModel.Dim != 384 {
+		t.Fatalf("default descriptor = %s/%d, want granite 384", defaultModel.ID, defaultModel.Dim)
+	}
+	if len(defaultModel.ONNXCandidates) == 0 || defaultModel.ONNXCandidates[0] != "onnx/model.onnx" {
+		t.Fatalf("default ONNX candidate order = %v, want onnx/model.onnx first", defaultModel.ONNXCandidates)
+	}
 	cfg := DefaultConfig()
-	if cfg.Embedding == nil || cfg.Embedding.Model != defaultModel.ID || cfg.Embedding.Dim != defaultModel.Dim {
-		t.Fatalf("DefaultConfig embedding = %+v, want %s/%d", cfg.Embedding, defaultModel.ID, defaultModel.Dim)
+	if cfg.Embedding == nil || cfg.Embedding.Model != "ibm-granite/granite-embedding-97m-multilingual-r2" || cfg.Embedding.Dim != 384 {
+		t.Fatalf("DefaultConfig embedding = %+v, want granite 384", cfg.Embedding)
 	}
 	if cfg.Retrieval.TopK != DefaultTopK || cfg.Retrieval.ContextTokens != DefaultContextTokens {
 		t.Fatalf("DefaultConfig retrieval = %+v, want top_k=%d context_tokens=%d", cfg.Retrieval, DefaultTopK, DefaultContextTokens)

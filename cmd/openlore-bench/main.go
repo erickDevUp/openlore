@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"openlore/internal/bench/locomo"
+	"openlore/internal/modelregistry"
 )
 
 const (
@@ -261,7 +262,7 @@ func printLocomoV2Usage(w io.Writer) {
 	fmt.Fprintf(w, "  --out-json <path>     JSON report path (default %q)\n", defaultOutJSONV2)
 	fmt.Fprintf(w, "  --out-md <path>       Markdown report path (default %q)\n", defaultOutMDV2)
 	fmt.Fprintln(w, "  --work-dir <dir>      Base dir for per-conversation temp DBs (default OS temp dir)")
-	fmt.Fprintf(w, "  --model <id>          Registered embedding model id for hybrid retrieval; presets each fresh temp DB with 'openlore bank set-embedding' (default fresh-bank model %s)\n", locomo.ModelName)
+	fmt.Fprintf(w, "  --model <id>          Registered embedding model id for hybrid retrieval; presets each fresh temp DB with 'openlore bank set-embedding' (default fresh-bank model %s, fp32 onnx/model.onnx; registered: %s)\n", locomo.ModelName, strings.Join(modelregistry.IDs(), ", "))
 	fmt.Fprintln(w, "  --model-file <path>   Force one of the model descriptor's ONNX candidates for the spawned openlore processes (default descriptor order; unknown candidate fails)")
 	fmt.Fprintln(w, "  -h, --help            Show this help")
 	fmt.Fprintln(w)
@@ -291,7 +292,7 @@ func printLocomoUsage(w io.Writer) {
 	fmt.Fprintf(w, "  --out-json <path>   JSON report path (default %q)\n", defaultOutJSON)
 	fmt.Fprintf(w, "  --out-md <path>     Markdown report path (default %q)\n", defaultOutMD)
 	fmt.Fprintln(w, "  --work-dir <dir>    Base dir for per-conversation temp DBs (default OS temp dir)")
-	fmt.Fprintf(w, "  --model <id>        Registered embedding model id for hybrid retrieval; presets each fresh temp DB with 'openlore bank set-embedding' (default fresh-bank model %s)\n", locomo.ModelName)
+	fmt.Fprintf(w, "  --model <id>        Registered embedding model id for hybrid retrieval; presets each fresh temp DB with 'openlore bank set-embedding' (default fresh-bank model %s, fp32 onnx/model.onnx; registered: %s)\n", locomo.ModelName, strings.Join(modelregistry.IDs(), ", "))
 	fmt.Fprintln(w, "  --model-file <path> Force one of the model descriptor's ONNX candidates for the spawned openlore processes (default descriptor order; unknown candidate fails)")
 	fmt.Fprintln(w, "  -h, --help          Show this help")
 	fmt.Fprintln(w)

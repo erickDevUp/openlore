@@ -101,6 +101,41 @@ func TestBankSetEmbeddingSelectsRegisteredModel(t *testing.T) {
 	}
 }
 
+func TestBankSetEmbeddingSelectsE5Alternative(t *testing.T) {
+	const e5ModelID = "intfloat/multilingual-e5-small"
+	dbPath := filepath.Join(t.TempDir(), "e5.db")
+	bankID := seedEmbeddingFixture(t, dbPath, "e5bank")
+	var gotModel string
+	loader := func(_ context.Context, model string) (featureembeddings.Embedder, func() error, error) {
+		gotModel = model
+		desc, err := modelregistry.Lookup(model)
+		if err != nil {
+			return nil, nil, err
+		}
+		fake, err := infraembeddings.NewFakeEmbedder(desc.ID, desc.Dim)
+		if err != nil {
+			return nil, nil, err
+		}
+		return fake, func() error { return nil }, nil
+	}
+
+	out, code := runBankEmbedding(t, loader, "--db", dbPath, "--bank", "e5bank", "--model", e5ModelID)
+	if code != 0 {
+		t.Fatalf("set-embedding e5 exit = %d:\n%s", code, out)
+	}
+	if gotModel != e5ModelID {
+		t.Fatalf("loader model = %q, want %q", gotModel, e5ModelID)
+	}
+	want := `openlore: bank "e5bank": embeddings enabled (intfloat/multilingual-e5-small, 384); indexed 1 memories, 1 chunks`
+	if strings.TrimSpace(out) != want {
+		t.Fatalf("e5 output = %q, want %q", out, want)
+	}
+	model, dim, total, memories := readBankEmbeddingState(t, dbPath, bankID)
+	if model == nil || *model != e5ModelID || dim != 384 || total != 2 || memories != 1 {
+		t.Fatalf("e5 state = model %v dim %d total %d memories %d", model, dim, total, memories)
+	}
+}
+
 func TestLoadHugotModelRejectsUnknownEnvModelFile(t *testing.T) {
 	t.Setenv("OPENLORE_MODEL_FILE", "onnx/not-a-candidate.onnx")
 	defaultModel := modelregistry.Default()
@@ -108,7 +143,7 @@ func TestLoadHugotModelRejectsUnknownEnvModelFile(t *testing.T) {
 	if err == nil {
 		t.Fatal("unknown OPENLORE_MODEL_FILE loaded successfully, want error")
 	}
-	for _, want := range []string{"unknown ONNX candidate", "onnx/not-a-candidate.onnx", "onnx/model.onnx", "onnx/model_qint8_avx512_vnni.onnx"} {
+	for _, want := range []string{"unknown ONNX candidate", "onnx/not-a-candidate.onnx", "onnx/model.onnx", "onnx/model_quint8_avx2.onnx"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error = %q, want substring %q", err.Error(), want)
 		}

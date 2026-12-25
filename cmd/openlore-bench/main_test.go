@@ -29,7 +29,7 @@ func TestHelpAndUsage(t *testing.T) {
 	help := stdout.String()
 	for _, want := range []string{
 		"--openlore", "--dataset", "--out-json", "--out-md", "--work-dir", "--model", "--model-file",
-		"intfloat/multilingual-e5-small",
+		"intfloat/multilingual-e5-small", "ibm-granite/granite-embedding-97m-multilingual-r2",
 		"internal/bench/locomo/reports/locomo-retrieval.json",
 		"internal/bench/locomo/reports/locomo-retrieval.md",
 		DatasetSHAForTest,
@@ -61,7 +61,7 @@ func TestLocomoV2HelpAndRequiredFlags(t *testing.T) {
 	help := stdout.String()
 	for _, want := range []string{
 		"--openlore", "--dataset", "--tokenizer", "--out-json", "--out-md", "--work-dir", "--model", "--model-file",
-		"intfloat/multilingual-e5-small",
+		"intfloat/multilingual-e5-small", "ibm-granite/granite-embedding-97m-multilingual-r2",
 		"internal/bench/locomo/reports/locomo-retrieval-v2.json",
 		"internal/bench/locomo/reports/locomo-retrieval-v2.md",
 		DatasetSHAForTest,

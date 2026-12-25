@@ -287,9 +287,9 @@ func bankSetEmbeddingUsage(w io.Writer) {
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Applies migrations and resolves the bank (existing id/name, else creates it; new banks")
 	fmt.Fprintln(w, "already default to hybrid retrieval). Enables hybrid retrieval with a registered model")
-	fmt.Fprintf(w, "(default: %s, dim %d):\n", modelregistry.Default().ID, modelregistry.Default().Dim)
+	fmt.Fprintf(w, "(default: %s, dim %d, fp32 onnx/model.onnx):\n", modelregistry.Default().ID, modelregistry.Default().Dim)
 	for _, model := range modelregistry.All() {
-		fmt.Fprintf(w, "  %s (dim %d)\n", model.ID, model.Dim)
+		fmt.Fprintf(w, "  %s (dim %d; ONNX: %s)\n", model.ID, model.Dim, strings.Join(model.ONNXCandidates, ", "))
 	}
 	fmt.Fprintln(w, "Use it for existing/legacy banks created before hybrid defaults, or to re-enable after --clear.")
 	fmt.Fprintln(w, "It loads the embedder before activating the config, then reindexes active memories and")
@@ -361,10 +361,10 @@ func modelPullUsage(w io.Writer) {
 	fmt.Fprintln(w, "Usage: openlore model pull [--model <id>]")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Forces download and load of a registered embedding model into the model cache.")
-	fmt.Fprintf(w, "Default model: %s (dim %d).\n", modelregistry.Default().ID, modelregistry.Default().Dim)
-	fmt.Fprintln(w, "Registered models:")
+	fmt.Fprintf(w, "Default model: %s (dim %d, fp32 onnx/model.onnx).\n", modelregistry.Default().ID, modelregistry.Default().Dim)
+	fmt.Fprintln(w, "Registered models (select alternatives with --model; e.g. e5 fp32 or e5 qint8 via --model-file):")
 	for _, model := range modelregistry.All() {
-		fmt.Fprintf(w, "  %s (dim %d)\n", model.ID, model.Dim)
+		fmt.Fprintf(w, "  %s (dim %d; ONNX: %s)\n", model.ID, model.Dim, strings.Join(model.ONNXCandidates, ", "))
 	}
 	fmt.Fprintln(w, "Touches no database and exits non-zero on failure.")
 	fmt.Fprintln(w)

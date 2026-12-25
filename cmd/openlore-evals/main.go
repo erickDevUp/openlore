@@ -157,7 +157,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprintf(w, "  -out <dir>            Report output directory (default %q)\n", defaultOutDir)
 	fmt.Fprintf(w, "  -name <base>          Report base filename without extension (default %q)\n", defaultName)
 	fmt.Fprintf(w, "  -systems <list>       Comma-separated systems from A,B,C (default %q)\n", defaultSystems)
-	fmt.Fprintf(w, "  -model <id>           Registered embedding model id for system C (default %q)\n", modelregistry.Default().ID)
+	fmt.Fprintf(w, "  -model <id>           Registered embedding model id for system C (default %q; registered: %s)\n", modelregistry.Default().ID, strings.Join(modelregistry.IDs(), ", "))
 	fmt.Fprintf(w, "  -model-cache <dir>    Embedding model cache dir (default env OPENLORE_MODEL_CACHE, else user cache)\n")
 	fmt.Fprintf(w, "  -format <list>        Comma-separated formats from json,md (default %q)\n", defaultFormats)
 	fmt.Fprintln(w, "  -h, --help            Show this help")

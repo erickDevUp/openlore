@@ -40,7 +40,13 @@ func TestResolveDescriptor(t *testing.T) {
 }
 
 func TestModelCandidatesAndCachePath(t *testing.T) {
-	e5 := modelregistry.Default()
+	e5, err := modelregistry.Lookup("intfloat/multilingual-e5-small")
+	if err != nil {
+		t.Fatalf("Lookup e5: %v", err)
+	}
+	if modelregistry.Default().ID != graniteID {
+		t.Fatalf("default model = %q, want %q", modelregistry.Default().ID, graniteID)
+	}
 	if got := modelCandidates(e5, ""); len(got) != 2 || got[0] != "onnx/model.onnx" || got[1] != "onnx/model_qint8_avx512_vnni.onnx" {
 		t.Fatalf("e5 candidates = %v", got)
 	}
@@ -51,7 +57,7 @@ func TestModelCandidatesAndCachePath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Lookup granite: %v", err)
 	}
-	if got := modelCandidates(granite, ""); len(got) != 2 || got[0] != "onnx/model_quint8_avx2.onnx" || got[1] != "onnx/model.onnx" {
+	if got := modelCandidates(granite, ""); len(got) != 2 || got[0] != "onnx/model.onnx" || got[1] != "onnx/model_quint8_avx2.onnx" {
 		t.Fatalf("granite candidates = %v", got)
 	}
 	if got := modelCacheDir("/cache", e5.ID); got != filepath.Join("/cache", "intfloat_multilingual-e5-small") {

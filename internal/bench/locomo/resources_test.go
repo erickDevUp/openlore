@@ -88,15 +88,15 @@ func TestModelArtifactMetaSelectsFirstCandidateAndSizesCache(t *testing.T) {
 	t.Setenv("OPENLORE_MODEL_CACHE", cacheDir)
 	graniteID := "ibm-granite/granite-embedding-97m-multilingual-r2"
 	modelDir := filepath.Join(cacheDir, "ibm-granite_granite-embedding-97m-multilingual-r2")
-	firstPath := filepath.Join(modelDir, "onnx", "model_quint8_avx2.onnx")
-	secondPath := filepath.Join(modelDir, "onnx", "model.onnx")
+	firstPath := filepath.Join(modelDir, "onnx", "model.onnx")
+	secondPath := filepath.Join(modelDir, "onnx", "model_quint8_avx2.onnx")
 	if err := os.MkdirAll(filepath.Dir(firstPath), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
-	if err := os.WriteFile(firstPath, []byte("quantized-graph"), 0o644); err != nil {
+	if err := os.WriteFile(firstPath, []byte("fp32-graph-longer"), 0o644); err != nil {
 		t.Fatalf("write first: %v", err)
 	}
-	if err := os.WriteFile(secondPath, []byte("fp32-graph-longer"), 0o644); err != nil {
+	if err := os.WriteFile(secondPath, []byte("quantized-graph"), 0o644); err != nil {
 		t.Fatalf("write second: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(modelDir, "config.json"), []byte("{}"), 0o644); err != nil {
@@ -111,16 +111,16 @@ func TestModelArtifactMetaSelectsFirstCandidateAndSizesCache(t *testing.T) {
 	if meta.Name != graniteID || meta.Dims != 384 || meta.Revision != desc.Revision {
 		t.Fatalf("model meta = %+v", meta)
 	}
-	if meta.Precision != "qint8" {
-		t.Fatalf("first candidate precision = %q, want qint8", meta.Precision)
+	if meta.Precision != "fp32" {
+		t.Fatalf("first candidate precision = %q, want fp32", meta.Precision)
 	}
 	if !strings.Contains(meta.BankMode, "bank set-embedding") || !strings.Contains(meta.BankMode, graniteID) {
 		t.Fatalf("bank_mode = %q", meta.BankMode)
 	}
-	if meta.ONNXFile != "onnx/model_quint8_avx2.onnx" {
+	if meta.ONNXFile != "onnx/model.onnx" {
 		t.Fatalf("onnx_file = %q, want first candidate", meta.ONNXFile)
 	}
-	if meta.ONNXBytes != int64(len("quantized-graph")) {
+	if meta.ONNXBytes != int64(len("fp32-graph-longer")) {
 		t.Fatalf("onnx_bytes = %d", meta.ONNXBytes)
 	}
 	wantSHA, err := fileSHA256(firstPath)
@@ -130,16 +130,16 @@ func TestModelArtifactMetaSelectsFirstCandidateAndSizesCache(t *testing.T) {
 	if meta.ONNXSHA256 != wantSHA {
 		t.Fatalf("onnx_sha256 = %q, want %q", meta.ONNXSHA256, wantSHA)
 	}
-	wantDisk := int64(len("quantized-graph") + len("fp32-graph-longer") + len("{}"))
+	wantDisk := int64(len("fp32-graph-longer") + len("quantized-graph") + len("{}"))
 	if meta.ModelDiskBytes != wantDisk {
 		t.Fatalf("model_disk_bytes = %d, want %d", meta.ModelDiskBytes, wantDisk)
 	}
 
-	forcedMeta := modelArtifactMeta(desc, true, "onnx/model.onnx")
-	if forcedMeta.ONNXFile != "onnx/model.onnx" || forcedMeta.Precision != "fp32" {
+	forcedMeta := modelArtifactMeta(desc, true, "onnx/model_quint8_avx2.onnx")
+	if forcedMeta.ONNXFile != "onnx/model_quint8_avx2.onnx" || forcedMeta.Precision != "qint8" {
 		t.Fatalf("forced meta = %+v", forcedMeta)
 	}
-	if forcedMeta.ONNXBytes != int64(len("fp32-graph-longer")) {
+	if forcedMeta.ONNXBytes != int64(len("quantized-graph")) {
 		t.Fatalf("forced onnx_bytes = %d", forcedMeta.ONNXBytes)
 	}
 	wantForcedSHA, err := fileSHA256(secondPath)
@@ -151,7 +151,7 @@ func TestModelArtifactMetaSelectsFirstCandidateAndSizesCache(t *testing.T) {
 	}
 
 	defaultMeta := modelArtifactMeta(modelregistry.Default(), false, "")
-	if defaultMeta.BankMode != ModelBankMode || defaultMeta.ONNXFile != "" || defaultMeta.ModelDiskBytes != 0 {
+	if defaultMeta.BankMode != ModelBankMode || defaultMeta.ONNXFile != "onnx/model.onnx" || defaultMeta.Precision != "fp32" || defaultMeta.ModelDiskBytes != wantDisk {
 		t.Fatalf("default meta = %+v", defaultMeta)
 	}
 }
@@ -162,14 +162,14 @@ func TestResolveModelFileValidation(t *testing.T) {
 	if err != nil || got != "" {
 		t.Fatalf("empty model file = %q, %v", got, err)
 	}
-	got, err = resolveModelFile(desc, " onnx/model_qint8_avx512_vnni.onnx ")
-	if err != nil || got != "onnx/model_qint8_avx512_vnni.onnx" {
+	got, err = resolveModelFile(desc, " onnx/model_quint8_avx2.onnx ")
+	if err != nil || got != "onnx/model_quint8_avx2.onnx" {
 		t.Fatalf("forced model file = %q, %v", got, err)
 	}
 	if _, err := resolveModelFile(desc, "onnx/nope.onnx"); err == nil {
 		t.Fatal("unknown candidate accepted")
 	} else {
-		for _, want := range []string{"unknown ONNX candidate", "onnx/nope.onnx", desc.ID, "onnx/model.onnx", "onnx/model_qint8_avx512_vnni.onnx"} {
+		for _, want := range []string{"unknown ONNX candidate", "onnx/nope.onnx", desc.ID, "onnx/model.onnx", "onnx/model_quint8_avx2.onnx"} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("error = %q, want substring %q", err.Error(), want)
 			}
@@ -226,7 +226,7 @@ func TestExplicitModelPreseedsBankWithStub(t *testing.T) {
 	t.Setenv("OPENLORE_MODEL_CACHE", cacheDir)
 
 	const graniteID = "ibm-granite/granite-embedding-97m-multilingual-r2"
-	firstPath := filepath.Join(cacheDir, "ibm-granite_granite-embedding-97m-multilingual-r2", "onnx", "model_quint8_avx2.onnx")
+	firstPath := filepath.Join(cacheDir, "ibm-granite_granite-embedding-97m-multilingual-r2", "onnx", "model.onnx")
 	if err := os.MkdirAll(filepath.Dir(firstPath), 0o755); err != nil {
 		t.Fatalf("mkdir model dir: %v", err)
 	}
@@ -259,7 +259,7 @@ func TestExplicitModelPreseedsBankWithStub(t *testing.T) {
 	if meta.Model.Name != graniteID || !strings.Contains(meta.Model.BankMode, "bank set-embedding") {
 		t.Fatalf("model metadata = %+v", meta.Model)
 	}
-	if meta.Model.ONNXFile != "onnx/model_quint8_avx2.onnx" || meta.Model.ONNXBytes != int64(len("fake-onnx")) || meta.Model.ONNXSHA256 == "" {
+	if meta.Model.ONNXFile != "onnx/model.onnx" || meta.Model.ONNXBytes != int64(len("fake-onnx")) || meta.Model.ONNXSHA256 == "" {
 		t.Fatalf("artifact metadata = %+v", meta.Model)
 	}
 	res := meta.Resources
@@ -324,8 +324,8 @@ func TestV2ForcedModelFilePropagatesAndRecordsArtifact(t *testing.T) {
 	t.Setenv("STUB_MCP_ENV_LOG", mcpEnvLog)
 	cacheDir := t.TempDir()
 	t.Setenv("OPENLORE_MODEL_CACHE", cacheDir)
-	const forcedFile = "onnx/model_qint8_avx512_vnni.onnx"
-	forcedPath := filepath.Join(cacheDir, "intfloat_multilingual-e5-small", "onnx", "model_qint8_avx512_vnni.onnx")
+	const forcedFile = "onnx/model_quint8_avx2.onnx"
+	forcedPath := filepath.Join(cacheDir, "ibm-granite_granite-embedding-97m-multilingual-r2", "onnx", "model_quint8_avx2.onnx")
 	if err := os.MkdirAll(filepath.Dir(forcedPath), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}

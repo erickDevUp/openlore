@@ -16,16 +16,16 @@ const (
 
 func TestDefaultDescriptor(t *testing.T) {
 	d := modelregistry.Default()
-	if d.ID != e5ID {
-		t.Fatalf("default ID = %q, want %q", d.ID, e5ID)
+	if d.ID != graniteID {
+		t.Fatalf("default ID = %q, want %q", d.ID, graniteID)
 	}
-	if d.Dim != 384 || d.Pooling != modelregistry.PoolingMean {
-		t.Fatalf("default dim/pooling = %d/%q, want 384/mean", d.Dim, d.Pooling)
+	if d.Dim != 384 || d.Pooling != modelregistry.PoolingCLS {
+		t.Fatalf("default dim/pooling = %d/%q, want 384/cls", d.Dim, d.Pooling)
 	}
-	if d.QueryPrefix != "query: " || d.PassagePrefix != "passage: " || d.QueryTemplate != "" {
-		t.Fatalf("default prefixes = query %q template %q passage %q", d.QueryPrefix, d.QueryTemplate, d.PassagePrefix)
+	if d.QueryPrefix != "" || d.PassagePrefix != "" || d.QueryTemplate != "" {
+		t.Fatalf("default prefixes = query %q template %q passage %q, want none", d.QueryPrefix, d.QueryTemplate, d.PassagePrefix)
 	}
-	wantCandidates := []string{"onnx/model.onnx", "onnx/model_qint8_avx512_vnni.onnx"}
+	wantCandidates := []string{"onnx/model.onnx", "onnx/model_quint8_avx2.onnx"}
 	if len(d.ONNXCandidates) != len(wantCandidates) {
 		t.Fatalf("default ONNX candidates = %v, want %v", d.ONNXCandidates, wantCandidates)
 	}
@@ -34,13 +34,13 @@ func TestDefaultDescriptor(t *testing.T) {
 			t.Fatalf("default ONNX candidate %d = %q, want %q", i, d.ONNXCandidates[i], want)
 		}
 	}
-	if d.MaxTokens != 512 {
-		t.Fatalf("default max tokens = %d, want 512", d.MaxTokens)
+	if d.MaxTokens != 32768 {
+		t.Fatalf("default max tokens = %d, want 32768", d.MaxTokens)
 	}
-	if d.ShortName() != "multilingual-e5-small" {
+	if d.ShortName() != "granite-embedding-97m-multilingual-r2" {
 		t.Fatalf("default short name = %q", d.ShortName())
 	}
-	if d.Revision != "" || d.PipelineName != "openlore-e5-small" {
+	if d.Revision != "d0638e6c9b1f30388df3fd3187951b547c422883" || d.PipelineName != "" {
 		t.Fatalf("default revision/pipeline = %q/%q", d.Revision, d.PipelineName)
 	}
 }
@@ -56,7 +56,7 @@ func TestLookupGraniteDescriptor(t *testing.T) {
 	if d.QueryPrefix != "" || d.QueryTemplate != "" || d.PassagePrefix != "" {
 		t.Fatalf("granite prefixes = query %q template %q passage %q, want none", d.QueryPrefix, d.QueryTemplate, d.PassagePrefix)
 	}
-	wantCandidates := []string{"onnx/model_quint8_avx2.onnx", "onnx/model.onnx"}
+	wantCandidates := []string{"onnx/model.onnx", "onnx/model_quint8_avx2.onnx"}
 	if len(d.ONNXCandidates) != len(wantCandidates) {
 		t.Fatalf("granite ONNX candidates = %v, want %v", d.ONNXCandidates, wantCandidates)
 	}
@@ -121,7 +121,10 @@ func TestLookupUnknownModelNamesRegistered(t *testing.T) {
 }
 
 func TestFormattingPrefixesAndTemplate(t *testing.T) {
-	e5 := modelregistry.Default()
+	e5, err := modelregistry.Lookup(e5ID)
+	if err != nil {
+		t.Fatalf("Lookup e5: %v", err)
+	}
 	if got := e5.FormatQuery("where is the cat"); got != "query: where is the cat" {
 		t.Fatalf("e5 FormatQuery = %q", got)
 	}
@@ -156,7 +159,7 @@ func TestFormattingPrefixesAndTemplate(t *testing.T) {
 
 // Golden regression: the default new-bank config JSON must stay byte-identical.
 func TestDefaultBankConfigJSONUnchanged(t *testing.T) {
-	want := `{"embedding":{"model":"intfloat/multilingual-e5-small","dim":384},"retrieval":{"top_k":10,"context_tokens":800}}`
+	want := `{"embedding":{"model":"ibm-granite/granite-embedding-97m-multilingual-r2","dim":384},"retrieval":{"top_k":10,"context_tokens":800}}`
 	if got := banks.DefaultConfigJSON(); got != want {
 		t.Fatalf("DefaultConfigJSON = %q, want %q", got, want)
 	}

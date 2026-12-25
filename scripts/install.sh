@@ -26,7 +26,7 @@ Modes:
 Local embeddings model:
   --local-embedding      Default and recommended. After installing, run
                          `<installed> model pull` to download and load the local
-                         embeddings model (~470 MB, one-time download to the
+                         embeddings model (~390 MB, one-time download to the
                          cache), enabling hybrid semantic + lexical retrieval.
   --no-local-embedding   Not recommended. Install the binary only and skip the
                          prefetch; the model will download on first use (unless
@@ -223,7 +223,7 @@ echo "installed $install_dir/openlore"
 "$install_dir/openlore" --version || fail "installed binary failed: $install_dir/openlore --version"
 
 if [ "$local_embedding" = "1" ]; then
-  echo "install.sh: local embeddings are the recommended install: the model (~470 MB, one-time download to the cache) enables hybrid semantic + lexical retrieval."
+  echo "install.sh: local embeddings are the recommended install: the model (~390 MB, one-time download to the cache) enables hybrid semantic + lexical retrieval."
   echo "install.sh: prefetching the local embeddings model now; use --no-local-embedding to skip it."
   echo "install.sh: running '$install_dir/openlore model pull'..."
   if ! "$install_dir/openlore" model pull; then
@@ -231,7 +231,7 @@ if [ "$local_embedding" = "1" ]; then
     exit 1
   fi
 else
-  echo "install.sh: notice: --no-local-embedding skips the local embeddings model, which is not recommended. Without local embeddings, the model (~470 MB) will download on first use (unless a bank is opted out with 'openlore bank set-embedding --clear'). Run 'openlore model pull' anytime to preload it."
+  echo "install.sh: notice: --no-local-embedding skips the local embeddings model, which is not recommended. Without local embeddings, the model (~390 MB) will download on first use (unless a bank is opted out with 'openlore bank set-embedding --clear'). Run 'openlore model pull' anytime to preload it."
 fi
 
 case ":${PATH:-}:" in

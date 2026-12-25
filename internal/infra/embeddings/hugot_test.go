@@ -36,7 +36,7 @@ func TestHugotEmbedderRejectsUnknownModelFile(t *testing.T) {
 	if err == nil {
 		t.Fatal("unknown ModelFile loaded successfully, want error")
 	}
-	for _, want := range []string{"unknown ONNX candidate", "onnx/not-a-candidate.onnx", defaultModel.ID, "onnx/model.onnx", "onnx/model_qint8_avx512_vnni.onnx"} {
+	for _, want := range []string{"unknown ONNX candidate", "onnx/not-a-candidate.onnx", defaultModel.ID, "onnx/model.onnx", "onnx/model_quint8_avx2.onnx"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error = %q, want substring %q", err.Error(), want)
 		}
@@ -137,10 +137,11 @@ func TestHugotEmbedderRealModel(t *testing.T) {
 
 	// Local cache reuse: reopening must load from the on-disk cache and produce
 	// the same vector without re-downloading.
+	cacheModelDir := strings.ReplaceAll(defaultModel.ID, "/", "_")
 	required := []string{
-		filepath.Join(cacheDir, "intfloat_multilingual-e5-small", filepath.FromSlash(embedder.ModelFile())),
-		filepath.Join(cacheDir, "intfloat_multilingual-e5-small", "config.json"),
-		filepath.Join(cacheDir, "intfloat_multilingual-e5-small", "tokenizer.json"),
+		filepath.Join(cacheDir, cacheModelDir, filepath.FromSlash(embedder.ModelFile())),
+		filepath.Join(cacheDir, cacheModelDir, "config.json"),
+		filepath.Join(cacheDir, cacheModelDir, "tokenizer.json"),
 	}
 	for _, path := range required {
 		if info, err := os.Stat(path); err != nil || info.IsDir() || info.Size() == 0 {

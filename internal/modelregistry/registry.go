@@ -62,7 +62,7 @@ type Descriptor struct {
 }
 
 const (
-	defaultModelID = e5SmallModelID
+	defaultModelID = graniteModelID
 
 	e5SmallModelID = "intfloat/multilingual-e5-small"
 	graniteModelID = "ibm-granite/granite-embedding-97m-multilingual-r2"
@@ -83,7 +83,7 @@ var registry = map[string]Descriptor{
 		ID:             graniteModelID,
 		Dim:            384,
 		Pooling:        PoolingCLS,
-		ONNXCandidates: []string{"onnx/model_quint8_avx2.onnx", "onnx/model.onnx"},
+		ONNXCandidates: []string{"onnx/model.onnx", "onnx/model_quint8_avx2.onnx"},
 		MaxTokens:      32768,
 		Revision:       "d0638e6c9b1f30388df3fd3187951b547c422883",
 	},

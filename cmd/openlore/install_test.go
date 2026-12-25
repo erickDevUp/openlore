@@ -363,7 +363,7 @@ func TestInstallScriptModelPrefetchSelection(t *testing.T) {
 	}
 	recommendedNotice := []string{
 		"local embeddings are the recommended install",
-		"~470 MB, one-time download to the cache",
+		"~390 MB, one-time download to the cache",
 		"hybrid semantic + lexical retrieval",
 		"--no-local-embedding",
 	}
@@ -415,7 +415,7 @@ func TestInstallScriptModelPrefetchSelection(t *testing.T) {
 		"first use",
 		"openlore bank set-embedding --clear",
 		"openlore model pull",
-		"~470 MB",
+		"~390 MB",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("--no-local-embedding output missing %q:\n%s", want, out)

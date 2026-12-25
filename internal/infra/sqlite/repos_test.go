@@ -79,6 +79,9 @@ func TestEnsureBankCreatesWithDefaultsAndGetBank(t *testing.T) {
 	if bank.Config.Embedding == nil || bank.Config.Embedding.Model != defaultModel.ID || bank.Config.Embedding.Dim != defaultModel.Dim {
 		t.Fatalf("default embedding config = %+v, want %s/%d", bank.Config.Embedding, defaultModel.ID, defaultModel.Dim)
 	}
+	if bank.Config.Embedding.Model != "ibm-granite/granite-embedding-97m-multilingual-r2" || bank.Config.Embedding.Dim != 384 {
+		t.Fatalf("default bank embedding = %s/%d, want granite 384", bank.Config.Embedding.Model, bank.Config.Embedding.Dim)
+	}
 	if bank.CreatedAt.IsZero() || bank.CreatedAt.Location() != time.UTC {
 		t.Fatalf("CreatedAt = %v, want non-zero UTC", bank.CreatedAt)
 	}
