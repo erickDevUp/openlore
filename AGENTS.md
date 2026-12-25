@@ -21,8 +21,9 @@ OpenLore is a Go, local-first memory/knowledge-base engine for agents:
   measurement tools `openlore-evals` and `openlore-bench` (below).
 - Requires Go 1.27.5 (see `go.mod`); builds with `CGO_ENABLED=0`.
 
-**Status:** v0.1.0 beta, pre-1.0. Tag `v0.1.0` stays on commit `09f1f838`;
-do not create a new tag or release unless the owner asks.
+**Status:** v0.2.0 beta, pre-1.0. Tag `v0.2.0` is the current release;
+`v0.1.0` remains on commit `09f1f838`. Do not create a new tag or release
+unless the owner asks.
 
 ## Architecture
 
@@ -117,7 +118,7 @@ go run ./cmd/openlore-bench locomo --dataset <locomo10.json>
 go run ./cmd/openlore-bench locomo-v2 -h   # exact flags/defaults (v2 has --tokenizer; v1 does not)
 ```
 
-Release (only when the owner asks; current tag is `v0.1.0`):
+Release (only when the owner asks; current tag is `v0.2.0`):
 
 ```sh
 scripts/build-release.sh <version>   # 6 archives + checksums.txt into dist/ (gitignored)

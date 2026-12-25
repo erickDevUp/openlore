@@ -1,9 +1,9 @@
 <div align="center">
-  <img src="docs/brand/readme-hero.png" alt="OpenLore: memory your agents can cite. v0.1.0 beta." width="100%">
+  <img src="docs/brand/readme-hero.png" alt="OpenLore: memory your agents can cite. v0.2.0 beta." width="100%">
 </div>
 
 <p align="center">
-  <a href="https://github.com/erickDevUp/openlore/releases/tag/v0.1.0"><img src="https://img.shields.io/badge/version-v0.1.0%20beta-C67C1E?style=flat-square&labelColor=1C1610" alt="version v0.1.0 beta"></a>
+  <a href="https://github.com/erickDevUp/openlore/releases/tag/v0.2.0"><img src="https://img.shields.io/badge/version-v0.2.0%20beta-C67C1E?style=flat-square&labelColor=1C1610" alt="version v0.2.0 beta"></a>
   <a href="https://openlore.pages.dev"><img src="https://img.shields.io/badge/site-openlore.pages.dev-C67C1E?style=flat-square&labelColor=1C1610" alt="website: openlore.pages.dev"></a>
   <img src="https://img.shields.io/badge/go-1.27.5-C67C1E?style=flat-square&labelColor=1C1610" alt="Go 1.27.5">
   <img src="https://img.shields.io/badge/storage-SQLite%20%2B%20FTS5-C67C1E?style=flat-square&labelColor=1C1610" alt="storage: SQLite + FTS5">
@@ -13,7 +13,7 @@
 
 OpenLore is a local-first memory engine in Go. It records events, saves memories linked to their source events, and serves them over MCP stdio to any MCP client. One Go binary, one SQLite file.
 
-Current status: **v0.1.0 beta**. Website: [openlore.pages.dev](https://openlore.pages.dev). Prebuilt archives for linux, darwin and windows (amd64 and arm64) are on the [v0.1.0 release](https://github.com/erickDevUp/openlore/releases/tag/v0.1.0).
+Current status: **v0.2.0 beta**. Website: [openlore.pages.dev](https://openlore.pages.dev). Prebuilt archives for linux, darwin and windows (amd64 and arm64) are on the [v0.2.0 release](https://github.com/erickDevUp/openlore/releases/tag/v0.2.0).
 
 ## Highlights
 
@@ -39,9 +39,9 @@ The installer detects OS/arch (`linux`/`darwin`, `x86_64|amd64` -> `amd64`, `arm
 
 By default it also runs `openlore model pull` to prefetch the recommended local embeddings model (`ibm-granite/granite-embedding-97m-multilingual-r2`, fp32 `onnx/model.onnx`, about 390 MB, one-time download to the model cache). Pass `--no-local-embedding` to skip it; the binary is still installed and the model will download on first use unless the bank is lexical-only. If the prefetch fails (for example offline), the binary stays installed, the installer prints the retry hint `openlore model pull` and exits non-zero.
 
-Pin a release with `OPENLORE_VERSION=v0.1.0` and choose the target with `OPENLORE_INSTALL_DIR=/some/dir`.
+Pin a release with `OPENLORE_VERSION=v0.2.0` and choose the target with `OPENLORE_INSTALL_DIR=/some/dir`.
 
-Windows: the installer script supports Linux and macOS only. Download the matching archive from the [v0.1.0 release](https://github.com/erickDevUp/openlore/releases/tag/v0.1.0), verify it against `checksums.txt` and extract `openlore.exe` into a folder on your `PATH`.
+Windows: the installer script supports Linux and macOS only. Download the matching archive from the [v0.2.0 release](https://github.com/erickDevUp/openlore/releases/tag/v0.2.0), verify it against `checksums.txt` and extract `openlore.exe` into a folder on your `PATH`.
 
 ### Build from source
 
@@ -154,7 +154,7 @@ openlore bank set-embedding --db ./openlore.db --bank default --clear
 - Model cache: `OPENLORE_MODEL_CACHE` or `os.UserCacheDir()/openlore/models` (`~/.cache/openlore/models` on Linux, `~/Library/Caches/openlore/models` on macOS, `%LocalAppData%\openlore\models` on Windows), never the repository. The first load downloads the model's ONNX and tokenizer files (about 390 MB for the default granite fp32 model). Inference is pure-Go GoMLX in-process, so loading the model and embedding large banks has noticeable startup and RAM cost. Note: under hugot v0.9.1, granite fp32 hits a GoMLX dynamic-axes compile failure (`axis #1 is dynamic ... BinaryOp (Add)`) and falls back to concrete shapes with padding, printing a warning; commit `6c1796e` keeps `openlore mcp` stdout exclusive to JSON-RPC so that warning does not corrupt protocol output. A lexical-only bank never loads the model and never touches the cache.
 - If a bank has an active embedding config and the model cannot be loaded or downloaded at startup, the error mentions the opt-out `openlore bank set-embedding --clear`.
 - `openlore model pull [--model <id>]` forces the download and load into the cache, touches no database and prints `openlore: model ibm-granite/granite-embedding-97m-multilingual-r2 ready in <dir>` for the default model. `--model intfloat/multilingual-e5-small` selects e5 fp32; `--model <id> --model-file <candidate>` (or `OPENLORE_MODEL_FILE`) forces a registered ONNX candidate such as e5 qint8 `onnx/model_qint8_avx512_vnni.onnx`.
-- No approximate index in v0.1.0: vector search is an exact scan in Go, fused with FTS5 ranks by reciprocal rank fusion (RRF).
+- No approximate index in v0.2.0: vector search is an exact scan in Go, fused with FTS5 ranks by reciprocal rank fusion (RRF).
 
 ## Evals
 
@@ -177,15 +177,15 @@ External benchmark: [`internal/bench/locomo/README.md`](internal/bench/locomo/RE
 
 ```sh
 # 6 archives (linux/darwin/windows x amd64/arm64) + checksums.txt
-scripts/build-release.sh 0.1.0
-# -> dist/openlore_0.1.0_<os>_<arch>.tar.gz and dist/checksums.txt (dist/ is gitignored)
+scripts/build-release.sh 0.2.0
+# -> dist/openlore_0.2.0_<os>_<arch>.tar.gz and dist/checksums.txt (dist/ is gitignored)
 
 # Install from a local dist/ directory (offline/private repo)
 OPENLORE_INSTALL_DIR="$HOME/.local/bin" scripts/install.sh --from-dist dist
 scripts/install.sh --from-dist dist --no-local-embedding   # binary only
 ```
 
-`scripts/build-release.sh <version>` needs Go, `tar` and `sha256sum`. The release workflow (`.github/workflows/release.yml`) runs tests, builds the archives on a `v*` tag and uploads `dist/*` to the GitHub Release. `scripts/install.sh` works in release mode (default) and `--from-dist` mode; `OPENLORE_VERSION` accepts `0.1.0` or `v0.1.0`.
+`scripts/build-release.sh <version>` needs Go, `tar` and `sha256sum`. The release workflow (`.github/workflows/release.yml`) runs tests, builds the archives on a `v*` tag and uploads `dist/*` to the GitHub Release. `scripts/install.sh` works in release mode (default) and `--from-dist` mode; `OPENLORE_VERSION` accepts `0.2.0` or `v0.2.0`.
 
 ## Docs
 
@@ -209,6 +209,6 @@ OPENLORE_TEST_EMBEDDINGS=1 CGO_ENABLED=0 go test ./...
 
 Go 1.27.5 is required. Linux builds dynamically link glibc (see the note in Build from source).
 
-## Limits in v0.1.0
+## Limits in v0.2.0
 
-Out of scope for v0.1.0: LLM extractor, reranker, ANN index, entity graph, HTTP server with tokens, dreaming/self-improvement, and aldea. See the non-goals in [`docs/design/v1-design.md`](docs/design/v1-design.md) for the full list.
+Out of scope for v0.2.0: LLM extractor, reranker, ANN index, entity graph, HTTP server with tokens, dreaming/self-improvement, and aldea. See the non-goals in [`docs/design/v1-design.md`](docs/design/v1-design.md) for the full list.
