@@ -341,9 +341,11 @@ Exact 30 selected `question_id`s (sorted):
     `j` is the zero-based turn index within that session. This makes FTS5 v3
     ±1 neighbor expansion active on the same mapping; the v2 binary ignores
     those tags (no neighbor expansion).
-- Default bank retrieval config for hybrid runs: hybrid e5-small default
-  (`intfloat/multilingual-e5-small`), `top_k=10`; no explicit bank config.
-  Lexical-only runs clear it before ingest/search (no embedding model loaded).
+- Default bank retrieval config for hybrid runs: hybrid default, currently the
+  granite fp32 default (`ibm-granite/granite-embedding-97m-multilingual-r2`,
+  `onnx/model.onnx`; historical hybrid reports used e5-small per their
+  metadata), `top_k=10`; no explicit bank config. Lexical-only runs clear it
+  before ingest/search (no embedding model loaded).
 - One `memory_search {query: <raw question verbatim>, limit: 100}` per
   question.
 - Some source samples repeat a session id in `haystack_session_ids`; the

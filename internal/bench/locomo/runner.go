@@ -23,9 +23,9 @@ const (
 	// TopK is the bank retrieval top_k recorded in the report metadata.
 	TopK = 10
 	// ModelName is the embedding model a fresh bank defaults to.
-	ModelName = "intfloat/multilingual-e5-small"
+	ModelName = "ibm-granite/granite-embedding-97m-multilingual-r2"
 	// ModelBankMode documents the fresh-DB default hybrid bank used by the run.
-	ModelBankMode = "hybrid default (new bank on fresh DB; no explicit config)"
+	ModelBankMode = "hybrid default (new bank on fresh DB; fp32 onnx/model.onnx; no explicit config)"
 )
 
 // Config configures one LoCoMo benchmark run.

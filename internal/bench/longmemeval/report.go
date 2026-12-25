@@ -24,7 +24,7 @@ const (
 	RetrievalModeLexicalOnly = "lexical-only"
 
 	// HybridModeNote documents the default hybrid bank behavior.
-	HybridModeNote = "hybrid default (new bank on fresh DB with intfloat/multilingual-e5-small; no explicit config)"
+	HybridModeNote = "hybrid default (new bank on fresh DB with ibm-granite/granite-embedding-97m-multilingual-r2 fp32 onnx/model.onnx; no explicit config)"
 	// LexicalModeNote documents the preliminary lexical-only mode.
 	LexicalModeNote = "preliminary lexical-only run: no embedding model loaded; each fresh question bank cleared with `openlore bank set-embedding --db <tmp> --bank default --clear` before ingest/search; not the hybrid benchmark"
 	// LexicalNoNeighborsModeNote documents the lexical-only no-neighbors ablation.
@@ -333,7 +333,7 @@ func RenderMarkdown(report *Report) string {
 	if meta.LexicalOnly {
 		b.WriteString("- Never changes or tunes retrieval behavior: no stemmer, stopword list, fusion or switch changes; no embedding model is loaded or called; each fresh per-question bank has its embedding config cleared with `openlore bank set-embedding --clear` before ingest and search. This is a preliminary lexical-only diagnostic, not the hybrid benchmark.\n")
 	} else {
-		b.WriteString("- Never changes or tunes retrieval behavior: no stemmer, stopword list, fusion or switch changes; default hybrid `intfloat/multilingual-e5-small` bank config.\n")
+		b.WriteString("- Never changes or tunes retrieval behavior: no stemmer, stopword list, fusion or switch changes; default hybrid `ibm-granite/granite-embedding-97m-multilingual-r2` bank config (fp32 `onnx/model.onnx`).\n")
 	}
 	b.WriteString("- Latency is `memory_search` wall time in milliseconds, nearest-rank p50/p95; host and load dependent. Runtime covers ingest (with read-back verification), queries and per-question DB setup from the same host.\n")
 	b.WriteString("- Dataset, tokenizer, model weights, temp DBs and scratch work dirs are never committed. Dataset provenance, method and comparison table: [internal/bench/longmemeval/README.md](../README.md).\n")

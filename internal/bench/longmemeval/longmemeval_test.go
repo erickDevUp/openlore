@@ -339,7 +339,7 @@ func TestStubEndToEndAndReports(t *testing.T) {
 		meta.Dataset.File != DatasetFile || meta.Dataset.License != DatasetLicense || meta.Dataset.Language != DatasetLanguage {
 		t.Fatalf("dataset metadata = %+v", meta.Dataset)
 	}
-	if meta.TopK != 10 || meta.Limit != 100 || meta.Model.Name != "intfloat/multilingual-e5-small" {
+	if meta.TopK != 10 || meta.Limit != 100 || meta.Model.Name != "ibm-granite/granite-embedding-97m-multilingual-r2" {
 		t.Fatalf("retrieval metadata = topk %d limit %d model %+v", meta.TopK, meta.Limit, meta.Model)
 	}
 	if meta.Tokenizer.SHA256 != tokenizerSHA || meta.Tokenizer.Mode != "exact" || meta.Tokenizer.SpecialTokens || meta.Tokenizer.Separator != "newline" {
@@ -633,7 +633,7 @@ func TestHybridNoNeighborsAblationStub(t *testing.T) {
 	if meta.RetrievalMode != RetrievalModeHybrid || meta.LexicalOnly || !meta.NoNeighbors || meta.Ablation != AblationNoNeighbors || meta.ModeNote != NoNeighborsModeNote {
 		t.Fatalf("hybrid ablation metadata = mode %q lexical %t no_neighbors %t ablation %q note %q", meta.RetrievalMode, meta.LexicalOnly, meta.NoNeighbors, meta.Ablation, meta.ModeNote)
 	}
-	if meta.Model.Name != "intfloat/multilingual-e5-small" || meta.Rules.IngestMapping != IngestMappingNoNeighbors {
+	if meta.Model.Name != "ibm-granite/granite-embedding-97m-multilingual-r2" || meta.Rules.IngestMapping != IngestMappingNoNeighbors {
 		t.Fatalf("hybrid ablation model/mapping = %+v / %q", meta.Model, meta.Rules.IngestMapping)
 	}
 	if report.CompleteEvidence.Overall.Five.Hits != 24 || report.Ranking.Overall.Questions != 30 {
