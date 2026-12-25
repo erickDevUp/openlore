@@ -2,7 +2,9 @@
 
 _Dated snapshot: 2026-12-22. Companion to the immutable report
 [`locomo-retrieval-v2.{json,md}`](../reports/locomo-retrieval-v2.md); full rules and reproduction are in
-the [benchmark README](../README.md)._
+the [benchmark README](../README.md). Updated 2026-12-25 with the equal-precision embedding comparison and
+the owner decision making granite fp32 the default model; the baseline tables below remain the 2026-12-22
+v2 snapshot._
 
 OpenLore is an early **beta** (pre-1.0, 0.x; first public beta v0.1.0). This benchmark is not a launch
 claim: its purpose is **historical improvement**. It is a dated, immutable baseline log: each future
@@ -89,8 +91,52 @@ Recall@10 0.4241, MRR 0.2399, nDCG@10 0.2737.
 **177.111 ms**, **p95 604.586 ms**; p99 is not recorded by the current harness. Higher latency vs v1 comes
 from returning up to 100 results per search (`limit: 100`). The extra `memory_read` lookups that map result
 ids to turns happen outside the timed `memory_search` window, so they explain total runtime (**2,460.06 s**),
-not the latency stat. Run details (binary SHA-256 `0b75c8d6...`, dataset `79fa87e9...`, model
+not the latency stat. Run details (binary SHA-256 `0b75c8d6...`, dataset `79fa87e9...`, baseline model
 `intfloat/multilingual-e5-small`, tokenizer SHA-256) are in the report metadata.
+
+## Embedding model update: granite fp32 default (2026-12-25)
+
+The baseline runs above used `intfloat/multilingual-e5-small` (then the default). On 2026-12-25 the owner
+made **granite fp32** the default embedding model: `ibm-granite/granite-embedding-97m-multilingual-r2` with
+ONNX `onnx/model.onnx` (dim 384, fp32 first candidate). Full measurements, artifact hashes, resources and
+the throughput-inversion analysis are in the
+[embedding comparison report](../reports/embedding-granite-97m-vs-e5-small.md)
+([JSON](../reports/embedding-granite-97m-vs-e5-small.json)). Alternatives remain selectable via
+`--model`/`--model-file`: e5 fp32 (`intfloat/multilingual-e5-small`, `onnx/model.onnx`) and e5 qint8
+(`onnx/model_qint8_avx512_vnni.onnx` via `--model-file`); granite qint8 (`onnx/model_quint8_avx2.onnx`)
+is also available via `--model-file`.
+
+Equal-precision LoCoMo v2 runs (same harness/rules, new dated reports; the historical v2 baseline report is
+unmodified):
+
+| Artifact | ONNX file (precision) | five / short / long | R@1 | MRR | Peak RSS (MiB) | Search p50 (ms) | Report |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| e5 fp32 (baseline) | `onnx/model.onnx` (fp32) | 457 / 662 / 877 | 0.1340 | 0.2399 | 2134.87 | 108.7 | [`locomo-retrieval-v2-embedding-e5-small.md`](../reports/locomo-retrieval-v2-embedding-e5-small.md) |
+| e5 qint8 | `onnx/model_qint8_avx512_vnni.onnx` (qint8) | 474 / 672 / 882 | 0.1458 | 0.2527 | 827.10 | 220.1 | [`locomo-retrieval-v2-embedding-e5-small-qint8.md`](../reports/locomo-retrieval-v2-embedding-e5-small-qint8.md) |
+| granite fp32 (new default) | `onnx/model.onnx` (fp32) | 538 / 723 / 907 | 0.1857 | 0.3000 | 1662.01 | 132.3 | [`locomo-retrieval-v2-embedding-granite-97m-r2-fp32.md`](../reports/locomo-retrieval-v2-embedding-granite-97m-r2-fp32.md) |
+| granite qint8 | `onnx/model_quint8_avx2.onnx` (qint8) | 539 / 717 / 911 | 0.1837 | 0.2994 | 736.98 | 449.5 | [`locomo-retrieval-v2-embedding-granite-97m-r2.md`](../reports/locomo-retrieval-v2-embedding-granite-97m-r2.md) |
+
+- **Equal precision at fp32:** granite fp32 beats e5 fp32 by +81/+61/+30 hits (five/short/long; +81 five =
+  +5.29 pp), R@1 0.186 vs 0.134, MRR 0.3000 vs 0.2399, with **1.28x less peak RSS** (1662 vs 2135 MiB) and
+  **1.22x higher search p50** (132.3 vs 108.7 ms; ~1.39x slower overall runtime).
+- **Equal precision at qint8:** granite qint8 beats e5 qint8 by +65/+45/+29 hits, with **1.12x less peak
+  RSS** (737 vs 827 MiB) and **2.16x slower runtime**.
+- **Quantization trade:** in this pure-Go GoMLX stack quantization is a latency-for-RAM trade in both
+  models (e5 qint8: RSS 2135 → 827 MiB, ~2.17x slower; granite qint8: RSS 1662 → 737 MiB, ~3.37x slower),
+  with quality near parity. At fp32, granite has better quality, lower RSS and similar p50, which is why the
+  owner chose granite fp32 as the default; e5 fp32 and e5 qint8 remain supported alternatives.
+- **Decision framing:** LoCoMo v2/v3 remain the decision metrics (granite also wins every v2/v3
+  complete-evidence cutoff and ranking metric; v3 e5 567/767/1021 vs granite 632/825/1055). The Spanish v1.1
+  evals remain regression/invariant checks only, not a quality verdict.
+- **Existing banks:** the bank guard matches model id and dim, so existing e5 banks
+  (`intfloat/multilingual-e5-small`, dim 384) still load unchanged; however their stored vectors are in
+  e5-space while new queries embed in granite-space, so retrieval quality degrades. Re-embed with
+  `openlore bank set-embedding --db <path> --bank <name>` when moving to the new default; there is no
+  automatic migration or database rewrite (use `--clear` to opt out to lexical-only).
+- **Hugot fallback note:** under hugot v0.9.1 granite fp32 fails the ModernBERT dynamic-axes compile and
+  falls back to concrete shape/padding, printing a warning to stdout. The measured granite fp32 run used
+  this fallback path; commit `6c1796e` isolates `openlore mcp` stdout to JSON-RPC so the warning no longer
+  corrupts protocol output, and stays a separate commit.
 
 ## Caveats
 
@@ -122,6 +168,7 @@ never rewriting past numbers.
 | 2026-12-22 | [`locomo-retrieval-v1.{json,md}`](../reports/locomo-retrieval-v1.md) | Initial retrieval-only baseline (v1 rules, 1,536 questions): R@10 0.4241, MRR 0.2399, nDCG@10 0.2737. |
 | 2026-12-22 | [`locomo-retrieval-v2.{json,md}`](../reports/locomo-retrieval-v2.md) + this article | AgentMemory complete-evidence replication (1,531 questions): five 457 (29.85%), short 662 (43.24%), long 877 (57.28%); ranking unchanged from v1. |
 | 2026-12-23 | [`locomo-retrieval-engram-v2.{json,md}`](../reports/locomo-retrieval-engram-v2.md) | Engram v3.9.0 external adapter run (relevance-default search): five 613 (40.04%), short 736 (48.07%), long 792 (51.73%); ranking R@1 0.2524, R@3 0.3814, R@10 0.5061, MRR 0.3650, nDCG@10 0.3841. |
+| 2026-12-25 | [embedding comparison](../reports/embedding-granite-97m-vs-e5-small.md) / [`locomo-retrieval-v2-embedding-granite-97m-r2-fp32.{json,md}`](../reports/locomo-retrieval-v2-embedding-granite-97m-r2-fp32.md) | Equal-precision embedding runs; owner makes granite fp32 the default: five 538 (35.14%), short 723 (47.22%), long 907 (59.24%), R@1 0.1857, MRR 0.3000, RSS 1662 MiB, p50 132.3 ms; e5 fp32/qint8 remain alternatives. |
 
 ## Reproduce and citations
 
