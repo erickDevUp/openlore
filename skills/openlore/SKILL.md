@@ -106,8 +106,8 @@ openlore --version
   `openlore model pull` and mentions `--no-local-embedding` skips the download,
   and exits non-zero. Quickstart: install (recommended local embeddings
   prefetched by default; `--no-local-embedding` skips it) -> `migrate` ->
-  `kb import` (hybrid by default) -> `mcp`. See the README "Build /
-  installation" and "Enable hybrid retrieval on a bank" sections.
+  `kb import` (hybrid by default) -> `mcp`. See `docs/install.md` and
+  `docs/cli.md`.
 
 ## Herramientas V1 (8)
 
