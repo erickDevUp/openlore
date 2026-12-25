@@ -267,19 +267,29 @@ v2 details: 10 conversations, 5,882 turns ingested, 1,531/1,540 complete-evidenc
 ## Embedding comparison runs
 
 Retrieval-only comparison of the default `intfloat/multilingual-e5-small`
-against `ibm-granite/granite-embedding-97m-multilingual-r2` on LoCoMo v2,
-LoCoMo v3 (scratch build from `b4213d1` with the model-selection commits), and
-the Spanish v1.1 evals. Full artifacts, resources, quality tables, caveats and
+against `ibm-granite/granite-embedding-97m-multilingual-r2` on LoCoMo v2 and
+LoCoMo v3 (scratch build from `b4213d1` with the model-selection commits),
+which decide the verdict; the Spanish v1.1 evals are reported as
+regression/invariants only (synthetic-heavy, small case counts, lexically
+dominated by FTS5-only B). Full artifacts, resources, quality tables, the
+throughput-inversion microbenchmark and ONNX op evidence, caveats and
 recommendation: [`reports/embedding-granite-97m-vs-e5-small.md`](reports/embedding-granite-97m-vs-e5-small.md)
 (+ [JSON](reports/embedding-granite-97m-vs-e5-small.json)).
 
 - The e5 controls reproduce the committed baselines exactly: v2 457/662/877
   and v3 567/767/1021 (plus matching ranking metrics and counts).
-- Granite improves LoCoMo complete-evidence hits (v2 539/717/911, v3
-  632/825/1055) with much lower peak RSS and smaller ONNX/disk footprint, but
-  is ~4.3–5.4x slower and regresses on the v1.1 Spanish eval.
+- Granite wins on both decision benchmarks: LoCoMo complete-evidence hits
+  (v2 539/717/911, v3 632/825/1055) and every ranking metric improve, with
+  ~2.9x lower peak RSS and ~3.8–4.8x smaller ONNX/cache footprint.
+- Granite is ~4.3–5.4x slower end-to-end; microbenchmarks show ~6–7x slower
+  per-token inference with tokenizer, pooling, padding, batching, loading and
+  compile ruled out. Remaining cause is its quantized ModernBERT graph on the
+  pure-Go GoMLX simplego backend (dynamic quantization / `MatMulInteger` /
+  `Cast` / `LayerNormalization` / RoPE ops; fp32 granite not measured due to
+  slow download).
 - Recommendation: keep `intfloat/multilingual-e5-small` as the default model;
-  use granite as an opt-in via `--model` for LoCoMo/long-conversation retrieval.
+  use granite as an opt-in via `--model` for LoCoMo/long-conversation
+  retrieval where quality, RAM, and disk matter more than latency.
 
 ## Engram comparison run
 

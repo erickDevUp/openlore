@@ -2,13 +2,16 @@
   "schema_version": 1,
   "title": "Embedding model comparison: granite-embedding-97m-multilingual-r2 vs multilingual-e5-small",
   "generated_at_utc": "2026-12-24",
+  "updated_at_utc": "2026-12-25",
   "scope": {
     "default_model_unchanged": "intfloat/multilingual-e5-small",
     "candidate_model": "ibm-granite/granite-embedding-97m-multilingual-r2",
     "skipped_candidate": {
       "name": "Harrier embedding model candidate",
       "reason": "Skipped: no ONNX artifacts available in this environment (torch/optimum not installed; no network/artifact prep allowed) so it could not be run through the OpenLore Go/ONNX embedder."
-    }
+    },
+    "decision_metric": "LoCoMo v2 and v3 (complete-evidence hits and ranking metrics) determine the model verdict.",
+    "eval_v1_1_role": "Spanish v1.1 evals are regression/invariant checks only (leaks=0, isolation parity, exact e5 baseline reproduction), not a decision metric."
   },
   "artifacts": [
     {
@@ -339,6 +342,12 @@
           }
         }
       }
+    },
+    "role": "regression_invariants_only_non_decisive",
+    "invariants": {
+      "leaks": 0,
+      "isolation_identical": true,
+      "e5_control_matches_v1_1_baseline": true
     }
   },
   "locomo_v2": {
@@ -811,8 +820,276 @@
   },
   "recommendation": {
     "default_model": "intfloat/multilingual-e5-small",
-    "summary": "Keep intfloat/multilingual-e5-small as the default bank model in v0.1.0. Granite-embedding-97m-multilingual-r2 is a stronger opt-in for LoCoMo-style long-conversation retrieval (higher complete-evidence hits on all cutoffs and higher ranking metrics on both v2 and v3) with much lower model disk and process RSS, but it is ~4.3-5.4x slower per run (ingest ~4.5x, search latency ~3-4x) and regresses on the v1.1 Spanish/cross-lingual evals. Revisit as default only after the speed gap is understood/fixed (quantized graph/CLS pooling path) or if LoCoMo-style retrieval is the primary target.",
+    "summary": "Keep intfloat/multilingual-e5-small as the default bank model in v0.1.0. LoCoMo v2/v3 (decision metric) show granite-embedding-97m-multilingual-r2 clearly ahead on every complete-evidence cutoff and ranking metric, with ~2.9x lower RSS and ~3.8-4.8x smaller disk/cache. It is ~4.3-5.4x slower end-to-end and ~6-7x slower per-token in microbenchmarks, caused by its quantized ModernBERT ONNX graph executing on GoMLX simplego (tokenizer, pooling, padding, batching, loading, and first-call compile ruled out). v1.1 evals are regression/invariants only (leaks=0, isolation parity, exact e5 baseline), not a verdict metric. Expose granite as opt-in; revisit default only after isolating/fixing quantized-ModernBERT execution or measuring equal precision.",
     "keep_default_e5": true,
-    "granite_opt_in": true
+    "granite_opt_in": true,
+    "decision_metrics": [
+      "locomo_v2",
+      "locomo_v3"
+    ],
+    "v1_1_eval_role": "regression_invariants_only_non_decisive"
+  },
+  "decision_framework": {
+    "decision_metrics": [
+      "locomo_v2",
+      "locomo_v3"
+    ],
+    "regression_only": "evals_v1_1",
+    "why_v1_1_non_decisive": [
+      "50/70 cases are hand-authored synthetic seeded fixtures (origin=own, toy projects such as Aurora/Borealis); only 20/70 are beauty/KB cases.",
+      "66/70 cases are ranking cases (4 out-of-corpus), so one flipped case moves overall R@1 by 1/66 = 1.5 pp.",
+      "Most categories have 5-8 cases (aislamiento 5, continuidad 6, decisiones 7, detalles_exactos 8, hechos_directos 8, procedencia 5, temporal_contradiccion 6; only kb has 25), so one case inside a category moves R@1 by 12.5-20 pp.",
+      "FTS5-only system B already reaches R@1 0.659, close to hybrid C scores (e5 0.750, granite 0.689), so the dataset is lexically dominated and the 0.750 vs 0.689 gap is about 4 ranking cases out of 66.",
+      "Invariants still checked: leaks=0, isolation parity, e5 control reproduces committed v1.1-baseline, no harness failures."
+    ]
+  },
+  "throughput_inversion": {
+    "summary": "Granite is ~4.3-5.4x slower end-to-end and ~6-7x slower per token than e5 despite a 4.8x smaller ONNX file. Direct Go microbenchmarks isolate the slowdown to ONNX inference execution (quantized ModernBERT graph on GoMLX simplego), not tokenizer, pooling, padding, batching, caching, model loading, or first-call compilation.",
+    "probe_setup": {
+      "backend": "pure Go hugot v0.9.1 + onnx-gomlx v0.5.45 + gomlx/compute v0.1.41, CGO_ENABLED=0 GOMAXPROCS=2, Go 1.27.5, linux/amd64",
+      "models": {
+        "intfloat/multilingual-e5-small": {
+          "onnx_file": "onnx/model.onnx",
+          "precision": "fp32"
+        },
+        "ibm-granite/granite-embedding-97m-multilingual-r2": {
+          "onnx_file": "onnx/model_quint8_avx2.onnx",
+          "precision": "int8 quantized"
+        }
+      },
+      "go_mlx_config_both": {
+        "DynamicAxesEnabled": true,
+        "PaddingEnabled": false,
+        "MaxCache": -1,
+        "BatchBuckets": [],
+        "SequenceBuckets": []
+      },
+      "output_shape_both": "last_hidden_state[-1 -1 384]:float32"
+    },
+    "microbenchmark": {
+      "e5": {
+        "tokens_per_second_inference": [
+          178.0,
+          244.4
+        ],
+        "tokenizer_ms_op": [
+          0.02,
+          0.206
+        ],
+        "load_ms": 2617,
+        "per_token_latency_ms_range": [
+          4.1,
+          6.1
+        ],
+        "batch8_ms_per_item": 114.2,
+        "samples": [
+          {
+            "text": "query",
+            "tokens": 12,
+            "raw_ms": 67.4,
+            "pipeline_ms": 58.4,
+            "raw_tok_s": 178.0,
+            "pipe_tok_s": 205.5
+          },
+          {
+            "text": "t1",
+            "tokens": 24,
+            "raw_ms": 111.9,
+            "pipeline_ms": 108.1,
+            "raw_tok_s": 214.4,
+            "pipe_tok_s": 221.9
+          },
+          {
+            "text": "t1x4",
+            "tokens": 91,
+            "raw_ms": 373.3,
+            "pipeline_ms": 383.6,
+            "raw_tok_s": 243.8,
+            "pipe_tok_s": 237.3
+          },
+          {
+            "text": "t1x12",
+            "tokens": 267,
+            "raw_ms": 1369.2,
+            "pipeline_ms": 1414.9,
+            "raw_tok_s": 195.0,
+            "pipe_tok_s": 188.7
+          },
+          {
+            "text": "words32",
+            "tokens": 67,
+            "raw_ms": 338.5,
+            "pipeline_ms": 332.2,
+            "raw_tok_s": 197.9,
+            "pipe_tok_s": 201.7
+          },
+          {
+            "text": "words128",
+            "tokens": 259,
+            "raw_ms": 1563.0,
+            "pipeline_ms": 1452.9,
+            "raw_tok_s": 165.7,
+            "pipe_tok_s": 178.3
+          }
+        ],
+        "first_raw_ms": {
+          "query": 1134.6,
+          "t1": 105.5,
+          "t1x4": 376.3,
+          "t1x12": 1152.7,
+          "words32": 346.0,
+          "words128": 1827.0
+        }
+      },
+      "granite": {
+        "tokens_per_second_inference": [
+          27.6,
+          32.3
+        ],
+        "tokenizer_ms_op": [
+          1.278,
+          1.699
+        ],
+        "load_ms": 1028,
+        "per_token_latency_ms_range": [
+          31.0,
+          35.7
+        ],
+        "batch8_ms_per_item": 727.9,
+        "samples": [
+          {
+            "text": "query",
+            "tokens": 11,
+            "raw_ms": 398.0,
+            "pipeline_ms": 372.9,
+            "raw_tok_s": 27.6,
+            "pipe_tok_s": 29.5
+          },
+          {
+            "text": "t1",
+            "tokens": 22,
+            "raw_ms": 686.0,
+            "pipeline_ms": 711.0,
+            "raw_tok_s": 32.1,
+            "pipe_tok_s": 30.9
+          },
+          {
+            "text": "t1x4",
+            "tokens": 83,
+            "raw_ms": 2646.2,
+            "pipeline_ms": 2571.9,
+            "raw_tok_s": 31.4,
+            "pipe_tok_s": 32.3
+          },
+          {
+            "text": "t1x12",
+            "tokens": 243,
+            "raw_ms": 7713.2,
+            "pipeline_ms": 8027.6,
+            "raw_tok_s": 31.5,
+            "pipe_tok_s": 30.3
+          },
+          {
+            "text": "words32",
+            "tokens": 35,
+            "raw_ms": 1176.1,
+            "pipeline_ms": 1205.0,
+            "raw_tok_s": 29.8,
+            "pipe_tok_s": 29.0
+          },
+          {
+            "text": "words128",
+            "tokens": 131,
+            "raw_ms": 4468.4,
+            "pipeline_ms": 4561.3,
+            "raw_tok_s": 29.3,
+            "pipe_tok_s": 28.7
+          }
+        ],
+        "first_raw_ms": {
+          "query": 535.2,
+          "t1": 717.2,
+          "t1x4": 2623.7,
+          "t1x12": 7767.3,
+          "words32": 1189.9,
+          "words128": 4619.6
+        }
+      },
+      "ratios": {
+        "per_token_inference_slowdown": "6-7x",
+        "matched_text_pipeline_time_ratio": [
+          5.7,
+          6.7
+        ],
+        "batch8_per_item_ratio": 6.4,
+        "tokenizer_slowdown": "30-60x but <0.5% of granite call",
+        "raw_vs_pipeline_difference": "<=5% for both models"
+      }
+    },
+    "onnx_graph_histogram": {
+      "intfloat/multilingual-e5-small": {
+        "nodes": 1243,
+        "initializers": 198,
+        "initializer_dtypes": {
+          "float32": 197,
+          "int64": 1
+        },
+        "key_ops": {
+          "MatMul": 96,
+          "Softmax": 12,
+          "Erf": 12,
+          "quant_ops": 0
+        }
+      },
+      "ibm-granite/granite-embedding-97m-multilingual-r2": {
+        "nodes": 1903,
+        "initializers": 172,
+        "initializer_dtypes": {
+          "float32": 74,
+          "int8": 98
+        },
+        "key_ops": {
+          "MatMulInteger": 74,
+          "DynamicQuantizeLinear": 99,
+          "Cast": 164,
+          "LayerNormalization": 25,
+          "Softmax": 12,
+          "Sigmoid": 12,
+          "DequantizeLinear": 1,
+          "RoPE_ops": "Sin/Cos/Range/Split/Squeeze present"
+        },
+        "model_config": {
+          "architecture": "ModernBertModel",
+          "layers": 12,
+          "hidden_size": 384,
+          "intermediate_size": 1536,
+          "heads": 12,
+          "local_attention": 128,
+          "global_attn_every_n_layers": 3,
+          "max_position_embeddings": 32768,
+          "vocab_size": 180000
+        }
+      }
+    },
+    "ruled_out": [
+      "tokenizer cost (e5 0.020-0.206 ms vs granite 1.28-1.70 ms; <0.5% of granite call)",
+      "CLS vs mean pooling (RunRaw vs RunPipeline within <=5% for both)",
+      "padding/batching (PaddingEnabled=false both; batch8 shows same 6.4x per item gap)",
+      "dynamic axes/caching configuration (identical GoMLX config and no bucket cache)",
+      "model load time (granite loads faster: 1028 ms vs 2617 ms)",
+      "first-call compilation (after 0.54-1.13 s first call, steady-state remains 5.7-6.7x apart)",
+      "input length mismatch (matched-token samples show ~6-7x slowdown and linear scaling with tokens)"
+    ],
+    "remaining_hypothesis": "Quantized ModernBERT graph execution on GoMLX pure-Go simplego backend: dynamic per-call activation quantization (99 DynamicQuantizeLinear), MatMulInteger/Cast/LayerNormalization and ModernBERT attention/RoPE ops are much more expensive than e5 fp32 BERT MatMul path; onnx-gomlx DynamicQuantizeLinear+MatMulInteger (QuantizedDense) fusion does not appear to yield a speedup in simplego here. Exact split between quantization overhead and ModernBERT architecture is unmeasured.",
+    "unmeasured": {
+      "granite_fp32": "onnx/model.onnx (390,004,608 B) download from pinned HF revision d0638e6c9b1f30388df3fd3187951b547c422883 attempted twice; host throughput ~0.14-0.87 MB/s, timed out at ~52-59 MB partial (removed). RAM available 1.5-2.3 GiB of 7.7 GiB total (6.8 GiB swap free); fp32 load likely tight but feasible on a faster link.",
+      "next_measurements": [
+        "speedprobe with fp32 granite onnx/model.onnx to separate quantization overhead from ModernBERT architecture",
+        "per-op profiling in GoMLX (or quantized e5 candidate) to quantify DynamicQuantizeLinear/Cast/LayerNormalization/RoPE shares",
+        "verify onnx-gomlx fusion detection and simplego int8 kernel behavior for this graph",
+        "only if pure-Go speed cannot be recovered, evaluate non-default backend against CGO_ENABLED=0 constraint"
+      ]
+    },
+    "adoption_implications": "Smaller quantized footprint does not mean faster inference in this pure-Go stack: granite trades ~2.9x lower RSS and ~4.8x smaller ONNX for ~4.3-5.4x slower end-to-end and ~6-7x slower per-token inference (slower ingest, ~3.6-4.1x slower search p50, ~5.35x longer evals). Prefer e5 for latency-sensitive interactive memory; granite is opt-in for quality/RAM/disk-sensitive offline or batch workloads until the quantized/ModernBERT path is profiled/fixed or measured at equal precision."
   }
 }
