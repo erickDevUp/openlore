@@ -48,20 +48,27 @@ type V2Counts struct {
 
 // V2Metadata is the reproducibility metadata of a v2 report.
 type V2Metadata struct {
-	GeneratedAt          string        `json:"generated_at"`
-	Dataset              DatasetMeta   `json:"dataset"`
-	OpenLoreVersion      string        `json:"openlore_version"`
-	OpenLoreBinarySHA256 string        `json:"openlore_binary_sha256"`
-	Model                ModelMeta     `json:"model"`
-	Resources            ResourcesMeta `json:"resources"`
-	TopK                 int           `json:"top_k"`
-	Limit                int           `json:"limit"`
-	ExcludedCategories   []int         `json:"excluded_categories"`
-	Counts               V2Counts      `json:"counts"`
-	Rules                V2Rules       `json:"rules"`
-	Tokenizer            TokenizerMeta `json:"tokenizer"`
-	RuntimeSeconds       float64       `json:"runtime_seconds"`
-	Host                 HostMeta      `json:"host"`
+	GeneratedAt          string           `json:"generated_at"`
+	Dataset              DatasetMeta      `json:"dataset"`
+	OpenLoreVersion      string           `json:"openlore_version"`
+	OpenLoreBinarySHA256 string           `json:"openlore_binary_sha256"`
+	QueryMode            string           `json:"query_mode"`
+	QueriesJSON          *QueriesJSONMeta `json:"queries_json,omitempty"`
+	NoNeighbors          bool             `json:"no_neighbors"`
+	Ablation             string           `json:"ablation,omitempty"`
+	ModeNote             string           `json:"mode_note,omitempty"`
+	Model                ModelMeta        `json:"model"`
+	Resources            ResourcesMeta    `json:"resources"`
+	RetrievalMode        string           `json:"retrieval_mode"`
+	LexicalOnly          bool             `json:"lexical_only"`
+	TopK                 int              `json:"top_k"`
+	Limit                int              `json:"limit"`
+	ExcludedCategories   []int            `json:"excluded_categories"`
+	Counts               V2Counts         `json:"counts"`
+	Rules                V2Rules          `json:"rules"`
+	Tokenizer            TokenizerMeta    `json:"tokenizer"`
+	RuntimeSeconds       float64          `json:"runtime_seconds"`
+	Host                 HostMeta         `json:"host"`
 }
 
 // CutoffCount is one cutoff's hit count and percentage of questions.
@@ -241,10 +248,28 @@ func RenderMarkdownV2(report *V2Report) string {
 	counts := meta.Counts
 	ce := report.CompleteEvidence
 
-	b.WriteString("# OpenLore LoCoMo retrieval-only benchmark — v2 (complete-evidence rules)\n\n")
+	b.WriteString("# OpenLore LoCoMo retrieval-only benchmark — v2 (complete-evidence rules)")
+	if meta.NoNeighbors {
+		b.WriteString(" — no-neighbors ablation")
+	}
+	b.WriteString("\n\n")
+	if meta.LexicalOnly {
+		fmt.Fprintf(&b, "> **Mode:** %s\n\n", meta.ModeNote)
+	}
 	fmt.Fprintf(&b, "- Generated (UTC): `%s`\n", meta.GeneratedAt)
 	fmt.Fprintf(&b, "- OpenLore version: `%s`\n", meta.OpenLoreVersion)
 	fmt.Fprintf(&b, "- OpenLore binary sha256: `%s`\n", meta.OpenLoreBinarySHA256)
+	fmt.Fprintf(&b, "- Query mode: `%s`", meta.QueryMode)
+	if meta.QueriesJSON != nil {
+		q := meta.QueriesJSON
+		fmt.Fprintf(&b, " (`%s`, sha256 `%s`, %d entries, model `%s`, prompt sha256 `%s`, generated `%s`, fallbacks %d",
+			q.Path, q.SHA256, q.Entries, q.Model, q.PromptSHA256, q.GeneratedAt, q.FallbackCount)
+		if q.Note != "" {
+			fmt.Fprintf(&b, ", note %s", q.Note)
+		}
+		b.WriteString(")")
+	}
+	b.WriteString("\n")
 	fmt.Fprintf(&b, "- Dataset: `%s` (%s @ `%s`) sha256 `%s`, %d bytes\n", ds.Name, ds.Source, ds.Commit, ds.SHA256, ds.Bytes)
 	fmt.Fprintf(&b, "- Dataset URL: %s\n", ds.URL)
 	fmt.Fprintf(&b, "- Model: `%s` (%s)\n", meta.Model.Name, meta.Model.BankMode)
@@ -259,7 +284,14 @@ func RenderMarkdownV2(report *V2Report) string {
 			meta.Resources.PeakRSSMiB, meta.Resources.PeakRSSMethod,
 			meta.Resources.IngestSeconds, meta.Resources.IngestTurnsPerSecond)
 	}
-	fmt.Fprintf(&b, "- Retrieval: bank `top_k=%d`, `memory_search` `limit=%d`\n", meta.TopK, meta.Limit)
+	fmt.Fprintf(&b, "- Retrieval mode: `%s`; bank `top_k=%d`, `memory_search` `limit=%d`\n", meta.RetrievalMode, meta.TopK, meta.Limit)
+	if meta.NoNeighbors {
+		if meta.LexicalOnly {
+			fmt.Fprintf(&b, "- Ablation: `%s` (turn_id omitted at ingest; not a normal configuration)\n", meta.Ablation)
+		} else {
+			fmt.Fprintf(&b, "- Ablation: `%s` — %s\n", meta.Ablation, meta.ModeNote)
+		}
+	}
 	fmt.Fprintf(&b, "- Tokenizer: `%s` @ `%s` (%s sha256 `%s`, mode `%s`, special tokens=%t, separator `%s`)\n",
 		meta.Tokenizer.Name, meta.Tokenizer.Revision, meta.Tokenizer.File, meta.Tokenizer.SHA256,
 		meta.Tokenizer.Mode, meta.Tokenizer.SpecialTokens, meta.Tokenizer.Separator)
@@ -394,8 +426,18 @@ func RenderMarkdownV2(report *V2Report) string {
 	b.WriteString("- Category 5 (adversarial) is excluded from scoring and never queried; this is retrieval-only (no LLM answerer or judge) and is not LoCoMo QA F1 or vendor \"J\".\n")
 	b.WriteString("- Complete-evidence hit: whitespace-normalized returned text must contain every cited evidence turn in full; identical text can satisfy multiple citations.\n")
 	b.WriteString("- Strict raw evidence matching: tokens are split on ';' and whitespace and compared verbatim to ingested `dia_id`s, with no zero-pad canonicalization (so `D30:05` is unresolved). Any unresolved token excludes the question from the 1,531-question set; 4 empty-evidence questions are also excluded (9 exclusions listed above).\n")
-	b.WriteString("- Ranking metrics keep the v1 definition (Recall@k, MRR, nDCG@10 over top 10) on the v1-compatible 1,536-question set using canonical resolution; returned items map to turns only through `memory_read` `tags.turn_id`.\n")
+	if meta.NoNeighbors {
+		b.WriteString("- Ranking metrics keep the v1 definition (Recall@k, MRR, nDCG@10 over top 10) on the v1-compatible 1,536-question set using canonical resolution; in this no-neighbors ablation the `turn_id` tag is omitted at ingest so returned items map to turns only through `memory_read` `tags.dia_id`, never by content.\n")
+	} else {
+		b.WriteString("- Ranking metrics keep the v1 definition (Recall@k, MRR, nDCG@10 over top 10) on the v1-compatible 1,536-question set using canonical resolution; returned items map to turns only through `memory_read` `tags.turn_id`.\n")
+	}
 	b.WriteString("- The 5 unresolved-evidence questions are still queried with `memory_search` for the ranking section; the 4 empty-evidence questions are never queried.\n")
+	if meta.QueriesJSON != nil {
+		b.WriteString("- Query source: frozen query-writer JSON; each `memory_search` uses the frozen keywords for that question instead of the raw question text. Evidence, ranking and cutoff rules are unchanged.\n")
+	}
+	if meta.LexicalOnly {
+		b.WriteString("- Never changes or tunes retrieval behavior: no stemmer, stopword list, fusion or switch changes; no embedding model is loaded or called; each fresh per-conversation bank has its embedding config cleared with `openlore bank set-embedding --clear` before ingest and search. This is a preliminary lexical-only diagnostic, not the hybrid benchmark.\n")
+	}
 	b.WriteString("- Latency is `memory_search` wall time in milliseconds, nearest-rank p50/p95; host and load dependent.\n")
 	b.WriteString("- External comparison figures are the published 2026-12-12 snapshot (not re-run here); see the comparison article for the per-category reading.\n")
 	b.WriteString("- Dataset provenance, metric definitions, comparison article and caveats: [internal/bench/locomo/README.md](../README.md).\n")

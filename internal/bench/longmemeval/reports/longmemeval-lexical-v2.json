@@ -1,0 +1,3458 @@
+{
+  "schema_version": 1,
+  "metadata": {
+    "generated_at": "2026-12-23T01:16:40Z",
+    "dataset": {
+      "name": "longmemeval_s_cleaned",
+      "source": "xiaowu0162/longmemeval-cleaned",
+      "url": "https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned",
+      "file": "longmemeval_s_cleaned.json",
+      "license": "MIT",
+      "language": "English only",
+      "sha256": "a424bb884bc4e14d39ab49afb8a76e2e2a0d98a4192a72f328e3112ddbac76ae",
+      "source_sha256": "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+      "subset_sha256": "a424bb884bc4e14d39ab49afb8a76e2e2a0d98a4192a72f328e3112ddbac76ae",
+      "bytes": 16071814
+    },
+    "openlore_version": "openlore dev",
+    "openlore_binary_sha256": "97afbbabc9c20411f99bc7c44dafa7310e788e4b2c3b56cd8a664809eb30a58f",
+    "engine_commit": "61c04791699452062634884971cf5867db66e8d2",
+    "engine_label": "lexical-v2",
+    "harness_binary_sha256": "6a54c3ba2b97856bc0d1d17677e22793b36111e0f6a95d1486c72e3295ca5bde",
+    "model": {
+      "name": "none (lexical-only; no embedding model loaded)",
+      "bank_mode": "lexical-only (fresh bank embedding config cleared via openlore bank set-embedding --clear before ingest)"
+    },
+    "retrieval_mode": "lexical-only",
+    "lexical_only": true,
+    "mode_note": "preliminary lexical-only run: no embedding model loaded; each fresh question bank cleared with `openlore bank set-embedding --db \u003ctmp\u003e --bank default --clear` before ingest/search; not the hybrid benchmark",
+    "top_k": 10,
+    "limit": 100,
+    "selection": {
+      "rule": "exclude question_id ending in `_abs` (30 abstention questions in the 500-question source); for each of the six question_types rank non-abstention questions by sha256(\"openlore-lme-v1:\" + question_id) ascending (tie-break question_id ascending) and take the first 5 -\u003e 30 questions total; frozen before any run",
+      "salt": "openlore-lme-v1:",
+      "excluded_abstention_suffix": "_abs",
+      "excluded_abstention_count": 30,
+      "question_types": [
+        "single-session-user",
+        "single-session-assistant",
+        "single-session-preference",
+        "temporal-reasoning",
+        "knowledge-update",
+        "multi-session"
+      ],
+      "per_question_type": 5,
+      "questions_selected": 30,
+      "question_ids": [
+        "75499fd8",
+        "1e043500",
+        "8e9d538c",
+        "5d3d2817",
+        "ad7109d1",
+        "4388e9dd",
+        "778164c6",
+        "16c90bf4",
+        "5809eb10",
+        "fca762bc",
+        "07b6f563",
+        "505af2f5",
+        "b0479f84",
+        "1c0ddc50",
+        "54026fce",
+        "71017276",
+        "gpt4_fa19884d",
+        "993da5e2",
+        "b46e15ed",
+        "gpt4_e072b769",
+        "50635ada",
+        "26bdc477",
+        "cc5ded98",
+        "6a27ffc2",
+        "18bc8abd",
+        "2ce6a0f2",
+        "gpt4_e05b82a6",
+        "10d9b85a",
+        "681a1674",
+        "67e0d0f2"
+      ],
+      "by_question_type": {
+        "knowledge-update": [
+          "50635ada",
+          "26bdc477",
+          "cc5ded98",
+          "6a27ffc2",
+          "18bc8abd"
+        ],
+        "multi-session": [
+          "2ce6a0f2",
+          "gpt4_e05b82a6",
+          "10d9b85a",
+          "681a1674",
+          "67e0d0f2"
+        ],
+        "single-session-assistant": [
+          "4388e9dd",
+          "778164c6",
+          "16c90bf4",
+          "5809eb10",
+          "fca762bc"
+        ],
+        "single-session-preference": [
+          "07b6f563",
+          "505af2f5",
+          "b0479f84",
+          "1c0ddc50",
+          "54026fce"
+        ],
+        "single-session-user": [
+          "75499fd8",
+          "1e043500",
+          "8e9d538c",
+          "5d3d2817",
+          "ad7109d1"
+        ],
+        "temporal-reasoning": [
+          "71017276",
+          "gpt4_fa19884d",
+          "993da5e2",
+          "b46e15ed",
+          "gpt4_e072b769"
+        ]
+      }
+    },
+    "counts": {
+      "questions_loaded": 30,
+      "questions_selected": 30,
+      "question_types": 6,
+      "sessions_ingested": 1463,
+      "turns_ingested": 15061,
+      "expected_evidence_turns": 52,
+      "complete_evidence_questions": 30,
+      "ranking_questions_scored": 30
+    },
+    "rules": {
+      "question_set": "exclude question_id ending in `_abs` (30 abstention questions in the 500-question source); for each of the six question_types rank non-abstention questions by sha256(\"openlore-lme-v1:\" + question_id) ascending (tie-break question_id ascending) and take the first 5 -\u003e 30 questions total; frozen before any run",
+      "hit_rule": "returned text (whitespace-normalized) must contain every expected evidence turn (every turn with has_answer == true) in full; identical text can satisfy multiple evidence turns; no LLM answerer or judge",
+      "ranking_rule": "expected evidence sessions = answer_session_ids; each returned item maps to its session tag via memory_read; first 10 deduplicated returned identities of the limit-100 response scored with Recall@1/3/10, MRR, nDCG@10",
+      "ingest_mapping": "ingest every turn of haystack_sessions in order via memory_remember with content = turn content verbatim (read back via memory_read and verified byte-identical) and tags session = haystack_session_ids[i], turn_id = turn-\u003cj\u003e (zero-based turn index within that session); kind = turn",
+      "cutoffs": {
+        "five": "first 5 results",
+        "long": "first 1200 tokens",
+        "short": "first 400 tokens"
+      },
+      "max_results": 100
+    },
+    "tokenizer": {
+      "name": "Qwen/Qwen3-0.6B",
+      "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+      "file": "tokenizer.json",
+      "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+      "mode": "exact",
+      "special_tokens": false,
+      "separator": "newline"
+    },
+    "runtime_seconds": 65.919540565,
+    "host": {
+      "goos": "linux",
+      "goarch": "amd64"
+    },
+    "caveat": "30-question non-abstention stratified subset; directional diagnostic, not comparable to official LongMemEval leaderboard numbers; English-only; no LLM judge."
+  },
+  "complete_evidence": {
+    "overall": {
+      "questions": 30,
+      "five": {
+        "hits": 19,
+        "percent": 63.333333333333336
+      },
+      "short": {
+        "hits": 12,
+        "percent": 40
+      },
+      "long": {
+        "hits": 19,
+        "percent": 63.333333333333336
+      }
+    },
+    "by_category": {
+      "knowledge-update": {
+        "name": "knowledge-update",
+        "questions": 5,
+        "five": {
+          "hits": 4,
+          "percent": 80
+        },
+        "short": {
+          "hits": 1,
+          "percent": 20
+        },
+        "long": {
+          "hits": 4,
+          "percent": 80
+        }
+      },
+      "multi-session": {
+        "name": "multi-session",
+        "questions": 5,
+        "five": {
+          "hits": 1,
+          "percent": 20
+        },
+        "short": {
+          "hits": 1,
+          "percent": 20
+        },
+        "long": {
+          "hits": 1,
+          "percent": 20
+        }
+      },
+      "single-session-assistant": {
+        "name": "single-session-assistant",
+        "questions": 5,
+        "five": {
+          "hits": 5,
+          "percent": 100
+        },
+        "short": {
+          "hits": 4,
+          "percent": 80
+        },
+        "long": {
+          "hits": 4,
+          "percent": 80
+        }
+      },
+      "single-session-preference": {
+        "name": "single-session-preference",
+        "questions": 5,
+        "five": {
+          "hits": 2,
+          "percent": 40
+        },
+        "short": {
+          "hits": 1,
+          "percent": 20
+        },
+        "long": {
+          "hits": 3,
+          "percent": 60
+        }
+      },
+      "single-session-user": {
+        "name": "single-session-user",
+        "questions": 5,
+        "five": {
+          "hits": 4,
+          "percent": 80
+        },
+        "short": {
+          "hits": 3,
+          "percent": 60
+        },
+        "long": {
+          "hits": 4,
+          "percent": 80
+        }
+      },
+      "temporal-reasoning": {
+        "name": "temporal-reasoning",
+        "questions": 5,
+        "five": {
+          "hits": 3,
+          "percent": 60
+        },
+        "short": {
+          "hits": 2,
+          "percent": 40
+        },
+        "long": {
+          "hits": 3,
+          "percent": 60
+        }
+      }
+    }
+  },
+  "ranking": {
+    "note": "expected evidence sessions = answer_session_ids; each returned item maps to its session tag via memory_read; first 10 deduplicated returned identities of the limit-100 response scored with Recall@1/3/10, MRR, nDCG@10",
+    "overall": {
+      "questions": 30,
+      "recall_at_1": 0.6416666666666667,
+      "recall_at_3": 0.85,
+      "recall_at_10": 0.9416666666666667,
+      "mrr": 0.9037037037037037,
+      "ndcg_at_10": 0.8887490652026517
+    },
+    "by_question_type": {
+      "knowledge-update": {
+        "name": "knowledge-update",
+        "questions": 5,
+        "recall_at_1": 0.5,
+        "recall_at_3": 1,
+        "recall_at_10": 1,
+        "mrr": 1,
+        "ndcg_at_10": 1
+      },
+      "multi-session": {
+        "name": "multi-session",
+        "questions": 5,
+        "recall_at_1": 0.3,
+        "recall_at_3": 0.7,
+        "recall_at_10": 0.8,
+        "mrr": 0.8222222222222222,
+        "ndcg_at_10": 0.7696641248474666
+      },
+      "single-session-assistant": {
+        "name": "single-session-assistant",
+        "questions": 5,
+        "recall_at_1": 1,
+        "recall_at_3": 1,
+        "recall_at_10": 1,
+        "mrr": 1,
+        "ndcg_at_10": 1
+      },
+      "single-session-preference": {
+        "name": "single-session-preference",
+        "questions": 5,
+        "recall_at_1": 0.4,
+        "recall_at_3": 0.6,
+        "recall_at_10": 1,
+        "mrr": 0.6,
+        "ndcg_at_10": 0.6984565739436487
+      },
+      "single-session-user": {
+        "name": "single-session-user",
+        "questions": 5,
+        "recall_at_1": 1,
+        "recall_at_3": 1,
+        "recall_at_10": 1,
+        "mrr": 1,
+        "ndcg_at_10": 1
+      },
+      "temporal-reasoning": {
+        "name": "temporal-reasoning",
+        "questions": 5,
+        "recall_at_1": 0.65,
+        "recall_at_3": 0.8,
+        "recall_at_10": 0.85,
+        "mrr": 1,
+        "ndcg_at_10": 0.8643736924247951
+      }
+    }
+  },
+  "latency": {
+    "queries": 30,
+    "mean_ms": 17.961566666666673,
+    "p50_ms": 12.647,
+    "p95_ms": 39.473
+  },
+  "questions": [
+    {
+      "question_id": "75499fd8",
+      "question_type": "single-session-user",
+      "question": "What breed is my dog?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_723bf11f",
+          "turn_id": "turn-8"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_723bf11f"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7FNMGQ6EYPRSVEW2VCAB2",
+          "kind": "memory",
+          "session": "answer_723bf11f",
+          "turn_id": "turn-5"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7FNKQAN1VTT1HQDH6QGKY",
+          "kind": "memory",
+          "session": "answer_723bf11f",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7FNKTBG154RWW9XSVAKR6",
+          "kind": "memory",
+          "session": "answer_723bf11f",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7FNM43RQ0BR0P9XQ2157J",
+          "kind": "memory",
+          "session": "answer_723bf11f",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7FNKZCWZ8V8ZZ8BA6PN4B",
+          "kind": "memory",
+          "session": "answer_723bf11f",
+          "turn_id": "turn-2"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7FNM813GP6BC1CEBBRF3G",
+          "kind": "memory",
+          "session": "answer_723bf11f",
+          "turn_id": "turn-4"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7FNP19SPTNKS70MZZYQF6",
+          "kind": "memory",
+          "session": "answer_723bf11f",
+          "turn_id": "turn-11"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7FNND5MZ03JGCBKM6T4T3",
+          "kind": "memory",
+          "session": "answer_723bf11f",
+          "turn_id": "turn-10"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7FNYP2K1RTP0N32TADDGT",
+          "kind": "memory",
+          "session": "3e7df334_1",
+          "turn_id": "turn-10"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7FP5NK78853RTY833ZNR4",
+          "kind": "memory",
+          "session": "5328c3c2_2",
+          "turn_id": "turn-0"
+        }
+      ],
+      "complete_evidence": {
+        "five": false,
+        "short": false,
+        "long": false
+      },
+      "ranking": {
+        "recall_at_1": 1,
+        "recall_at_3": 1,
+        "recall_at_10": 1,
+        "mrr": 1,
+        "ndcg_at_10": 1
+      },
+      "latency_ms": 21.184
+    },
+    {
+      "question_id": "1e043500",
+      "question_type": "single-session-user",
+      "question": "What is the name of the playlist I created on Spotify?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_3e012175",
+          "turn_id": "turn-2"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_3e012175"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7FR5868SXZYGAJY1PHVA2",
+          "kind": "memory",
+          "session": "answer_3e012175",
+          "turn_id": "turn-2"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7FR5H2FPHV35YTHB6V9ZG",
+          "kind": "memory",
+          "session": "answer_3e012175",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7FQ749T3XQJF9CSRR08M7",
+          "kind": "memory",
+          "session": "01bd9def",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7FQ7NB8TCR05X5RTPFC1Z",
+          "kind": "memory",
+          "session": "01bd9def",
+          "turn_id": "turn-6"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7FQ87844PR6FWMP6PKDW0",
+          "kind": "memory",
+          "session": "01bd9def",
+          "turn_id": "turn-11"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7FS1YP1B7Q18EBBQDHC96",
+          "kind": "memory",
+          "session": "4d0d7984",
+          "turn_id": "turn-5"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7FQ7TCB2NK83WCQ8GN5Z0",
+          "kind": "memory",
+          "session": "01bd9def",
+          "turn_id": "turn-7"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7FQMZD4HW7248KAGVYQDM",
+          "kind": "memory",
+          "session": "7b1d1f43_1",
+          "turn_id": "turn-9"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7FQ80TSNYKSB315ETPXN4",
+          "kind": "memory",
+          "session": "01bd9def",
+          "turn_id": "turn-9"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7FQ764DGQ16ZXQZ9GRJMM",
+          "kind": "memory",
+          "session": "01bd9def",
+          "turn_id": "turn-2"
+        }
+      ],
+      "complete_evidence": {
+        "five": true,
+        "short": true,
+        "long": true
+      },
+      "ranking": {
+        "recall_at_1": 1,
+        "recall_at_3": 1,
+        "recall_at_10": 1,
+        "mrr": 1,
+        "ndcg_at_10": 1
+      },
+      "latency_ms": 12.612
+    },
+    {
+      "question_id": "8e9d538c",
+      "question_type": "single-session-user",
+      "question": "How many skeins of worsted weight yarn did I find in my stash?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_7bdcbd23",
+          "turn_id": "turn-2"
+        },
+        {
+          "session": "answer_7bdcbd23",
+          "turn_id": "turn-3"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_7bdcbd23"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7FW6WWDNZ9WEX3DM6DWWX",
+          "kind": "memory",
+          "session": "answer_7bdcbd23",
+          "turn_id": "turn-2"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7FW744SFKY6AE0BREHA65",
+          "kind": "memory",
+          "session": "answer_7bdcbd23",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7FW81Z4MEBK6NP7V78281",
+          "kind": "memory",
+          "session": "answer_7bdcbd23",
+          "turn_id": "turn-6"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7FW6NCZY29T9J7JX9G986",
+          "kind": "memory",
+          "session": "answer_7bdcbd23",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7FW8JCYTJ6JZB9V9JTBGW",
+          "kind": "memory",
+          "session": "answer_7bdcbd23",
+          "turn_id": "turn-9"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7FW8BV3NM4QY9TBDKRXC9",
+          "kind": "memory",
+          "session": "answer_7bdcbd23",
+          "turn_id": "turn-8"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7FW6GWBHAT8JE8BK923T2",
+          "kind": "memory",
+          "session": "answer_7bdcbd23",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7FW85W6MHVSG27XC7JXV4",
+          "kind": "memory",
+          "session": "answer_7bdcbd23",
+          "turn_id": "turn-7"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7FX6D3NRKTEJ95T1Q2HMN",
+          "kind": "memory",
+          "session": "ultrachat_549592",
+          "turn_id": "turn-9"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7FWBVHN5NZVJHFVY0FG3B",
+          "kind": "memory",
+          "session": "cbf8c858",
+          "turn_id": "turn-10"
+        }
+      ],
+      "complete_evidence": {
+        "five": true,
+        "short": false,
+        "long": true
+      },
+      "ranking": {
+        "recall_at_1": 1,
+        "recall_at_3": 1,
+        "recall_at_10": 1,
+        "mrr": 1,
+        "ndcg_at_10": 1
+      },
+      "latency_ms": 100.797
+    },
+    {
+      "question_id": "5d3d2817",
+      "question_type": "single-session-user",
+      "question": "What was my previous occupation?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_235eb6fb",
+          "turn_id": "turn-4"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_235eb6fb"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7FYD64DEG8A1GSK6GHY35",
+          "kind": "memory",
+          "session": "answer_235eb6fb",
+          "turn_id": "turn-8"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7FYCZVK059Q4QQBX7P07V",
+          "kind": "memory",
+          "session": "answer_235eb6fb",
+          "turn_id": "turn-4"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7FY6WJX2RNBX792QGK34A",
+          "kind": "memory",
+          "session": "sharegpt_ipLglky_48",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7FY6RH79998T9ZNQ1V4PH",
+          "kind": "memory",
+          "session": "sharegpt_ipLglky_48",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7FY6TXXNFMM0X64207SGF",
+          "kind": "memory",
+          "session": "sharegpt_ipLglky_48",
+          "turn_id": "turn-2"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7FY7DTXNX79QP1S9FAQRM",
+          "kind": "memory",
+          "session": "e93efd9a_1",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7FYW7G6FPJB159F0ZKBY0",
+          "kind": "memory",
+          "session": "e7b0637e_3",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7FYQTB58N8GB3TJMTRC84",
+          "kind": "memory",
+          "session": "sharegpt_bTDMt3m_64",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7FYCPJ5AKJ5QN0X06M289",
+          "kind": "memory",
+          "session": "answer_235eb6fb",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7FYWXN0H2E2ZPHF11EC7Y",
+          "kind": "memory",
+          "session": "e7b0637e_3",
+          "turn_id": "turn-10"
+        }
+      ],
+      "complete_evidence": {
+        "five": true,
+        "short": true,
+        "long": true
+      },
+      "ranking": {
+        "recall_at_1": 1,
+        "recall_at_3": 1,
+        "recall_at_10": 1,
+        "mrr": 1,
+        "ndcg_at_10": 1
+      },
+      "latency_ms": 7.169
+    },
+    {
+      "question_id": "ad7109d1",
+      "question_type": "single-session-user",
+      "question": "What speed is my new internet plan?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_679840f8",
+          "turn_id": "turn-4"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_679840f8"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7FZTA8ZMENFQ0P62ZXMWC",
+          "kind": "memory",
+          "session": "answer_679840f8",
+          "turn_id": "turn-4"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7FZTJH5V2ZAQ21J3TP3TP",
+          "kind": "memory",
+          "session": "answer_679840f8",
+          "turn_id": "turn-5"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7FZ73VN674Q30DTK1GDZA",
+          "kind": "memory",
+          "session": "3dc02d26_2",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7FZVS4XR5EDVMXDY153F7",
+          "kind": "memory",
+          "session": "answer_679840f8",
+          "turn_id": "turn-9"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7G0REHBXZDHQG32JS9133",
+          "kind": "memory",
+          "session": "22aa7cca_3",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7G0S6V3GD3CEHVVERY2KK",
+          "kind": "memory",
+          "session": "22aa7cca_3",
+          "turn_id": "turn-9"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7G0RB752VAVFXGQVZV5RQ",
+          "kind": "memory",
+          "session": "22aa7cca_3",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7G0JD799SYHTTN8B4DB70",
+          "kind": "memory",
+          "session": "d92cc997",
+          "turn_id": "turn-11"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7FZCZP2MEYSCH5EEF79Z8",
+          "kind": "memory",
+          "session": "1d6744b5_1",
+          "turn_id": "turn-4"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7FZ5NWP3JH6CHTKWT605W",
+          "kind": "memory",
+          "session": "af4d4ecd_4",
+          "turn_id": "turn-10"
+        }
+      ],
+      "complete_evidence": {
+        "five": true,
+        "short": true,
+        "long": true
+      },
+      "ranking": {
+        "recall_at_1": 1,
+        "recall_at_3": 1,
+        "recall_at_10": 1,
+        "mrr": 1,
+        "ndcg_at_10": 1
+      },
+      "latency_ms": 10.252
+    },
+    {
+      "question_id": "4388e9dd",
+      "question_type": "single-session-assistant",
+      "question": "I was going through our previous chat and I was wondering, what was Andy wearing in the script you wrote for the comedy movie scene?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_sharegpt_qTi81nS_0",
+          "turn_id": "turn-0"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_sharegpt_qTi81nS_0"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7G10W837XZRMX3WR0KNJG",
+          "kind": "memory",
+          "session": "answer_sharegpt_qTi81nS_0",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7G117XMNJNACNY5JR96VF",
+          "kind": "memory",
+          "session": "answer_sharegpt_qTi81nS_0",
+          "turn_id": "turn-5"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7G129CDNZ4HVGC6D29GFY",
+          "kind": "memory",
+          "session": "ultrachat_412706",
+          "turn_id": "turn-7"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7G194FNA3NKWMMW6MNS1A",
+          "kind": "memory",
+          "session": "0826def6_1",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7G111JHR7G884X0A2NG2H",
+          "kind": "memory",
+          "session": "answer_sharegpt_qTi81nS_0",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7G164B889BVW6RSWYF7PQ",
+          "kind": "memory",
+          "session": "sharegpt_UM2wLW9_0",
+          "turn_id": "turn-13"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7G10X8N99JSY4VQ4M4KQG",
+          "kind": "memory",
+          "session": "answer_sharegpt_qTi81nS_0",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7G1W4HWWJGP38PYKHD1NJ",
+          "kind": "memory",
+          "session": "37e50ff6_1",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7G1ZCK72R4W6QBZ6QVN69",
+          "kind": "memory",
+          "session": "313404c6_2",
+          "turn_id": "turn-8"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7G1Z6KSG3QJGBW3JWZVZP",
+          "kind": "memory",
+          "session": "313404c6_2",
+          "turn_id": "turn-5"
+        }
+      ],
+      "complete_evidence": {
+        "five": true,
+        "short": true,
+        "long": true
+      },
+      "ranking": {
+        "recall_at_1": 1,
+        "recall_at_3": 1,
+        "recall_at_10": 1,
+        "mrr": 1,
+        "ndcg_at_10": 1
+      },
+      "latency_ms": 12
+    },
+    {
+      "question_id": "778164c6",
+      "question_type": "single-session-assistant",
+      "question": "I was looking back at our previous conversation about Caribbean dishes and I was wondering, what was the name of that Jamaican dish you recommended I try with snapper that has fruit in it?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_ultrachat_399000",
+          "turn_id": "turn-3"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_ultrachat_399000"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7G3GEN2723ZTK8WWNSPH8",
+          "kind": "memory",
+          "session": "answer_ultrachat_399000",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7G3GJHR3JDK38S2H0XB7T",
+          "kind": "memory",
+          "session": "answer_ultrachat_399000",
+          "turn_id": "turn-5"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7G3GV3SDNVSZXBEDCMCJE",
+          "kind": "memory",
+          "session": "answer_ultrachat_399000",
+          "turn_id": "turn-9"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7G3GDYQ8CJGJ1ERBT0S0Q",
+          "kind": "memory",
+          "session": "answer_ultrachat_399000",
+          "turn_id": "turn-2"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7G3H2NMZGFJCHXQF0C9BJ",
+          "kind": "memory",
+          "session": "answer_ultrachat_399000",
+          "turn_id": "turn-11"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7G3GQBZZ6BP0B77789KZ6",
+          "kind": "memory",
+          "session": "answer_ultrachat_399000",
+          "turn_id": "turn-8"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7G3GN4C4WD4NC29PFVQT6",
+          "kind": "memory",
+          "session": "answer_ultrachat_399000",
+          "turn_id": "turn-7"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7G3GAT8MH8M12CK8ZDZB2",
+          "kind": "memory",
+          "session": "answer_ultrachat_399000",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7G2QEWBCBYMXENZVCZSMA",
+          "kind": "memory",
+          "session": "sharegpt_CyJ3dal_43",
+          "turn_id": "turn-2"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7G2PASJVHQRNG3E6CJ4PM",
+          "kind": "memory",
+          "session": "sharegpt_ki9IVDq_6",
+          "turn_id": "turn-0"
+        }
+      ],
+      "complete_evidence": {
+        "five": true,
+        "short": true,
+        "long": true
+      },
+      "ranking": {
+        "recall_at_1": 1,
+        "recall_at_3": 1,
+        "recall_at_10": 1,
+        "mrr": 1,
+        "ndcg_at_10": 1
+      },
+      "latency_ms": 22.376
+    },
+    {
+      "question_id": "16c90bf4",
+      "question_type": "single-session-assistant",
+      "question": "I'm looking back at our previous conversation about the Seco de Cordero recipe from Ancash. You mentioned using a light or medium-bodied beer, but I was wondering if you could remind me what type of beer you specifically recommended?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_ultrachat_294807",
+          "turn_id": "turn-3"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_ultrachat_294807"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7G4MWE8W146AY04X7ZE29",
+          "kind": "memory",
+          "session": "answer_ultrachat_294807",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7G4MQZZB1FAWT51N0P939",
+          "kind": "memory",
+          "session": "answer_ultrachat_294807",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7G4N399DSETVE99E6BNZ0",
+          "kind": "memory",
+          "session": "answer_ultrachat_294807",
+          "turn_id": "turn-6"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7G4N0A19KKGM2WE19NC5R",
+          "kind": "memory",
+          "session": "answer_ultrachat_294807",
+          "turn_id": "turn-5"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7G4N9Q43ZD7SVXS0Z2D85",
+          "kind": "memory",
+          "session": "answer_ultrachat_294807",
+          "turn_id": "turn-7"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7G4DRA935XXD82SEC44T8",
+          "kind": "memory",
+          "session": "ad72ce15",
+          "turn_id": "turn-11"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7G4DJKAQ5XZD89SMCBFMW",
+          "kind": "memory",
+          "session": "ad72ce15",
+          "turn_id": "turn-7"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7G46FC3A919D0CQAXSXEN",
+          "kind": "memory",
+          "session": "cc830ab4_1",
+          "turn_id": "turn-10"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7G4S93AMAS01T60V6B0YT",
+          "kind": "memory",
+          "session": "b0da5097_2",
+          "turn_id": "turn-11"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7G4MT3R3A02DPQQW9YGD3",
+          "kind": "memory",
+          "session": "answer_ultrachat_294807",
+          "turn_id": "turn-2"
+        }
+      ],
+      "complete_evidence": {
+        "five": true,
+        "short": true,
+        "long": true
+      },
+      "ranking": {
+        "recall_at_1": 1,
+        "recall_at_3": 1,
+        "recall_at_10": 1,
+        "mrr": 1,
+        "ndcg_at_10": 1
+      },
+      "latency_ms": 25.805
+    },
+    {
+      "question_id": "5809eb10",
+      "question_type": "single-session-assistant",
+      "question": "I'm looking back at our previous conversation about the Bajimaya v Reward Homes Pty Ltd case. Can you remind me what year the construction of the house began?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_sharegpt_4aJsGCH_0",
+          "turn_id": "turn-0"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_sharegpt_4aJsGCH_0"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7G6C29WXK4NBMK5HH4W55",
+          "kind": "memory",
+          "session": "answer_sharegpt_4aJsGCH_0",
+          "turn_id": "turn-11"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7G6BS4YMP3E6KY6GX3J1T",
+          "kind": "memory",
+          "session": "answer_sharegpt_4aJsGCH_0",
+          "turn_id": "turn-9"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7G6BNW5ADYBF2HNW6TEN9",
+          "kind": "memory",
+          "session": "answer_sharegpt_4aJsGCH_0",
+          "turn_id": "turn-7"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7G6B3QF63CNGZ427NKJME",
+          "kind": "memory",
+          "session": "answer_sharegpt_4aJsGCH_0",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7G6B610XN59F2PW6XNTDW",
+          "kind": "memory",
+          "session": "answer_sharegpt_4aJsGCH_0",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7G6BHS7V4KVFMEJ7QYGQB",
+          "kind": "memory",
+          "session": "answer_sharegpt_4aJsGCH_0",
+          "turn_id": "turn-5"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7G6BEWTXNDBNTESCVF629",
+          "kind": "memory",
+          "session": "answer_sharegpt_4aJsGCH_0",
+          "turn_id": "turn-4"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7G6BKDD1ECH83A0SDJQDZ",
+          "kind": "memory",
+          "session": "answer_sharegpt_4aJsGCH_0",
+          "turn_id": "turn-6"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7G5Z9X9KYCS9AMZC5X4DC",
+          "kind": "memory",
+          "session": "fc3d6c80",
+          "turn_id": "turn-11"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7G64CCH8CTNNBZQSZVPV9",
+          "kind": "memory",
+          "session": "sharegpt_oKiXiX8_0",
+          "turn_id": "turn-13"
+        }
+      ],
+      "complete_evidence": {
+        "five": true,
+        "short": false,
+        "long": false
+      },
+      "ranking": {
+        "recall_at_1": 1,
+        "recall_at_3": 1,
+        "recall_at_10": 1,
+        "mrr": 1,
+        "ndcg_at_10": 1
+      },
+      "latency_ms": 21.519
+    },
+    {
+      "question_id": "fca762bc",
+      "question_type": "single-session-assistant",
+      "question": "I wanted to follow up on our previous conversation about language learning apps. You mentioned a few options, and I was wondering if you could remind me of the one that uses mnemonics to help learners memorize words and phrases?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_ultrachat_39395",
+          "turn_id": "turn-5"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_ultrachat_39395"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7G721S4HAPHVCB1PCT6AT",
+          "kind": "memory",
+          "session": "answer_ultrachat_39395",
+          "turn_id": "turn-5"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7G6N10PNDEN296P67B8G2",
+          "kind": "memory",
+          "session": "sharegpt_wrN9uUo_77",
+          "turn_id": "turn-6"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7G71HST0NBAK2EGDCAEHZ",
+          "kind": "memory",
+          "session": "answer_ultrachat_39395",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7G7774KSWMDWDHA6YFZ6Z",
+          "kind": "memory",
+          "session": "06a34d82_1",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7G6FRCAMFHTV52NX4655M",
+          "kind": "memory",
+          "session": "4d8d1dcb_2",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7G7KMJT11EZVZ1WDMXR8Y",
+          "kind": "memory",
+          "session": "9672389a_2",
+          "turn_id": "turn-6"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7G6Q7GQDF8X29F980FYWB",
+          "kind": "memory",
+          "session": "16866313_1",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7G79G4H2BG8AFYMEHJTT9",
+          "kind": "memory",
+          "session": "2bc4ae7d",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7G7HHPX4C0TPS16TPWV43",
+          "kind": "memory",
+          "session": "42d9467c_1",
+          "turn_id": "turn-10"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7G71ZZC5YXPET5RS2N5FB",
+          "kind": "memory",
+          "session": "answer_ultrachat_39395",
+          "turn_id": "turn-4"
+        }
+      ],
+      "complete_evidence": {
+        "five": true,
+        "short": true,
+        "long": true
+      },
+      "ranking": {
+        "recall_at_1": 1,
+        "recall_at_3": 1,
+        "recall_at_10": 1,
+        "mrr": 1,
+        "ndcg_at_10": 1
+      },
+      "latency_ms": 22.044
+    },
+    {
+      "question_id": "07b6f563",
+      "question_type": "single-session-preference",
+      "question": "Can you suggest some useful accessories for my phone?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_d03098f9",
+          "turn_id": "turn-0"
+        },
+        {
+          "session": "answer_d03098f9",
+          "turn_id": "turn-2"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_d03098f9"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7G8NDGMCYVWND294Z73NQ",
+          "kind": "memory",
+          "session": "6af947bf_1",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7G96RRAZ767Q355W5686S",
+          "kind": "memory",
+          "session": "answer_d03098f9",
+          "turn_id": "turn-2"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7G977EXW0G71GERCNF52S",
+          "kind": "memory",
+          "session": "answer_d03098f9",
+          "turn_id": "turn-6"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7G9HK0AADN0X7810SC0RH",
+          "kind": "memory",
+          "session": "0ac1a6f9_2",
+          "turn_id": "turn-2"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7G83ZABHHCS4XM1P02MP3",
+          "kind": "memory",
+          "session": "66ab6260",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7G9HEJTN7N24734RMCJSQ",
+          "kind": "memory",
+          "session": "0ac1a6f9_2",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7G8PSKP6292EN39PPFM4J",
+          "kind": "memory",
+          "session": "5e7b1c98_1",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7G7XBTTESQM4PFW29ZRG2",
+          "kind": "memory",
+          "session": "sharegpt_0y8w7hJ_27",
+          "turn_id": "turn-12"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7G7X08RNA4Q9EW9K1X6C8",
+          "kind": "memory",
+          "session": "sharegpt_0y8w7hJ_27",
+          "turn_id": "turn-8"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7G7WRVPPXVDRWMSND0E9B",
+          "kind": "memory",
+          "session": "sharegpt_0y8w7hJ_27",
+          "turn_id": "turn-4"
+        }
+      ],
+      "complete_evidence": {
+        "five": false,
+        "short": false,
+        "long": false
+      },
+      "ranking": {
+        "recall_at_1": 0,
+        "recall_at_3": 1,
+        "recall_at_10": 1,
+        "mrr": 0.5,
+        "ndcg_at_10": 0.6309297535714574
+      },
+      "latency_ms": 13.035
+    },
+    {
+      "question_id": "505af2f5",
+      "question_type": "single-session-preference",
+      "question": "I was thinking of trying a new coffee creamer recipe. Any recommendations?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_f3164f2c",
+          "turn_id": "turn-0"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_f3164f2c"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7GA9Y2AG1D41Y5GRPARST",
+          "kind": "memory",
+          "session": "4f2d6be4_2",
+          "turn_id": "turn-6"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7GAQNKATCG55F5W2QAS3F",
+          "kind": "memory",
+          "session": "7d52ca48_2",
+          "turn_id": "turn-6"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7GA9PKGAK5Q2QEZGXM5ZT",
+          "kind": "memory",
+          "session": "4f2d6be4_2",
+          "turn_id": "turn-4"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7GAQSQFQG5CERDW2KT1T9",
+          "kind": "memory",
+          "session": "7d52ca48_2",
+          "turn_id": "turn-8"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7GAM4CSP8FXMZSQXZJZYH",
+          "kind": "memory",
+          "session": "sharegpt_kjeGJvK_11",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7GA4TN39KAMFXRS787CH0",
+          "kind": "memory",
+          "session": "answer_f3164f2c",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7GAA5X9CJ0ZBJTC1YQYTD",
+          "kind": "memory",
+          "session": "4f2d6be4_2",
+          "turn_id": "turn-8"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7GA528MQ785QQXVCRVF43",
+          "kind": "memory",
+          "session": "answer_f3164f2c",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7GAQP8242TGRW21B4A4A5",
+          "kind": "memory",
+          "session": "7d52ca48_2",
+          "turn_id": "turn-7"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7GB8ARQMK24ECWDVBAN38",
+          "kind": "memory",
+          "session": "0e193841_8",
+          "turn_id": "turn-0"
+        }
+      ],
+      "complete_evidence": {
+        "five": false,
+        "short": false,
+        "long": true
+      },
+      "ranking": {
+        "recall_at_1": 0,
+        "recall_at_3": 0,
+        "recall_at_10": 1,
+        "mrr": 0.25,
+        "ndcg_at_10": 0.43067655807339306
+      },
+      "latency_ms": 9.774
+    },
+    {
+      "question_id": "b0479f84",
+      "question_type": "single-session-preference",
+      "question": "I've got some free time tonight, any documentary recommendations?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_30f63ddb",
+          "turn_id": "turn-0"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_30f63ddb"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7GFJ07VG082NWM5B5TE0K",
+          "kind": "memory",
+          "session": "answer_30f63ddb",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7GDF19XVQSJXJNDXXCK3N",
+          "kind": "memory",
+          "session": "fbfda981",
+          "turn_id": "turn-10"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7GFJ2NQCAA4XPRJ0P8M2C",
+          "kind": "memory",
+          "session": "answer_30f63ddb",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7GED3KTXEGBC1V1G69KBN",
+          "kind": "memory",
+          "session": "effe05f7",
+          "turn_id": "turn-8"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7GBJK33KYF73NQDFW56BF",
+          "kind": "memory",
+          "session": "457b1adb_1",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7GCY0885MC4YH8E6TW3SG",
+          "kind": "memory",
+          "session": "abc2ac45",
+          "turn_id": "turn-4"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7GF99T1WWTTEEB89XJXD3",
+          "kind": "memory",
+          "session": "0cf86cbe_2",
+          "turn_id": "turn-4"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7GFJ5EMCTQCVM6FXC81E5",
+          "kind": "memory",
+          "session": "answer_30f63ddb",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7GFCSCEVCWQX52N67KKC6",
+          "kind": "memory",
+          "session": "4f37e5ec",
+          "turn_id": "turn-5"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7GFAWDXJ8DEK9RYB7S5RJ",
+          "kind": "memory",
+          "session": "0bd928bf_2",
+          "turn_id": "turn-1"
+        }
+      ],
+      "complete_evidence": {
+        "five": true,
+        "short": true,
+        "long": true
+      },
+      "ranking": {
+        "recall_at_1": 1,
+        "recall_at_3": 1,
+        "recall_at_10": 1,
+        "mrr": 1,
+        "ndcg_at_10": 1
+      },
+      "latency_ms": 8.994
+    },
+    {
+      "question_id": "1c0ddc50",
+      "question_type": "single-session-preference",
+      "question": "Can you suggest some activities I can do during my commute to work?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_8da8c7e0",
+          "turn_id": "turn-0"
+        },
+        {
+          "session": "answer_8da8c7e0",
+          "turn_id": "turn-4"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_8da8c7e0"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7GG47G63511HCF7MMZBZD",
+          "kind": "memory",
+          "session": "a0aa5035",
+          "turn_id": "turn-6"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7GG1AHQV6MGQ0V0KQP912",
+          "kind": "memory",
+          "session": "b33e89b5_1",
+          "turn_id": "turn-6"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7GG2JMX8DZJ30P4TRD9Y7",
+          "kind": "memory",
+          "session": "2aa70c9c_1",
+          "turn_id": "turn-6"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7GG2NZJTER5136R6G56N2",
+          "kind": "memory",
+          "session": "2aa70c9c_1",
+          "turn_id": "turn-8"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7GGF8JHE0PY3Q0JBSV5VW",
+          "kind": "memory",
+          "session": "answer_8da8c7e0",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7GG2PKN97FJVD31K2JZBW",
+          "kind": "memory",
+          "session": "2aa70c9c_1",
+          "turn_id": "turn-9"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7GG2C697AZYJ4RHH8ZRJ2",
+          "kind": "memory",
+          "session": "2aa70c9c_1",
+          "turn_id": "turn-2"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7GFYWD32AE3SEXHP8GR6M",
+          "kind": "memory",
+          "session": "c7ca6dff",
+          "turn_id": "turn-10"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7GG29K3EB6XW1V6T153EX",
+          "kind": "memory",
+          "session": "2aa70c9c_1",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7GG1CYGPNYSZ3GHFNDRJ9",
+          "kind": "memory",
+          "session": "b33e89b5_1",
+          "turn_id": "turn-7"
+        }
+      ],
+      "complete_evidence": {
+        "five": false,
+        "short": false,
+        "long": false
+      },
+      "ranking": {
+        "recall_at_1": 0,
+        "recall_at_3": 0,
+        "recall_at_10": 1,
+        "mrr": 0.25,
+        "ndcg_at_10": 0.43067655807339306
+      },
+      "latency_ms": 8.576
+    },
+    {
+      "question_id": "54026fce",
+      "question_type": "single-session-preference",
+      "question": "I've been thinking about ways to stay connected with my colleagues. Any suggestions?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_f7b22c66",
+          "turn_id": "turn-0"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_f7b22c66"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7GHBZEHYGDK3AV55GWPG1",
+          "kind": "memory",
+          "session": "answer_f7b22c66",
+          "turn_id": "turn-5"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7GGYHSXZYZQP6N2MJ38B3",
+          "kind": "memory",
+          "session": "ba4db050_1",
+          "turn_id": "turn-6"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7GHBMKKM9S90GG2YPSATC",
+          "kind": "memory",
+          "session": "answer_f7b22c66",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7GHEB0KGT6WXJ0701X9QF",
+          "kind": "memory",
+          "session": "fab585c2_1",
+          "turn_id": "turn-8"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7GHE7K6809Q868JZ9GVSM",
+          "kind": "memory",
+          "session": "fab585c2_1",
+          "turn_id": "turn-6"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7GHJ59MJF9VHXYZBGMMPV",
+          "kind": "memory",
+          "session": "1a9f5723_6",
+          "turn_id": "turn-10"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7GHHY8V4V3ACXSPEFG9CT",
+          "kind": "memory",
+          "session": "1a9f5723_6",
+          "turn_id": "turn-6"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7GH6VYEQC98CG392SGG2W",
+          "kind": "memory",
+          "session": "518d26d3_6",
+          "turn_id": "turn-8"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7GHPXWHAXFMNAKZPD32QX",
+          "kind": "memory",
+          "session": "ef2e4f61_1",
+          "turn_id": "turn-4"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7GH6Q9QAG22JJZGK3N30V",
+          "kind": "memory",
+          "session": "518d26d3_6",
+          "turn_id": "turn-6"
+        }
+      ],
+      "complete_evidence": {
+        "five": true,
+        "short": false,
+        "long": true
+      },
+      "ranking": {
+        "recall_at_1": 1,
+        "recall_at_3": 1,
+        "recall_at_10": 1,
+        "mrr": 1,
+        "ndcg_at_10": 1
+      },
+      "latency_ms": 9.821
+    },
+    {
+      "question_id": "71017276",
+      "question_type": "temporal-reasoning",
+      "question": "How many weeks ago did I meet up with my aunt and receive the crystal chandelier?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_0b4a8adc_1",
+          "turn_id": "turn-0"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_0b4a8adc_1"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7GNT9GTPAX9HX18FDDC4P",
+          "kind": "memory",
+          "session": "answer_0b4a8adc_1",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7GNTCRTMV40QHGH2M4G3E",
+          "kind": "memory",
+          "session": "answer_0b4a8adc_1",
+          "turn_id": "turn-2"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7GNTB6Q2KQYRZ8VXP3GT8",
+          "kind": "memory",
+          "session": "answer_0b4a8adc_1",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7GNTEQF60MY611AN30NF2",
+          "kind": "memory",
+          "session": "answer_0b4a8adc_1",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7GNNE3K0JCGYMC0BSP1XN",
+          "kind": "memory",
+          "session": "10889cf0_1",
+          "turn_id": "turn-8"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7GNMY4K08S40KZ7CZZ9EY",
+          "kind": "memory",
+          "session": "10889cf0_1",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7GNEE3J80KX18V27862FT",
+          "kind": "memory",
+          "session": "683c8358_1",
+          "turn_id": "turn-10"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7GNVA098MDEJPJ8TEDT7Y",
+          "kind": "memory",
+          "session": "398f23e7",
+          "turn_id": "turn-8"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7GNDXYYAKQMBFXQ1YEKW1",
+          "kind": "memory",
+          "session": "683c8358_1",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7GN12GJ6FJ6CF3GNVBRNY",
+          "kind": "memory",
+          "session": "ae1343ee",
+          "turn_id": "turn-11"
+        }
+      ],
+      "complete_evidence": {
+        "five": true,
+        "short": true,
+        "long": true
+      },
+      "ranking": {
+        "recall_at_1": 1,
+        "recall_at_3": 1,
+        "recall_at_10": 1,
+        "mrr": 1,
+        "ndcg_at_10": 1
+      },
+      "latency_ms": 11.863
+    },
+    {
+      "question_id": "gpt4_fa19884d",
+      "question_type": "temporal-reasoning",
+      "question": "What is the artist that I started to listen to last Friday?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_ff201787_2",
+          "turn_id": "turn-10"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_ff201787_1",
+        "answer_ff201787_2"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7GPNZ1MYGCVATCCK93H60",
+          "kind": "memory",
+          "session": "answer_ff201787_2",
+          "turn_id": "turn-9"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7GPMWR371521HZB5GDTGC",
+          "kind": "memory",
+          "session": "ultrachat_525919",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7GPFQ1JWH3JCM58VC3A7Q",
+          "kind": "memory",
+          "session": "f910dc31_4",
+          "turn_id": "turn-9"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7GPJ986E3CXPC20NKZXZZ",
+          "kind": "memory",
+          "session": "040615bc_1",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7GPCPT1MM54R9EE4925SY",
+          "kind": "memory",
+          "session": "ccc87da9_1",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7GPAHRQQ7AJGF9HQN1PAX",
+          "kind": "memory",
+          "session": "5f9dd782",
+          "turn_id": "turn-9"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7GPXP0W6F9Y8X75JWKV60",
+          "kind": "memory",
+          "session": "b76a47ad_2",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7GP5FQ5DK3S28MX3NC1JS",
+          "kind": "memory",
+          "session": "5c98f7bf",
+          "turn_id": "turn-2"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7GPA2DZGXHM41SV86FDN2",
+          "kind": "memory",
+          "session": "5f9dd782",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7GPE30FC2M1K45DM0DVJR",
+          "kind": "memory",
+          "session": "sharegpt_vonEwUo_17",
+          "turn_id": "turn-12"
+        }
+      ],
+      "complete_evidence": {
+        "five": false,
+        "short": false,
+        "long": false
+      },
+      "ranking": {
+        "recall_at_1": 0.5,
+        "recall_at_3": 0.5,
+        "recall_at_10": 0.5,
+        "mrr": 1,
+        "ndcg_at_10": 0.6131471927654585
+      },
+      "latency_ms": 13.692
+    },
+    {
+      "question_id": "993da5e2",
+      "question_type": "temporal-reasoning",
+      "question": "How long had I been using the new area rug when I rearranged my living room furniture?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_54f0d6f9_1",
+          "turn_id": "turn-0"
+        },
+        {
+          "session": "answer_54f0d6f9_2",
+          "turn_id": "turn-0"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_54f0d6f9_1",
+        "answer_54f0d6f9_2"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7GT819VN9XR17M4S16VZY",
+          "kind": "memory",
+          "session": "answer_54f0d6f9_1",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7GV9GTXR98A8FJY82HGKX",
+          "kind": "memory",
+          "session": "answer_54f0d6f9_2",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7GVA2507RRQVM54R9EX9F",
+          "kind": "memory",
+          "session": "answer_54f0d6f9_2",
+          "turn_id": "turn-2"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7GV9VB1BACNZKP1473W0P",
+          "kind": "memory",
+          "session": "answer_54f0d6f9_2",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7GTA2HYFG68YCW71HP707",
+          "kind": "memory",
+          "session": "answer_54f0d6f9_1",
+          "turn_id": "turn-8"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7GTZ9F8TREW1APHPQ06W4",
+          "kind": "memory",
+          "session": "c69a28f0",
+          "turn_id": "turn-6"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7GT9PNQV1X8A58CSVYPSW",
+          "kind": "memory",
+          "session": "answer_54f0d6f9_1",
+          "turn_id": "turn-6"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7GT212RTFWWCZGXZ6GK2Q",
+          "kind": "memory",
+          "session": "ultrachat_459678",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7GT8ABSDWF17NG4DMMSWZ",
+          "kind": "memory",
+          "session": "answer_54f0d6f9_1",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7GTQE6VH6GNAK550Q0WHJ",
+          "kind": "memory",
+          "session": "bcf96d28_3",
+          "turn_id": "turn-9"
+        }
+      ],
+      "complete_evidence": {
+        "five": true,
+        "short": true,
+        "long": true
+      },
+      "ranking": {
+        "recall_at_1": 0.5,
+        "recall_at_3": 1,
+        "recall_at_10": 1,
+        "mrr": 1,
+        "ndcg_at_10": 1
+      },
+      "latency_ms": 39.473
+    },
+    {
+      "question_id": "b46e15ed",
+      "question_type": "temporal-reasoning",
+      "question": "How many months have passed since I participated in two charity events in a row, on consecutive days?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_4bfcc250_4",
+          "turn_id": "turn-0"
+        },
+        {
+          "session": "answer_4bfcc250_3",
+          "turn_id": "turn-0"
+        },
+        {
+          "session": "answer_4bfcc250_2",
+          "turn_id": "turn-0"
+        },
+        {
+          "session": "answer_4bfcc250_1",
+          "turn_id": "turn-0"
+        },
+        {
+          "session": "answer_4bfcc250_1",
+          "turn_id": "turn-6"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_4bfcc250_4",
+        "answer_4bfcc250_3",
+        "answer_4bfcc250_2",
+        "answer_4bfcc250_1"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7GXH1W4S2C2FDZ8E7F3EH",
+          "kind": "memory",
+          "session": "answer_4bfcc250_1",
+          "turn_id": "turn-10"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7GXDVFR0YFQMM9D0YK1TX",
+          "kind": "memory",
+          "session": "f598d30f_1",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7GXGQN5B40CFXVWJ26HB3",
+          "kind": "memory",
+          "session": "answer_4bfcc250_1",
+          "turn_id": "turn-6"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7GXH3PBZVKKJF6F40CMHR",
+          "kind": "memory",
+          "session": "answer_4bfcc250_1",
+          "turn_id": "turn-11"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7GXGCFJW3JQGG4FG6D0VT",
+          "kind": "memory",
+          "session": "answer_4bfcc250_2",
+          "turn_id": "turn-11"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7GXCDMZ99C56G2QB1SFRB",
+          "kind": "memory",
+          "session": "ultrachat_396986",
+          "turn_id": "turn-6"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7GXDET66ZJ9VAD974ZZMX",
+          "kind": "memory",
+          "session": "ultrachat_520419",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7GXFE4H9C698QP2X635V1",
+          "kind": "memory",
+          "session": "aeab3296",
+          "turn_id": "turn-7"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7GXGNXXRM1DDZBMR8QAQP",
+          "kind": "memory",
+          "session": "answer_4bfcc250_1",
+          "turn_id": "turn-5"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7GX4YSP9R4ZVB7AP2Q1ZD",
+          "kind": "memory",
+          "session": "940629b2_2",
+          "turn_id": "turn-9"
+        }
+      ],
+      "complete_evidence": {
+        "five": false,
+        "short": false,
+        "long": false
+      },
+      "ranking": {
+        "recall_at_1": 0.25,
+        "recall_at_3": 0.5,
+        "recall_at_10": 0.75,
+        "mrr": 1,
+        "ndcg_at_10": 0.7087212693585176
+      },
+      "latency_ms": 10.668
+    },
+    {
+      "question_id": "gpt4_e072b769",
+      "question_type": "temporal-reasoning",
+      "question": "How many weeks ago did I start using the cashback app 'Ibotta'?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_c19bd2bf_1",
+          "turn_id": "turn-0"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_c19bd2bf_1"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7GY0Y9031HRMGMM4C2RFF",
+          "kind": "memory",
+          "session": "answer_c19bd2bf_1",
+          "turn_id": "turn-11"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7GY055SEHKE54GPN6F4RQ",
+          "kind": "memory",
+          "session": "answer_c19bd2bf_1",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7GY04EE4ZERCS4BY4VCJ8",
+          "kind": "memory",
+          "session": "answer_c19bd2bf_1",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7GY097BKETMYZBRQ30RR4",
+          "kind": "memory",
+          "session": "answer_c19bd2bf_1",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7GY0JZXR4WFC8MFY4TSD5",
+          "kind": "memory",
+          "session": "answer_c19bd2bf_1",
+          "turn_id": "turn-5"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7GY0R942ZRSHBHB8ZRBEX",
+          "kind": "memory",
+          "session": "answer_c19bd2bf_1",
+          "turn_id": "turn-8"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7GY0VWWX45PVHR73WPJ3P",
+          "kind": "memory",
+          "session": "answer_c19bd2bf_1",
+          "turn_id": "turn-10"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7GY0SN5TK33Z4F5RY8K2Z",
+          "kind": "memory",
+          "session": "answer_c19bd2bf_1",
+          "turn_id": "turn-9"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7GY07YF62YZ5VWZBZ2YRP",
+          "kind": "memory",
+          "session": "answer_c19bd2bf_1",
+          "turn_id": "turn-2"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7GY0PSYBPGB4V8B6KHJZ0",
+          "kind": "memory",
+          "session": "answer_c19bd2bf_1",
+          "turn_id": "turn-7"
+        }
+      ],
+      "complete_evidence": {
+        "five": true,
+        "short": false,
+        "long": true
+      },
+      "ranking": {
+        "recall_at_1": 1,
+        "recall_at_3": 1,
+        "recall_at_10": 1,
+        "mrr": 1,
+        "ndcg_at_10": 1
+      },
+      "latency_ms": 23.598
+    },
+    {
+      "question_id": "50635ada",
+      "question_type": "knowledge-update",
+      "question": "What was my previous frequent flyer status on United Airlines before I got the current status?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_dcd74827_1",
+          "turn_id": "turn-4"
+        },
+        {
+          "session": "answer_dcd74827_2",
+          "turn_id": "turn-2"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_dcd74827_1",
+        "answer_dcd74827_2"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7H1DSHE9STTNX32ZTGJ0F",
+          "kind": "memory",
+          "session": "answer_dcd74827_1",
+          "turn_id": "turn-2"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7H1DZPHFZQEN4RC8AF1FG",
+          "kind": "memory",
+          "session": "answer_dcd74827_1",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7H3P187WX8CP424WK2JKK",
+          "kind": "memory",
+          "session": "answer_dcd74827_2",
+          "turn_id": "turn-2"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7H1E57FNAZZER2V9WKE7G",
+          "kind": "memory",
+          "session": "answer_dcd74827_1",
+          "turn_id": "turn-4"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7H3P7GEA0GX1E5QGQ3CE5",
+          "kind": "memory",
+          "session": "answer_dcd74827_2",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7H3Z741JD87K6MW07HBB7",
+          "kind": "memory",
+          "session": "add7cc1e",
+          "turn_id": "turn-10"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7H3ZF1FWNQB7BR1A41ZFQ",
+          "kind": "memory",
+          "session": "add7cc1e",
+          "turn_id": "turn-11"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7H1EAF1VFK7ZJ65HE4HM0",
+          "kind": "memory",
+          "session": "answer_dcd74827_1",
+          "turn_id": "turn-5"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7H1F64XV0M1KC4GKGNXK0",
+          "kind": "memory",
+          "session": "answer_dcd74827_1",
+          "turn_id": "turn-9"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7H3NWV4TY2QMGT5MVN5HR",
+          "kind": "memory",
+          "session": "answer_dcd74827_2",
+          "turn_id": "turn-1"
+        }
+      ],
+      "complete_evidence": {
+        "five": true,
+        "short": false,
+        "long": true
+      },
+      "ranking": {
+        "recall_at_1": 0.5,
+        "recall_at_3": 1,
+        "recall_at_10": 1,
+        "mrr": 1,
+        "ndcg_at_10": 1
+      },
+      "latency_ms": 23
+    },
+    {
+      "question_id": "26bdc477",
+      "question_type": "knowledge-update",
+      "question": "How many trips have I taken my Canon EOS 80D camera on?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_f762ad8d_1",
+          "turn_id": "turn-2"
+        },
+        {
+          "session": "answer_f762ad8d_2",
+          "turn_id": "turn-0"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_f762ad8d_1",
+        "answer_f762ad8d_2"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7H4RRXES0DDDDB93M0VND",
+          "kind": "memory",
+          "session": "answer_f762ad8d_1",
+          "turn_id": "turn-2"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7H4RV5H6PV4BQRPHZD6ZB",
+          "kind": "memory",
+          "session": "answer_f762ad8d_1",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7H55KJQK3RFA2NSKWB6TW",
+          "kind": "memory",
+          "session": "answer_f762ad8d_2",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7H55MC6K6YFA66EJBMC5X",
+          "kind": "memory",
+          "session": "answer_f762ad8d_2",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7H4SG4HHH3MM3BZ2TF1HN",
+          "kind": "memory",
+          "session": "answer_f762ad8d_1",
+          "turn_id": "turn-11"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7H4S9VZY0BNVCK2V5R530",
+          "kind": "memory",
+          "session": "answer_f762ad8d_1",
+          "turn_id": "turn-8"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7H56CFZ71BN4VEARXY0Z2",
+          "kind": "memory",
+          "session": "answer_f762ad8d_2",
+          "turn_id": "turn-8"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7H56D2B63KF3QKRT02PRJ",
+          "kind": "memory",
+          "session": "answer_f762ad8d_2",
+          "turn_id": "turn-9"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7H4SKNV86DPK0Y9G61MP7",
+          "kind": "memory",
+          "session": "sharegpt_hMokVUA_39",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7H4SA7XDVCA9JT0WX58K7",
+          "kind": "memory",
+          "session": "answer_f762ad8d_1",
+          "turn_id": "turn-9"
+        }
+      ],
+      "complete_evidence": {
+        "five": true,
+        "short": false,
+        "long": true
+      },
+      "ranking": {
+        "recall_at_1": 0.5,
+        "recall_at_3": 1,
+        "recall_at_10": 1,
+        "mrr": 1,
+        "ndcg_at_10": 1
+      },
+      "latency_ms": 13.475
+    },
+    {
+      "question_id": "cc5ded98",
+      "question_type": "knowledge-update",
+      "question": "How much time do I dedicate to coding exercises each day?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_a5b68517_1",
+          "turn_id": "turn-4"
+        },
+        {
+          "session": "answer_a5b68517_2",
+          "turn_id": "turn-0"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_a5b68517_1",
+        "answer_a5b68517_2"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7H5PAG689B877JER3CRSH",
+          "kind": "memory",
+          "session": "answer_a5b68517_2",
+          "turn_id": "turn-7"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7H5EHZXZDZQK01DDAJ511",
+          "kind": "memory",
+          "session": "answer_a5b68517_1",
+          "turn_id": "turn-4"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7H5ECYTGWFMJHBFGDAP86",
+          "kind": "memory",
+          "session": "answer_a5b68517_1",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7H5NXN7JJD66R9DT05K5E",
+          "kind": "memory",
+          "session": "answer_a5b68517_2",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7H5P8XBX21D2ASAEXXG2H",
+          "kind": "memory",
+          "session": "answer_a5b68517_2",
+          "turn_id": "turn-6"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7H5NZ4M2NJV3Y44PD0EAC",
+          "kind": "memory",
+          "session": "answer_a5b68517_2",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7H5EE3AMTTK3T07KPD1EA",
+          "kind": "memory",
+          "session": "answer_a5b68517_1",
+          "turn_id": "turn-2"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7H5P5C3MJ70HV4JKSZJ64",
+          "kind": "memory",
+          "session": "answer_a5b68517_2",
+          "turn_id": "turn-4"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7H5P1PQZ41SSA7AHNAJ9Q",
+          "kind": "memory",
+          "session": "answer_a5b68517_2",
+          "turn_id": "turn-2"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7H5EF3J7KVCQHEPTJ9WVF",
+          "kind": "memory",
+          "session": "answer_a5b68517_1",
+          "turn_id": "turn-3"
+        }
+      ],
+      "complete_evidence": {
+        "five": true,
+        "short": false,
+        "long": true
+      },
+      "ranking": {
+        "recall_at_1": 0.5,
+        "recall_at_3": 1,
+        "recall_at_10": 1,
+        "mrr": 1,
+        "ndcg_at_10": 1
+      },
+      "latency_ms": 12.083
+    },
+    {
+      "question_id": "6a27ffc2",
+      "question_type": "knowledge-update",
+      "question": "How many videos of Corey Schafer's Python programming series have I completed so far?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_77f32504_1",
+          "turn_id": "turn-0"
+        },
+        {
+          "session": "answer_77f32504_2",
+          "turn_id": "turn-2"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_77f32504_1",
+        "answer_77f32504_2"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7H8CC4DR5TQ5S0Z9FD0CC",
+          "kind": "memory",
+          "session": "answer_77f32504_1",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7HA6EGEZ8KK7QTN57C7M8",
+          "kind": "memory",
+          "session": "answer_77f32504_2",
+          "turn_id": "turn-10"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7HA438F4GHWN1A4EQMTYR",
+          "kind": "memory",
+          "session": "answer_77f32504_2",
+          "turn_id": "turn-2"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7H8CKGZDJ4SYT0CWC55BA",
+          "kind": "memory",
+          "session": "answer_77f32504_1",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7HA3RPR9QFAB0VQ50TAA9",
+          "kind": "memory",
+          "session": "answer_77f32504_2",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7HA3XY900D2YWBS6RYW8A",
+          "kind": "memory",
+          "session": "answer_77f32504_2",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7HA6PK0QWGDET1MVMSD54",
+          "kind": "memory",
+          "session": "answer_77f32504_2",
+          "turn_id": "turn-11"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7H9VH1YPMPPGNEHMZ6KAH",
+          "kind": "memory",
+          "session": "ab483540",
+          "turn_id": "turn-2"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7HA3F3HE9987CJR1MEB09",
+          "kind": "memory",
+          "session": "ultrachat_20656",
+          "turn_id": "turn-9"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7H76X649DM9G1DXMGHVC2",
+          "kind": "memory",
+          "session": "ultrachat_161210",
+          "turn_id": "turn-10"
+        }
+      ],
+      "complete_evidence": {
+        "five": true,
+        "short": true,
+        "long": true
+      },
+      "ranking": {
+        "recall_at_1": 0.5,
+        "recall_at_3": 1,
+        "recall_at_10": 1,
+        "mrr": 1,
+        "ndcg_at_10": 1
+      },
+      "latency_ms": 14.733
+    },
+    {
+      "question_id": "18bc8abd",
+      "question_type": "knowledge-update",
+      "question": "What brand of BBQ sauce am I currently obsessed with?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_fff743f5_1",
+          "turn_id": "turn-2"
+        },
+        {
+          "session": "answer_fff743f5_2",
+          "turn_id": "turn-0"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_fff743f5_1",
+        "answer_fff743f5_2"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7HDC4CXNYJAG0WTKGZZ85",
+          "kind": "memory",
+          "session": "answer_fff743f5_2",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7HDCR09AX9FX72CQ399GT",
+          "kind": "memory",
+          "session": "answer_fff743f5_2",
+          "turn_id": "turn-10"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7HDCVMTDPR6QSX46KEPME",
+          "kind": "memory",
+          "session": "answer_fff743f5_2",
+          "turn_id": "turn-11"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7HC27PMSE27HVK9X58MVD",
+          "kind": "memory",
+          "session": "answer_fff743f5_1",
+          "turn_id": "turn-6"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7HC1H719K2HNDCTQE4G90",
+          "kind": "memory",
+          "session": "answer_fff743f5_1",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7HDC67FFJ4N5J89QG9Z6X",
+          "kind": "memory",
+          "session": "answer_fff743f5_2",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7HDCHJT40CDF03YDBWTME",
+          "kind": "memory",
+          "session": "answer_fff743f5_2",
+          "turn_id": "turn-7"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7HC19QASV09Z1RK24MB8A",
+          "kind": "memory",
+          "session": "answer_fff743f5_1",
+          "turn_id": "turn-2"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7HC2RSW4JVCCNN1Z5JN6G",
+          "kind": "memory",
+          "session": "answer_fff743f5_1",
+          "turn_id": "turn-9"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7HC2B2STM7JTWMDYGE6ZQ",
+          "kind": "memory",
+          "session": "answer_fff743f5_1",
+          "turn_id": "turn-7"
+        }
+      ],
+      "complete_evidence": {
+        "five": false,
+        "short": false,
+        "long": false
+      },
+      "ranking": {
+        "recall_at_1": 0.5,
+        "recall_at_3": 1,
+        "recall_at_10": 1,
+        "mrr": 1,
+        "ndcg_at_10": 1
+      },
+      "latency_ms": 9.721
+    },
+    {
+      "question_id": "2ce6a0f2",
+      "question_type": "multi-session",
+      "question": "How many different art-related events did I attend in the past month?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_901a6763_2",
+          "turn_id": "turn-0"
+        },
+        {
+          "session": "answer_901a6763_4",
+          "turn_id": "turn-0"
+        },
+        {
+          "session": "answer_901a6763_1",
+          "turn_id": "turn-2"
+        },
+        {
+          "session": "answer_901a6763_3",
+          "turn_id": "turn-0"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_901a6763_2",
+        "answer_901a6763_4",
+        "answer_901a6763_1",
+        "answer_901a6763_3"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7HDKFSA7CQX75GY60CSST",
+          "kind": "memory",
+          "session": "answer_901a6763_2",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7HDZC5DAD6AP1QMXQ1DVR",
+          "kind": "memory",
+          "session": "answer_901a6763_4",
+          "turn_id": "turn-7"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7HE7X4K6AFCE7TZHZDXNN",
+          "kind": "memory",
+          "session": "answer_901a6763_1",
+          "turn_id": "turn-7"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7HE4HYT0MZH8H1RE88G9X",
+          "kind": "memory",
+          "session": "c1634164_2",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7HDSQEWYB3QHQ2M7B04RR",
+          "kind": "memory",
+          "session": "a1714d2c_2",
+          "turn_id": "turn-5"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7HDZM3PQEKTZ2CTKRAFXR",
+          "kind": "memory",
+          "session": "answer_901a6763_4",
+          "turn_id": "turn-11"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7HE7MJW08MCE8BV5P36D6",
+          "kind": "memory",
+          "session": "answer_901a6763_1",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7HE807K8K6S4GC4QJT06K",
+          "kind": "memory",
+          "session": "answer_901a6763_1",
+          "turn_id": "turn-9"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7HE2ZC9A633HX0HBH8NMH",
+          "kind": "memory",
+          "session": "2cfb48f2_4",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7HDZGN4AZ4TXPNTGDMQHQ",
+          "kind": "memory",
+          "session": "answer_901a6763_4",
+          "turn_id": "turn-9"
+        }
+      ],
+      "complete_evidence": {
+        "five": false,
+        "short": false,
+        "long": false
+      },
+      "ranking": {
+        "recall_at_1": 0.25,
+        "recall_at_3": 0.75,
+        "recall_at_10": 0.75,
+        "mrr": 1,
+        "ndcg_at_10": 0.8318724637288826
+      },
+      "latency_ms": 12.647
+    },
+    {
+      "question_id": "gpt4_e05b82a6",
+      "question_type": "multi-session",
+      "question": "How many times did I ride rollercoasters across all the events I attended from July to October?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_6350aa4f_1",
+          "turn_id": "turn-10"
+        },
+        {
+          "session": "answer_6350aa4f_2",
+          "turn_id": "turn-0"
+        },
+        {
+          "session": "answer_6350aa4f_3",
+          "turn_id": "turn-0"
+        },
+        {
+          "session": "answer_6350aa4f_4",
+          "turn_id": "turn-0"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_6350aa4f_1",
+        "answer_6350aa4f_2",
+        "answer_6350aa4f_3",
+        "answer_6350aa4f_4"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7HEK2ATXSVTRA2HJGRT16",
+          "kind": "memory",
+          "session": "answer_6350aa4f_1",
+          "turn_id": "turn-11"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7HFCTN13R04ZEHZXYD50P",
+          "kind": "memory",
+          "session": "answer_6350aa4f_4",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7HFCZQ942YGMXQ4QK6VAS",
+          "kind": "memory",
+          "session": "answer_6350aa4f_4",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7HEK0BGP06J0ZCF240GYA",
+          "kind": "memory",
+          "session": "answer_6350aa4f_1",
+          "turn_id": "turn-10"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7HF9944GNGCWCQG8JSXP2",
+          "kind": "memory",
+          "session": "answer_6350aa4f_3",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7HF2RA7XBCPQD27W9MBY8",
+          "kind": "memory",
+          "session": "386f6df9",
+          "turn_id": "turn-4"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7HFE4CFC7Y5RKKWJN1SNS",
+          "kind": "memory",
+          "session": "ultrachat_256330",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7HESC623A1D92QQ1AGWTT",
+          "kind": "memory",
+          "session": "5b6096f8",
+          "turn_id": "turn-2"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7HEHMRFXQGTMX7Q9DC1FR",
+          "kind": "memory",
+          "session": "ultrachat_237350",
+          "turn_id": "turn-11"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7HFDWYZNRFG537Z7BMXMD",
+          "kind": "memory",
+          "session": "ultrachat_256330",
+          "turn_id": "turn-0"
+        }
+      ],
+      "complete_evidence": {
+        "five": false,
+        "short": false,
+        "long": false
+      },
+      "ranking": {
+        "recall_at_1": 0.25,
+        "recall_at_3": 0.75,
+        "recall_at_10": 0.75,
+        "mrr": 1,
+        "ndcg_at_10": 0.8318724637288826
+      },
+      "latency_ms": 16.511
+    },
+    {
+      "question_id": "10d9b85a",
+      "question_type": "multi-session",
+      "question": "How many days did I spend attending workshops, lectures, and conferences in April?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_e0585cb5_2",
+          "turn_id": "turn-0"
+        },
+        {
+          "session": "answer_e0585cb5_1",
+          "turn_id": "turn-2"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_e0585cb5_2",
+        "answer_e0585cb5_1"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7HFVTQ1FTQKT283YC51PV",
+          "kind": "memory",
+          "session": "c51583cd_3",
+          "turn_id": "turn-11"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7HFJ38MRSCHJ35BK2M4V8",
+          "kind": "memory",
+          "session": "d576152e_1",
+          "turn_id": "turn-5"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7HG8JEBANN72Z12FTQVTX",
+          "kind": "memory",
+          "session": "5cbfaf3e_4",
+          "turn_id": "turn-2"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7HFS7539E6XPY3BHT8B6S",
+          "kind": "memory",
+          "session": "84889496_1",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7HFRKCTQ40S4NMQ493MTH",
+          "kind": "memory",
+          "session": "aa6afba8",
+          "turn_id": "turn-6"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7HFPYEM0FSBSEQNPMPVWQ",
+          "kind": "memory",
+          "session": "02b63d04_2",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7HFSBMN0VNEY3AVXVG9QD",
+          "kind": "memory",
+          "session": "84889496_1",
+          "turn_id": "turn-5"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7HGA4DZH7RFVRCZT5JCYX",
+          "kind": "memory",
+          "session": "d79173aa_1",
+          "turn_id": "turn-10"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7HFJKS7EKEVKMC4NEF2CG",
+          "kind": "memory",
+          "session": "sharegpt_fgpz5YO_0",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7HG6SR27686CQR7WGQ3TD",
+          "kind": "memory",
+          "session": "answer_e0585cb5_2",
+          "turn_id": "turn-0"
+        }
+      ],
+      "complete_evidence": {
+        "five": false,
+        "short": false,
+        "long": false
+      },
+      "ranking": {
+        "recall_at_1": 0,
+        "recall_at_3": 0,
+        "recall_at_10": 0.5,
+        "mrr": 0.1111111111111111,
+        "ndcg_at_10": 0.1845756967795682
+      },
+      "latency_ms": 10.888
+    },
+    {
+      "question_id": "681a1674",
+      "question_type": "multi-session",
+      "question": "How many Marvel movies did I re-watch?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_3be95d43_1",
+          "turn_id": "turn-4"
+        },
+        {
+          "session": "answer_3be95d43_2",
+          "turn_id": "turn-0"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_3be95d43_1",
+        "answer_3be95d43_2"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7HH88MQ11CHVPCFST2DSW",
+          "kind": "memory",
+          "session": "answer_3be95d43_2",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7HGQ0Q3TQYQXTHV9BQNPG",
+          "kind": "memory",
+          "session": "answer_3be95d43_1",
+          "turn_id": "turn-10"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7HGPN3G7SM1FA7DYWVBFF",
+          "kind": "memory",
+          "session": "answer_3be95d43_1",
+          "turn_id": "turn-4"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7HGPJHVERY2PTF75XA98M",
+          "kind": "memory",
+          "session": "answer_3be95d43_1",
+          "turn_id": "turn-2"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7HGPFG2J0827KKY3J9E9V",
+          "kind": "memory",
+          "session": "answer_3be95d43_1",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7HH8BPZYP4A9HQ99NZA01",
+          "kind": "memory",
+          "session": "answer_3be95d43_2",
+          "turn_id": "turn-2"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7HH8AZENZGYDNB35WMFCJ",
+          "kind": "memory",
+          "session": "answer_3be95d43_2",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7HH8D24GSN6QRY9B9SNQQ",
+          "kind": "memory",
+          "session": "answer_3be95d43_2",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7HGXG1T2Y84FCE5HSSBXD",
+          "kind": "memory",
+          "session": "ultrachat_436833",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7HHAZSPM82N3RSDMVNJZ0",
+          "kind": "memory",
+          "session": "50e8f2b5_1",
+          "turn_id": "turn-5"
+        }
+      ],
+      "complete_evidence": {
+        "five": true,
+        "short": true,
+        "long": true
+      },
+      "ranking": {
+        "recall_at_1": 0.5,
+        "recall_at_3": 1,
+        "recall_at_10": 1,
+        "mrr": 1,
+        "ndcg_at_10": 1
+      },
+      "latency_ms": 7.12
+    },
+    {
+      "question_id": "67e0d0f2",
+      "question_type": "multi-session",
+      "question": "What is the total number of online courses I've completed?",
+      "expected_evidence_turns": [
+        {
+          "session": "answer_3a5010af_2",
+          "turn_id": "turn-4"
+        },
+        {
+          "session": "answer_3a5010af_1",
+          "turn_id": "turn-8"
+        }
+      ],
+      "expected_evidence_sessions": [
+        "answer_3a5010af_2",
+        "answer_3a5010af_1"
+      ],
+      "search_results_returned": 100,
+      "returned_top10": [
+        {
+          "rank": 1,
+          "id": "01MAG7HJFSZBQWR6QFJ71F56TP",
+          "kind": "memory",
+          "session": "answer_3a5010af_1",
+          "turn_id": "turn-8"
+        },
+        {
+          "rank": 2,
+          "id": "01MAG7HJF8Z9S2445Q0SB7AY4Q",
+          "kind": "memory",
+          "session": "answer_3a5010af_1",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 3,
+          "id": "01MAG7HJF7HGZY3ZPDZDG8ZY22",
+          "kind": "memory",
+          "session": "answer_3a5010af_1",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 4,
+          "id": "01MAG7HHTJHSYXPMXB13SX21PG",
+          "kind": "memory",
+          "session": "answer_3a5010af_2",
+          "turn_id": "turn-0"
+        },
+        {
+          "rank": 5,
+          "id": "01MAG7HJFM2TQXG0D96TNRV3XN",
+          "kind": "memory",
+          "session": "answer_3a5010af_1",
+          "turn_id": "turn-5"
+        },
+        {
+          "rank": 6,
+          "id": "01MAG7HJBC718ZXXASGMBR4VKR",
+          "kind": "memory",
+          "session": "sharegpt_RziX6kj_0",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 7,
+          "id": "01MAG7HJ0EK8W34M1C5R63T3GZ",
+          "kind": "memory",
+          "session": "b192ae00_2",
+          "turn_id": "turn-3"
+        },
+        {
+          "rank": 8,
+          "id": "01MAG7HJ0HFX0Z7YKBCR3FMJ4T",
+          "kind": "memory",
+          "session": "b192ae00_2",
+          "turn_id": "turn-5"
+        },
+        {
+          "rank": 9,
+          "id": "01MAG7HJ0B4N1412H8KB8V80WK",
+          "kind": "memory",
+          "session": "b192ae00_2",
+          "turn_id": "turn-1"
+        },
+        {
+          "rank": 10,
+          "id": "01MAG7HJ0GEX40EV02XEZDB95C",
+          "kind": "memory",
+          "session": "b192ae00_2",
+          "turn_id": "turn-4"
+        }
+      ],
+      "complete_evidence": {
+        "five": false,
+        "short": false,
+        "long": false
+      },
+      "ranking": {
+        "recall_at_1": 0.5,
+        "recall_at_3": 1,
+        "recall_at_10": 1,
+        "mrr": 1,
+        "ndcg_at_10": 1
+      },
+      "latency_ms": 13.417
+    }
+  ]
+}

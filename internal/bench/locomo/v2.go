@@ -24,6 +24,19 @@ const (
 
 	v2HitRule = "returned text (whitespace-normalized) must contain every cited evidence turn in full; identical text can satisfy multiple citations; no LLM answerer or judge"
 	v2SetRule = "1,540 non-adversarial questions minus 4 with empty evidence minus 5 with unresolved turn IDs under strict raw evidence matching (split on ';' and whitespace, raw token compared to ingested dia_ids, no zero-pad canonicalization)"
+
+	// Retrieval mode values recorded in v2 report metadata.
+	RetrievalModeHybrid      = "hybrid"
+	RetrievalModeLexicalOnly = "lexical-only"
+
+	// AblationNoNeighbors is the ablation label recorded in v2 report metadata.
+	AblationNoNeighbors = "no-neighbors"
+	// V2NoNeighborsModeNote documents the no-neighbors ablation in v2 reports.
+	V2NoNeighborsModeNote = "ablation (no-neighbors): turn_id tag omitted at ingest (session kept; FTS5 v3 +/-1 neighbor expansion is inactive); ranking maps returned items via memory_read tags.dia_id; not the normal configuration"
+	// V2LexicalOnlyModeNote documents the preliminary lexical-only mode.
+	V2LexicalOnlyModeNote = "preliminary lexical-only run: no embedding model loaded; each fresh conversation bank cleared with `openlore bank set-embedding --db <tmp> --bank default --clear` before ingest/search; not the hybrid benchmark"
+	// V2LexicalNoNeighborsModeNote documents the lexical-only no-neighbors ablation.
+	V2LexicalNoNeighborsModeNote = "preliminary lexical-only ablation (no-neighbors): no embedding model loaded; turn_id tag omitted at ingest (session kept; FTS5 v3 +/-1 neighbor expansion is inactive); ranking maps returned items via memory_read tags.dia_id; not the normal configuration"
 )
 
 // V2Config configures one LoCoMo v2 benchmark run.
@@ -46,6 +59,16 @@ type V2Config struct {
 	// candidates for the spawned openlore processes. Empty uses descriptor
 	// candidate order.
 	ModelFile string
+	// QueriesJSONPath is an optional frozen query-writer JSON file; when set,
+	// each memory_search uses its frozen query instead of the raw question.
+	QueriesJSONPath string
+	// NoNeighbors omits the turn_id tag at ingest (keeping session) so FTS5 v3
+	// +/-1 neighbor expansion is inactive; ranking uses the dia_id tag for the
+	// ablated mapping. Ablation only, not a normal configuration.
+	NoNeighbors bool
+	// LexicalOnly clears each fresh bank's embedding config before ingest and
+	// search (no embedding model loaded); preliminary lexical-only diagnostic.
+	LexicalOnly bool
 	// Now is an optional clock for generated_at; default time.Now.
 	Now func() time.Time
 }
@@ -257,6 +280,18 @@ func RunV2(cfg V2Config) (*V2Report, error) {
 	if err != nil {
 		return nil, fmt.Errorf("locomo v2: hash openlore binary %q: %w", binaryPath, err)
 	}
+	queryMode := "raw-question"
+	var queries *FrozenQueries
+	var queriesMeta *QueriesJSONMeta
+	if strings.TrimSpace(cfg.QueriesJSONPath) != "" {
+		queries, err = LoadFrozenQueries(cfg.QueriesJSONPath, dataset.SHA256, dataset)
+		if err != nil {
+			return nil, err
+		}
+		meta := queries.Meta()
+		queriesMeta = &meta
+		queryMode = "frozen-json"
+	}
 
 	scorer := NewCompleteEvidenceScorer(tokenizer)
 	var (
@@ -275,7 +310,7 @@ func RunV2(cfg V2Config) (*V2Report, error) {
 		resources         runResources
 	)
 	for _, conv := range dataset.Conversations {
-		res, err := runConversationV2(conv, binaryPath, cfg.WorkDir, scorer, preseedModel, modelFile)
+		res, err := runConversationV2(conv, binaryPath, cfg.WorkDir, scorer, preseedModel, modelFile, cfg.LexicalOnly, cfg.NoNeighbors, queries)
 		if err != nil {
 			return nil, err
 		}
@@ -325,6 +360,27 @@ func RunV2(cfg V2Config) (*V2Report, error) {
 		rankingByConvReport[conv.SampleID] = aggregateScores(rankingByConv[conv.SampleID])
 	}
 
+	ablation := ""
+	retrievalMode := RetrievalModeHybrid
+	modeNote := ""
+	model := modelArtifactMeta(modelDesc, explicitModel, modelFile)
+	if cfg.LexicalOnly {
+		model = ModelMeta{
+			Name:     "none (lexical-only; no embedding model loaded)",
+			BankMode: "lexical-only (fresh bank embedding config cleared via openlore bank set-embedding --clear before ingest)",
+		}
+		retrievalMode = RetrievalModeLexicalOnly
+		modeNote = V2LexicalOnlyModeNote
+	}
+	if cfg.NoNeighbors {
+		ablation = AblationNoNeighbors
+		if cfg.LexicalOnly {
+			modeNote = V2LexicalNoNeighborsModeNote
+		} else {
+			modeNote = V2NoNeighborsModeNote
+		}
+	}
+
 	now := time.Now
 	if cfg.Now != nil {
 		now = cfg.Now
@@ -336,8 +392,15 @@ func RunV2(cfg V2Config) (*V2Report, error) {
 			Dataset:              DatasetMeta{Name: DatasetName, Source: DatasetSource, URL: DatasetURL, Commit: DatasetCommit, SHA256: dataset.SHA256, Bytes: dataset.Bytes},
 			OpenLoreVersion:      version,
 			OpenLoreBinarySHA256: binarySHA,
-			Model:                modelArtifactMeta(modelDesc, explicitModel, modelFile),
+			QueryMode:            queryMode,
+			QueriesJSON:          queriesMeta,
+			NoNeighbors:          cfg.NoNeighbors,
+			Ablation:             ablation,
+			ModeNote:             modeNote,
+			Model:                model,
 			Resources:            resources.metadata(),
+			RetrievalMode:        retrievalMode,
+			LexicalOnly:          cfg.LexicalOnly,
 			TopK:                 TopK,
 			Limit:                V2SearchLimit,
 			ExcludedCategories:   []int{CategoryAdversarial},
@@ -396,14 +459,18 @@ func RunV2(cfg V2Config) (*V2Report, error) {
 	return report, nil
 }
 
-func runConversationV2(conv Conversation, binary, workDir string, scorer *CompleteEvidenceScorer, modelID, modelFile string) (res conversationResultV2, err error) {
+func runConversationV2(conv Conversation, binary, workDir string, scorer *CompleteEvidenceScorer, modelID, modelFile string, lexicalOnly, noNeighbors bool, queries *FrozenQueries) (res conversationResultV2, err error) {
 	dir, err := newConversationDir(workDir)
 	if err != nil {
 		return res, fmt.Errorf("locomo: conversation %s: %w", conv.SampleID, err)
 	}
 	defer os.RemoveAll(dir)
 	dbPath := filepath.Join(dir, "openlore.db")
-	if modelID != "" {
+	if lexicalOnly {
+		if err := clearBankEmbedding(binary, dbPath, dir); err != nil {
+			return res, fmt.Errorf("locomo: conversation %s: %w", conv.SampleID, err)
+		}
+	} else if modelID != "" {
 		if err := configureFreshBankModel(binary, dbPath, dir, modelID, modelFile); err != nil {
 			return res, fmt.Errorf("locomo: conversation %s: %w", conv.SampleID, err)
 		}
@@ -424,7 +491,7 @@ func runConversationV2(conv Conversation, binary, workDir string, scorer *Comple
 	}()
 
 	ingestStart := time.Now()
-	diaIDs, turnsIngested, err := ingestConversation(client, conv)
+	diaIDs, turnsIngested, err := ingestConversation(client, conv, noNeighbors)
 	res.ingestSeconds = time.Since(ingestStart).Seconds()
 	if err != nil {
 		return res, err
@@ -437,8 +504,12 @@ func runConversationV2(conv Conversation, binary, workDir string, scorer *Comple
 		}
 	}
 
+	rankingTagKey := "turn_id"
+	if noNeighbors {
+		rankingTagKey = "dia_id"
+	}
 	readCache := make(map[string]string)
-	for _, qa := range conv.QA {
+	for qaIndex, qa := range conv.QA {
 		if qa.Category == CategoryAdversarial {
 			res.excludedCategory5++
 			continue
@@ -482,6 +553,13 @@ func runConversationV2(conv Conversation, binary, workDir string, scorer *Comple
 			continue
 		}
 
+		searchQuery := qa.Question
+		if queries != nil {
+			searchQuery, err = queries.Query(conv.SampleID, qaIndex, qa.Question)
+			if err != nil {
+				return res, fmt.Errorf("locomo: conversation %s: question %q: %w", conv.SampleID, qa.Question, err)
+			}
+		}
 		start := time.Now()
 		var searchOut struct {
 			Items []struct {
@@ -489,7 +567,7 @@ func runConversationV2(conv Conversation, binary, workDir string, scorer *Comple
 				Content string `json:"content"`
 			} `json:"items"`
 		}
-		if err := client.callTool("memory_search", map[string]any{"query": qa.Question, "limit": V2SearchLimit}, &searchOut); err != nil {
+		if err := client.callTool("memory_search", map[string]any{"query": searchQuery, "limit": V2SearchLimit}, &searchOut); err != nil {
 			return res, fmt.Errorf("locomo: conversation %s: question %q: %w", conv.SampleID, qa.Question, err)
 		}
 		res.latencies = append(res.latencies, float64(time.Since(start).Microseconds())/1000.0)
@@ -508,7 +586,7 @@ func runConversationV2(conv Conversation, binary, workDir string, scorer *Comple
 				if err := client.callTool("memory_read", map[string]any{"id": item.ID}, &readOut); err != nil {
 					return res, fmt.Errorf("locomo: conversation %s: read result %q: %w", conv.SampleID, item.ID, err)
 				}
-				turnID = readOut.Tags["turn_id"]
+				turnID = readOut.Tags[rankingTagKey]
 				readCache[item.ID] = turnID
 			}
 			if turnID == "" {

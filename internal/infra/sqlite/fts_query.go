@@ -10,6 +10,14 @@ import (
 // with OR so punctuation (questions, dashes, accents) cannot produce FTS5
 // syntax errors. It returns ok=false when there are no tokens.
 func buildFTSQuery(text string) (string, bool) {
+	orQuery, _, ok := buildFTSQueries(text)
+	return orQuery, ok
+}
+
+// buildFTSQueries returns both safe FTS5 MATCH expressions from the same
+// quoted token list: OR (default matching, unchanged) and AND (all tokens,
+// used to identify full-query matches for ranking).
+func buildFTSQueries(text string) (orQuery, andQuery string, ok bool) {
 	var tokens []string
 	var token strings.Builder
 	flush := func() {
@@ -28,7 +36,7 @@ func buildFTSQuery(text string) (string, bool) {
 	}
 	flush()
 	if len(tokens) == 0 {
-		return "", false
+		return "", "", false
 	}
-	return strings.Join(tokens, " OR "), true
+	return strings.Join(tokens, " OR "), strings.Join(tokens, " AND "), true
 }

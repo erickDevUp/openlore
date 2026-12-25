@@ -42,6 +42,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runLocomoV2(args[1:], stdout, stderr)
 	case "locomo-engram":
 		return runLocomoEngram(args[1:], stdout, stderr)
+	case "longmemeval":
+		return runLongMemEval(args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "openlore-bench: unknown subcommand %q\n\n", args[0])
 		printUsage(stderr)
@@ -137,6 +139,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  locomo      Run the LoCoMo v1 retrieval-only benchmark")
 	fmt.Fprintln(w, "  locomo-v2   Run the LoCoMo v2 complete-evidence benchmark (AgentMemory rules)")
 	fmt.Fprintln(w, "  locomo-engram  Run the LoCoMo complete-evidence benchmark against Engram (isolated data dir)")
+	fmt.Fprintln(w, "  longmemeval  Run the LongMemEval-S cleaned retrieval-only diagnostic (30-question subset)")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Run 'openlore-bench locomo --help' for flags and defaults.")
 }
@@ -161,6 +164,9 @@ func runLocomoV2(args []string, stdout, stderr io.Writer) int {
 	tokenizerPath := ""
 	modelID := ""
 	modelFile := ""
+	queriesJSONPath := ""
+	lexicalOnly := false
+	noNeighbors := false
 	fs.StringVar(&openlorePath, "openlore", openlorePath, "openlore binary path or PATH name")
 	fs.StringVar(&datasetPath, "dataset", datasetPath, "locomo10.json path (required; sha256 verified)")
 	fs.StringVar(&tokenizerPath, "tokenizer", tokenizerPath, "Qwen3-0.6B tokenizer.json path outside the repo (required)")
@@ -169,6 +175,9 @@ func runLocomoV2(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&workDir, "work-dir", workDir, "base dir for per-conversation temp DBs (default OS temp dir)")
 	fs.StringVar(&modelID, "model", modelID, "registered embedding model id (default fresh-bank model)")
 	fs.StringVar(&modelFile, "model-file", modelFile, "force one of the model descriptor's ONNX candidates (default candidate order)")
+	fs.StringVar(&queriesJSONPath, "queries-json", queriesJSONPath, "optional frozen query-writer JSON file (replaces raw question query; evidence/ranking rules unchanged)")
+	fs.BoolVar(&lexicalOnly, "lexical-only", lexicalOnly, "clear each fresh bank embedding config before ingest/search (no embedding model loaded; preliminary lexical-only run)")
+	fs.BoolVar(&noNeighbors, "no-neighbors", noNeighbors, "ablation: omit turn_id tag at ingest so neighbor expansion is inactive (not a normal configuration)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -193,12 +202,15 @@ func runLocomoV2(args []string, stdout, stderr io.Writer) int {
 	}
 
 	report, err := locomo.RunV2(locomo.V2Config{
-		OpenLoreBinary: openlorePath,
-		DatasetPath:    datasetPath,
-		WorkDir:        workDir,
-		TokenizerPath:  tokenizerPath,
-		Model:          modelID,
-		ModelFile:      modelFile,
+		OpenLoreBinary:  openlorePath,
+		DatasetPath:     datasetPath,
+		WorkDir:         workDir,
+		TokenizerPath:   tokenizerPath,
+		Model:           modelID,
+		ModelFile:       modelFile,
+		QueriesJSONPath: queriesJSONPath,
+		LexicalOnly:     lexicalOnly,
+		NoNeighbors:     noNeighbors,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "openlore-bench locomo-v2: %v\n", err)
@@ -223,6 +235,7 @@ func runLocomoV2(args []string, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "  ranking: recall@1=%.4f recall@3=%.4f recall@10=%.4f mrr=%.4f ndcg@10=%.4f latency_p50=%.3fms latency_p95=%.3fms\n",
 		m.RecallAt1, m.RecallAt3, m.RecallAt10, m.MRR, m.NDCGAt10, report.Latency.P50Ms, report.Latency.P95Ms)
 	printModelResources(stdout, report.Metadata.Model, report.Metadata.Resources)
+	fmt.Fprintf(stdout, "  retrieval mode: %s\n", report.Metadata.RetrievalMode)
 	fmt.Fprintf(stdout, "wrote %s\n", outJSON)
 	fmt.Fprintf(stdout, "wrote %s\n", outMD)
 	return 0
@@ -264,6 +277,9 @@ func printLocomoV2Usage(w io.Writer) {
 	fmt.Fprintln(w, "  --work-dir <dir>      Base dir for per-conversation temp DBs (default OS temp dir)")
 	fmt.Fprintf(w, "  --model <id>          Registered embedding model id for hybrid retrieval; presets each fresh temp DB with 'openlore bank set-embedding' (default fresh-bank model %s, fp32 onnx/model.onnx; registered: %s)\n", locomo.ModelName, strings.Join(modelregistry.IDs(), ", "))
 	fmt.Fprintln(w, "  --model-file <path>   Force one of the model descriptor's ONNX candidates for the spawned openlore processes (default descriptor order; unknown candidate fails)")
+	fmt.Fprintln(w, "  --queries-json <path> Optional frozen query-writer JSON (replaces raw question as memory_search query; same evidence/ranking rules)")
+	fmt.Fprintln(w, "  --lexical-only        Clear bank embeddings per fresh DB (no model loaded; preliminary lexical-only, not hybrid)")
+	fmt.Fprintln(w, "  --no-neighbors        Ablation: omit turn_id tag at ingest so neighbor expansion is inactive (not normal config)")
 	fmt.Fprintln(w, "  -h, --help            Show this help")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Example:")

@@ -24,7 +24,7 @@ const (
 	// TopK is the bank retrieval top_k recorded in the report metadata.
 	TopK = 10
 	// ModelBankMode documents the fresh-DB default hybrid bank used by the run.
-	ModelBankMode = "hybrid default (new bank on fresh DB; no explicit config)"
+	ModelBankMode = "hybrid default (new bank on fresh DB; fp32 onnx/model.onnx; no explicit config)"
 )
 
 // ModelName is the embedding model a fresh bank defaults to.
@@ -235,7 +235,7 @@ func runConversation(conv Conversation, binary, workDir, modelID, modelFile stri
 
 	// Ingestion: sessions in numeric order, turns in order.
 	ingestStart := time.Now()
-	diaIDs, turnsIngested, err := ingestConversation(client, conv)
+	diaIDs, turnsIngested, err := ingestConversation(client, conv, false)
 	res.ingestSeconds = time.Since(ingestStart).Seconds()
 	if err != nil {
 		return res, err
@@ -337,20 +337,25 @@ func runConversation(conv Conversation, binary, workDir, modelID, modelFile stri
 
 // ingestConversation remembers every turn of conv in session/turn order via
 // memory_remember and returns the set of ingested dia_ids and turn count.
-func ingestConversation(client *mcpClient, conv Conversation) (map[string]struct{}, int, error) {
+func ingestConversation(client *mcpClient, conv Conversation, noNeighbors bool) (map[string]struct{}, int, error) {
 	diaIDs := make(map[string]struct{})
 	turns := 0
 	for _, session := range conv.Sessions {
 		for _, turn := range session.Turns {
+			tags := map[string]string{
+				"session":      strconv.Itoa(session.Number),
+				"speaker":      turn.Speaker,
+				"session_date": session.DateTime,
+			}
+			if noNeighbors {
+				tags["dia_id"] = turn.DiaID
+			} else {
+				tags["turn_id"] = turn.DiaID
+			}
 			args := map[string]any{
 				"content": turn.Text,
 				"kind":    "turn",
-				"tags": map[string]string{
-					"turn_id":      turn.DiaID,
-					"session":      strconv.Itoa(session.Number),
-					"speaker":      turn.Speaker,
-					"session_date": session.DateTime,
-				},
+				"tags":    tags,
 			}
 			var out struct {
 				EventIDs []string `json:"event_ids"`
@@ -453,6 +458,21 @@ func newConversationDir(workDir string) (string, error) {
 		return "", fmt.Errorf("resolve conversation dir %q: %w", dir, err)
 	}
 	return abs, nil
+}
+
+// clearBankEmbedding clears the fresh bank's embedding config so the MCP
+// server starts lexical-only without loading an embedding model.
+func clearBankEmbedding(binary, dbPath, dir string) error {
+	cmd := exec.Command(binary, "bank", "set-embedding", "--db", dbPath, "--bank", "default", "--clear")
+	cmd.Dir = dir
+	cmd.Env = os.Environ()
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("clear bank embedding (lexical-only): %w (stderr: %s)", err, strings.TrimSpace(stderr.String()))
+	}
+	return nil
 }
 
 func openloreVersion(binary string) (string, error) {
