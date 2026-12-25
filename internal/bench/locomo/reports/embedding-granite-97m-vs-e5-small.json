@@ -1,0 +1,818 @@
+{
+  "schema_version": 1,
+  "title": "Embedding model comparison: granite-embedding-97m-multilingual-r2 vs multilingual-e5-small",
+  "generated_at_utc": "2026-12-24",
+  "scope": {
+    "default_model_unchanged": "intfloat/multilingual-e5-small",
+    "candidate_model": "ibm-granite/granite-embedding-97m-multilingual-r2",
+    "skipped_candidate": {
+      "name": "Harrier embedding model candidate",
+      "reason": "Skipped: no ONNX artifacts available in this environment (torch/optimum not installed; no network/artifact prep allowed) so it could not be run through the OpenLore Go/ONNX embedder."
+    }
+  },
+  "artifacts": [
+    {
+      "model": "intfloat/multilingual-e5-small",
+      "repository": "intfloat/multilingual-e5-small",
+      "revision": null,
+      "onnx_file": "onnx/model.onnx",
+      "onnx_sha256": "ca456c06b3a9505ddfd9131408916dd79290368331e7d76bb621f1cba6bc8665",
+      "onnx_bytes": 470268510,
+      "onnx_mib": 448.48,
+      "model_cache_dir_bytes": 487352505,
+      "model_cache_dir_mib": 464.78,
+      "dims": 384,
+      "pooling": "mean",
+      "query_prefix": "query: ",
+      "passage_prefix": "passage: "
+    },
+    {
+      "model": "ibm-granite/granite-embedding-97m-multilingual-r2",
+      "repository": "ibm-granite/granite-embedding-97m-multilingual-r2",
+      "revision": "d0638e6c9b1f30388df3fd3187951b547c422883",
+      "onnx_file": "onnx/model_quint8_avx2.onnx",
+      "onnx_sha256": "a6022dd8220ea6f6595562a1328ee216f4a94faa55362f2f4747c80f1e78772e",
+      "onnx_bytes": 98247878,
+      "onnx_mib": 93.7,
+      "model_cache_dir_bytes": 123564810,
+      "model_cache_dir_mib": 117.84,
+      "dims": 384,
+      "pooling": "cls",
+      "query_prefix": "",
+      "passage_prefix": ""
+    }
+  ],
+  "provenance": {
+    "main_worktree": "/home/erickdevup/orca/workspaces/openlore/openlore-embedding",
+    "main_branch": "erickDevUp/openlore-embedding",
+    "main_head": "c5813a15562d9fe2a2098e2ed3a4ed20c0a990db",
+    "main_binary_sha256": {
+      "openlore": "002ce9b25d366dfe5087e7b6dff66d08fab47aaebd4b0e4b1660eff72e4aab2c",
+      "openlore-bench": "0b1be73553e1564654c9158d116cd297a461ba9507cd85f44ba23e536cd39bcf",
+      "openlore-evals": "bfa32662aceebd59bb4c81fe69783e188b2fa77760f0126be5a212183e79fd18"
+    },
+    "scratch_path": "/tmp/opencode/openlore-embedding-v3",
+    "scratch_base_commit": "b4213d1",
+    "scratch_cherry_picks": [
+      "5b87ad1",
+      "8d2b7a3",
+      "c5813a1"
+    ],
+    "scratch_head": "c7aafa3",
+    "scratch_v3_run_binary_sha256": "98b95c2ef6a4f3f9b9ce72e1132c4ab6bc005a4ca0d3d3349e285705b1fecdd8",
+    "scratch_note": "The v3 reports were produced by a binary built from the scratch tree right after cherry-picking 5b87ad1, 8d2b7a3 and c5813a1 onto b4213d1 (commit bc8f6a5); HEAD c7aafa3 only adds a test-only locomo-v3 --model test, which does not affect non-test sources. Rebuilding at c7aafa3 changes only the Go VCS stamp."
+  },
+  "control_match": {
+    "evals_v1_1_e5": "Exact metric match to committed v1.1-baseline (A/B/C quality identical ignoring latency; leaks=0; system C model file onnx/model.onnx).",
+    "locomo_v2_e5": "Exact quality match to committed locomo-retrieval-v2: complete evidence five/short/long = 457/662/877; ranking R@1/R@3/R@10/MRR/nDCG = 0.1340/0.2606/0.4241/0.2399/0.2737; 1531/1536 questions.",
+    "locomo_v3_e5": "Exact quality match to b4213d1 committed locomo-retrieval-v3 numbers: complete evidence five/short/long = 567/767/1021; ranking R@1/R@3/R@10/MRR/nDCG = 0.1347/0.3117/0.5114/0.2702/0.3166; 1531/1536 questions."
+  },
+  "evals_v1_1": {
+    "report_files": {
+      "intfloat/multilingual-e5-small": [
+        "internal/evals/reports/v1.1-embedding-e5-small.json",
+        "internal/evals/reports/v1.1-embedding-e5-small.md"
+      ],
+      "ibm-granite/granite-embedding-97m-multilingual-r2": [
+        "internal/evals/reports/v1.1-embedding-granite-97m-r2.json",
+        "internal/evals/reports/v1.1-embedding-granite-97m-r2.md"
+      ]
+    },
+    "runtime_seconds": {
+      "intfloat/multilingual-e5-small": 139.11,
+      "ibm-granite/granite-embedding-97m-multilingual-r2": 744.69
+    },
+    "whole_process_max_rss_mib": {
+      "intfloat/multilingual-e5-small": 2079.3,
+      "ibm-granite/granite-embedding-97m-multilingual-r2": 1193.78
+    },
+    "system_C": {
+      "intfloat/multilingual-e5-small": {
+        "overall": {
+          "cases": 70,
+          "ranking_cases": 66,
+          "out_of_corpus_cases": 4,
+          "recall_at_1": 0.75,
+          "recall_at_3": 0.9091,
+          "recall_at_10": 0.9394,
+          "mrr": 0.8328,
+          "ndcg_at_10": 0.8594,
+          "leaks": 0,
+          "latency_ms_p50": 94.5609,
+          "latency_ms_p95": 124.1717,
+          "context_tokens_mean": 474.7571,
+          "context_tokens_p50": 172
+        },
+        "by_language": {
+          "en": 0.8636,
+          "es": 0.6932
+        },
+        "by_language_detail": {
+          "en": {
+            "cases": 22,
+            "recall_at_1": 0.8636,
+            "recall_at_3": 0.9091,
+            "recall_at_10": 0.9545,
+            "mrr": 0.8955,
+            "ndcg_at_10": 0.9099,
+            "latency_ms_p50": 86.5175,
+            "latency_ms_p95": 108.4576,
+            "context_tokens_mean": 160.8636
+          },
+          "es": {
+            "cases": 48,
+            "recall_at_1": 0.6932,
+            "recall_at_3": 0.9091,
+            "recall_at_10": 0.9318,
+            "mrr": 0.8015,
+            "ndcg_at_10": 0.8342,
+            "latency_ms_p50": 96.5688,
+            "latency_ms_p95": 124.1717,
+            "context_tokens_mean": 618.625
+          }
+        },
+        "cross_lingual": {
+          "cases": 15,
+          "ranking_cases": 15,
+          "out_of_corpus_cases": 0,
+          "recall_at_1": 0.4667,
+          "recall_at_3": 0.9333,
+          "recall_at_10": 1,
+          "mrr": 0.7022,
+          "ndcg_at_10": 0.7782,
+          "leaks": 0,
+          "latency_ms_p50": 87.4928,
+          "latency_ms_p95": 106.4873,
+          "context_tokens_mean": 164.1333,
+          "context_tokens_p50": 161
+        },
+        "by_category": {
+          "aislamiento": {
+            "cases": 5,
+            "recall_at_1": 1,
+            "recall_at_3": 1,
+            "recall_at_10": 1,
+            "mrr": 1,
+            "ndcg_at_10": 1
+          },
+          "continuidad": {
+            "cases": 6,
+            "recall_at_1": 0.8333,
+            "recall_at_3": 0.8333,
+            "recall_at_10": 1,
+            "mrr": 0.8667,
+            "ndcg_at_10": 0.8978
+          },
+          "decisiones": {
+            "cases": 7,
+            "recall_at_1": 0.8571,
+            "recall_at_3": 1,
+            "recall_at_10": 1,
+            "mrr": 0.9286,
+            "ndcg_at_10": 0.9473
+          },
+          "detalles_exactos": {
+            "cases": 8,
+            "recall_at_1": 0.875,
+            "recall_at_3": 1,
+            "recall_at_10": 1,
+            "mrr": 0.9375,
+            "ndcg_at_10": 0.9539
+          },
+          "hechos_directos": {
+            "cases": 8,
+            "recall_at_1": 0.75,
+            "recall_at_3": 1,
+            "recall_at_10": 1,
+            "mrr": 0.8542,
+            "ndcg_at_10": 0.8914
+          },
+          "kb": {
+            "cases": 25,
+            "recall_at_1": 0.6905,
+            "recall_at_3": 0.8571,
+            "recall_at_10": 0.9048,
+            "mrr": 0.7825,
+            "ndcg_at_10": 0.8119
+          },
+          "procedencia": {
+            "cases": 5,
+            "recall_at_1": 0.4,
+            "recall_at_3": 0.6,
+            "recall_at_10": 0.6,
+            "mrr": 0.5,
+            "ndcg_at_10": 0.5262
+          },
+          "temporal_contradiccion": {
+            "cases": 6,
+            "recall_at_1": 0.6667,
+            "recall_at_3": 1,
+            "recall_at_10": 1,
+            "mrr": 0.8333,
+            "ndcg_at_10": 0.877
+          }
+        }
+      },
+      "ibm-granite/granite-embedding-97m-multilingual-r2": {
+        "overall": {
+          "cases": 70,
+          "ranking_cases": 66,
+          "out_of_corpus_cases": 4,
+          "recall_at_1": 0.6894,
+          "recall_at_3": 0.8636,
+          "recall_at_10": 0.9545,
+          "mrr": 0.7888,
+          "ndcg_at_10": 0.8289,
+          "leaks": 0,
+          "latency_ms_p50": 442.4661,
+          "latency_ms_p95": 566.8989,
+          "context_tokens_mean": 460.2,
+          "context_tokens_p50": 170
+        },
+        "by_language": {
+          "en": 0.8182,
+          "es": 0.625
+        },
+        "by_language_detail": {
+          "en": {
+            "cases": 22,
+            "recall_at_1": 0.8182,
+            "recall_at_3": 0.9091,
+            "recall_at_10": 0.9545,
+            "mrr": 0.8712,
+            "ndcg_at_10": 0.8917,
+            "latency_ms_p50": 382.0167,
+            "latency_ms_p95": 481.0773,
+            "context_tokens_mean": 159.5
+          },
+          "es": {
+            "cases": 48,
+            "recall_at_1": 0.625,
+            "recall_at_3": 0.8409,
+            "recall_at_10": 0.9545,
+            "mrr": 0.7476,
+            "ndcg_at_10": 0.7974,
+            "latency_ms_p50": 445.6958,
+            "latency_ms_p95": 586.2583,
+            "context_tokens_mean": 598.0208
+          }
+        },
+        "cross_lingual": {
+          "cases": 15,
+          "ranking_cases": 15,
+          "out_of_corpus_cases": 0,
+          "recall_at_1": 0.4667,
+          "recall_at_3": 0.8667,
+          "recall_at_10": 1,
+          "mrr": 0.6833,
+          "ndcg_at_10": 0.7628,
+          "leaks": 0,
+          "latency_ms_p50": 429.7141,
+          "latency_ms_p95": 489.3387,
+          "context_tokens_mean": 161.4667,
+          "context_tokens_p50": 160
+        },
+        "by_category": {
+          "aislamiento": {
+            "cases": 5,
+            "recall_at_1": 1,
+            "recall_at_3": 1,
+            "recall_at_10": 1,
+            "mrr": 1,
+            "ndcg_at_10": 1
+          },
+          "continuidad": {
+            "cases": 6,
+            "recall_at_1": 0.8333,
+            "recall_at_3": 0.8333,
+            "recall_at_10": 1,
+            "mrr": 0.8611,
+            "ndcg_at_10": 0.8927
+          },
+          "decisiones": {
+            "cases": 7,
+            "recall_at_1": 0.7143,
+            "recall_at_3": 1,
+            "recall_at_10": 1,
+            "mrr": 0.8571,
+            "ndcg_at_10": 0.8946
+          },
+          "detalles_exactos": {
+            "cases": 8,
+            "recall_at_1": 0.875,
+            "recall_at_3": 1,
+            "recall_at_10": 1,
+            "mrr": 0.9375,
+            "ndcg_at_10": 0.9539
+          },
+          "hechos_directos": {
+            "cases": 8,
+            "recall_at_1": 0.75,
+            "recall_at_3": 0.875,
+            "recall_at_10": 1,
+            "mrr": 0.8438,
+            "ndcg_at_10": 0.8827
+          },
+          "kb": {
+            "cases": 25,
+            "recall_at_1": 0.5476,
+            "recall_at_3": 0.7619,
+            "recall_at_10": 0.9524,
+            "mrr": 0.6815,
+            "ndcg_at_10": 0.7444
+          },
+          "procedencia": {
+            "cases": 5,
+            "recall_at_1": 0.4,
+            "recall_at_3": 0.6,
+            "recall_at_10": 0.6,
+            "mrr": 0.5,
+            "ndcg_at_10": 0.5262
+          },
+          "temporal_contradiccion": {
+            "cases": 6,
+            "recall_at_1": 0.6667,
+            "recall_at_3": 1,
+            "recall_at_10": 1,
+            "mrr": 0.8056,
+            "ndcg_at_10": 0.8552
+          }
+        }
+      }
+    }
+  },
+  "locomo_v2": {
+    "report_files": {
+      "intfloat/multilingual-e5-small": [
+        "internal/bench/locomo/reports/locomo-retrieval-v2-embedding-e5-small.json",
+        "internal/bench/locomo/reports/locomo-retrieval-v2-embedding-e5-small.md"
+      ],
+      "ibm-granite/granite-embedding-97m-multilingual-r2": [
+        "internal/bench/locomo/reports/locomo-retrieval-v2-embedding-granite-97m-r2.json",
+        "internal/bench/locomo/reports/locomo-retrieval-v2-embedding-granite-97m-r2.md"
+      ]
+    },
+    "complete_evidence": {
+      "intfloat/multilingual-e5-small": {
+        "five": 457,
+        "five_pct": 29.8498,
+        "short": 662,
+        "short_pct": 43.2397,
+        "long": 877,
+        "long_pct": 57.2828,
+        "questions": 1531
+      },
+      "ibm-granite/granite-embedding-97m-multilingual-r2": {
+        "five": 539,
+        "five_pct": 35.2057,
+        "short": 717,
+        "short_pct": 46.8321,
+        "long": 911,
+        "long_pct": 59.5036,
+        "questions": 1531
+      },
+      "by_category": {
+        "1": {
+          "intfloat/multilingual-e5-small": {
+            "five": 4,
+            "five_pct": 1.4337,
+            "short": 15,
+            "short_pct": 5.3763,
+            "long": 37,
+            "long_pct": 13.2616,
+            "questions": 279
+          },
+          "ibm-granite/granite-embedding-97m-multilingual-r2": {
+            "five": 10,
+            "five_pct": 3.5842,
+            "short": 21,
+            "short_pct": 7.5269,
+            "long": 41,
+            "long_pct": 14.6953,
+            "questions": 279
+          }
+        },
+        "2": {
+          "intfloat/multilingual-e5-small": {
+            "five": 121,
+            "five_pct": 37.8125,
+            "short": 173,
+            "short_pct": 54.0625,
+            "long": 218,
+            "long_pct": 68.125,
+            "questions": 320
+          },
+          "ibm-granite/granite-embedding-97m-multilingual-r2": {
+            "five": 151,
+            "five_pct": 47.1875,
+            "short": 197,
+            "short_pct": 61.5625,
+            "long": 230,
+            "long_pct": 71.875,
+            "questions": 320
+          }
+        },
+        "3": {
+          "intfloat/multilingual-e5-small": {
+            "five": 8,
+            "five_pct": 8.6957,
+            "short": 11,
+            "short_pct": 11.9565,
+            "long": 20,
+            "long_pct": 21.7391,
+            "questions": 92
+          },
+          "ibm-granite/granite-embedding-97m-multilingual-r2": {
+            "five": 10,
+            "five_pct": 10.8696,
+            "short": 15,
+            "short_pct": 16.3043,
+            "long": 22,
+            "long_pct": 23.913,
+            "questions": 92
+          }
+        },
+        "4": {
+          "intfloat/multilingual-e5-small": {
+            "five": 324,
+            "five_pct": 38.5714,
+            "short": 463,
+            "short_pct": 55.119,
+            "long": 602,
+            "long_pct": 71.6667,
+            "questions": 840
+          },
+          "ibm-granite/granite-embedding-97m-multilingual-r2": {
+            "five": 368,
+            "five_pct": 43.8095,
+            "short": 484,
+            "short_pct": 57.619,
+            "long": 618,
+            "long_pct": 73.5714,
+            "questions": 840
+          }
+        }
+      }
+    },
+    "ranking": {
+      "intfloat/multilingual-e5-small": {
+        "recall_at_1": 0.134045,
+        "recall_at_3": 0.260615,
+        "recall_at_10": 0.424078,
+        "mrr": 0.239937,
+        "ndcg_at_10": 0.273662,
+        "questions": 1536
+      },
+      "ibm-granite/granite-embedding-97m-multilingual-r2": {
+        "recall_at_1": 0.183731,
+        "recall_at_3": 0.31404,
+        "recall_at_10": 0.480666,
+        "mrr": 0.299384,
+        "ndcg_at_10": 0.330026,
+        "questions": 1536
+      },
+      "by_category": {
+        "1": {
+          "intfloat/multilingual-e5-small": {
+            "recall_at_1": 0.017943,
+            "recall_at_3": 0.048953,
+            "recall_at_10": 0.135018,
+            "mrr": 0.107481,
+            "ndcg_at_10": 0.088765,
+            "questions": 282
+          },
+          "ibm-granite/granite-embedding-97m-multilingual-r2": {
+            "recall_at_1": 0.028823,
+            "recall_at_3": 0.080789,
+            "recall_at_10": 0.190669,
+            "mrr": 0.163997,
+            "ndcg_at_10": 0.13374,
+            "questions": 282
+          }
+        },
+        "2": {
+          "intfloat/multilingual-e5-small": {
+            "recall_at_1": 0.15784,
+            "recall_at_3": 0.324507,
+            "recall_at_10": 0.551142,
+            "mrr": 0.288996,
+            "ndcg_at_10": 0.342064,
+            "questions": 321
+          },
+          "ibm-granite/granite-embedding-97m-multilingual-r2": {
+            "recall_at_1": 0.28271,
+            "recall_at_3": 0.449896,
+            "recall_at_10": 0.613967,
+            "mrr": 0.407312,
+            "ndcg_at_10": 0.445242,
+            "questions": 321
+          }
+        },
+        "3": {
+          "intfloat/multilingual-e5-small": {
+            "recall_at_1": 0.081522,
+            "recall_at_3": 0.103261,
+            "recall_at_10": 0.158248,
+            "mrr": 0.125634,
+            "ndcg_at_10": 0.121837,
+            "questions": 92
+          },
+          "ibm-granite/granite-embedding-97m-multilingual-r2": {
+            "recall_at_1": 0.056159,
+            "recall_at_3": 0.108696,
+            "recall_at_10": 0.21867,
+            "mrr": 0.141287,
+            "ndcg_at_10": 0.141201,
+            "questions": 92
+          }
+        },
+        "4": {
+          "intfloat/multilingual-e5-small": {
+            "recall_at_1": 0.169639,
+            "recall_at_3": 0.324415,
+            "recall_at_10": 0.501585,
+            "mrr": 0.27813,
+            "ndcg_at_10": 0.32616,
+            "questions": 841
+          },
+          "ibm-granite/granite-embedding-97m-multilingual-r2": {
+            "recall_at_1": 0.211851,
+            "recall_at_3": 0.362862,
+            "recall_at_10": 0.555688,
+            "mrr": 0.320882,
+            "ndcg_at_10": 0.372523,
+            "questions": 841
+          }
+        }
+      }
+    },
+    "latency": {
+      "intfloat/multilingual-e5-small": {
+        "queries": 1536,
+        "mean_ms": 121.861,
+        "p50_ms": 108.669,
+        "p95_ms": 228.56
+      },
+      "ibm-granite/granite-embedding-97m-multilingual-r2": {
+        "queries": 1536,
+        "mean_ms": 467.057,
+        "p50_ms": 449.511,
+        "p95_ms": 691.791
+      }
+    },
+    "resources": {
+      "intfloat/multilingual-e5-small": {
+        "runtime_seconds": 1361.41,
+        "peak_rss_mib": 2134.87,
+        "ingest_seconds": 1155.43,
+        "ingest_turns_per_second": 5.09
+      },
+      "ibm-granite/granite-embedding-97m-multilingual-r2": {
+        "runtime_seconds": 6393.57,
+        "peak_rss_mib": 736.98,
+        "ingest_seconds": 5658.95,
+        "ingest_turns_per_second": 1.04
+      }
+    }
+  },
+  "locomo_v3": {
+    "report_files": {
+      "intfloat/multilingual-e5-small": [
+        "internal/bench/locomo/reports/locomo-retrieval-v3-embedding-e5-small.json",
+        "internal/bench/locomo/reports/locomo-retrieval-v3-embedding-e5-small.md"
+      ],
+      "ibm-granite/granite-embedding-97m-multilingual-r2": [
+        "internal/bench/locomo/reports/locomo-retrieval-v3-embedding-granite-97m-r2.json",
+        "internal/bench/locomo/reports/locomo-retrieval-v3-embedding-granite-97m-r2.md"
+      ]
+    },
+    "complete_evidence": {
+      "intfloat/multilingual-e5-small": {
+        "five": 567,
+        "five_pct": 37.0346,
+        "short": 767,
+        "short_pct": 50.098,
+        "long": 1021,
+        "long_pct": 66.6884,
+        "questions": 1531
+      },
+      "ibm-granite/granite-embedding-97m-multilingual-r2": {
+        "five": 632,
+        "five_pct": 41.2802,
+        "short": 825,
+        "short_pct": 53.8863,
+        "long": 1055,
+        "long_pct": 68.9092,
+        "questions": 1531
+      },
+      "by_category": {
+        "1": {
+          "intfloat/multilingual-e5-small": {
+            "five": 3,
+            "five_pct": 1.0753,
+            "short": 14,
+            "short_pct": 5.0179,
+            "long": 52,
+            "long_pct": 18.638,
+            "questions": 279
+          },
+          "ibm-granite/granite-embedding-97m-multilingual-r2": {
+            "five": 7,
+            "five_pct": 2.509,
+            "short": 19,
+            "short_pct": 6.81,
+            "long": 59,
+            "long_pct": 21.147,
+            "questions": 279
+          }
+        },
+        "2": {
+          "intfloat/multilingual-e5-small": {
+            "five": 132,
+            "five_pct": 41.25,
+            "short": 175,
+            "short_pct": 54.6875,
+            "long": 242,
+            "long_pct": 75.625,
+            "questions": 320
+          },
+          "ibm-granite/granite-embedding-97m-multilingual-r2": {
+            "five": 153,
+            "five_pct": 47.8125,
+            "short": 195,
+            "short_pct": 60.9375,
+            "long": 246,
+            "long_pct": 76.875,
+            "questions": 320
+          }
+        },
+        "3": {
+          "intfloat/multilingual-e5-small": {
+            "five": 12,
+            "five_pct": 13.0435,
+            "short": 18,
+            "short_pct": 19.5652,
+            "long": 26,
+            "long_pct": 28.2609,
+            "questions": 92
+          },
+          "ibm-granite/granite-embedding-97m-multilingual-r2": {
+            "five": 10,
+            "five_pct": 10.8696,
+            "short": 18,
+            "short_pct": 19.5652,
+            "long": 27,
+            "long_pct": 29.3478,
+            "questions": 92
+          }
+        },
+        "4": {
+          "intfloat/multilingual-e5-small": {
+            "five": 420,
+            "five_pct": 50,
+            "short": 560,
+            "short_pct": 66.6667,
+            "long": 701,
+            "long_pct": 83.4524,
+            "questions": 840
+          },
+          "ibm-granite/granite-embedding-97m-multilingual-r2": {
+            "five": 462,
+            "five_pct": 55,
+            "short": 593,
+            "short_pct": 70.5952,
+            "long": 723,
+            "long_pct": 86.0714,
+            "questions": 840
+          }
+        }
+      }
+    },
+    "ranking": {
+      "intfloat/multilingual-e5-small": {
+        "recall_at_1": 0.134671,
+        "recall_at_3": 0.311732,
+        "recall_at_10": 0.511447,
+        "mrr": 0.270233,
+        "ndcg_at_10": 0.316597,
+        "questions": 1536
+      },
+      "ibm-granite/granite-embedding-97m-multilingual-r2": {
+        "recall_at_1": 0.178208,
+        "recall_at_3": 0.37158,
+        "recall_at_10": 0.556727,
+        "mrr": 0.324247,
+        "ndcg_at_10": 0.365493,
+        "questions": 1536
+      },
+      "by_category": {
+        "1": {
+          "intfloat/multilingual-e5-small": {
+            "recall_at_1": 0.017805,
+            "recall_at_3": 0.077673,
+            "recall_at_10": 0.202742,
+            "mrr": 0.158803,
+            "ndcg_at_10": 0.130174,
+            "questions": 282
+          },
+          "ibm-granite/granite-embedding-97m-multilingual-r2": {
+            "recall_at_1": 0.03627,
+            "recall_at_3": 0.109861,
+            "recall_at_10": 0.2307,
+            "mrr": 0.207889,
+            "ndcg_at_10": 0.164107,
+            "questions": 282
+          }
+        },
+        "2": {
+          "intfloat/multilingual-e5-small": {
+            "recall_at_1": 0.156282,
+            "recall_at_3": 0.307892,
+            "recall_at_10": 0.540239,
+            "mrr": 0.287365,
+            "ndcg_at_10": 0.341063,
+            "questions": 321
+          },
+          "ibm-granite/granite-embedding-97m-multilingual-r2": {
+            "recall_at_1": 0.272586,
+            "recall_at_3": 0.404984,
+            "recall_at_10": 0.614486,
+            "mrr": 0.394746,
+            "ndcg_at_10": 0.438217,
+            "questions": 321
+          }
+        },
+        "3": {
+          "intfloat/multilingual-e5-small": {
+            "recall_at_1": 0.070652,
+            "recall_at_3": 0.131341,
+            "recall_at_10": 0.242668,
+            "mrr": 0.156354,
+            "ndcg_at_10": 0.162688,
+            "questions": 92
+          },
+          "ibm-granite/granite-embedding-97m-multilingual-r2": {
+            "recall_at_1": 0.074275,
+            "recall_at_3": 0.160507,
+            "recall_at_10": 0.251726,
+            "mrr": 0.177549,
+            "ndcg_at_10": 0.17409,
+            "questions": 92
+          }
+        },
+        "4": {
+          "intfloat/multilingual-e5-small": {
+            "recall_at_1": 0.172612,
+            "recall_at_3": 0.411415,
+            "recall_at_10": 0.633373,
+            "mrr": 0.313517,
+            "ndcg_at_10": 0.386606,
+            "questions": 841
+          },
+          "ibm-granite/granite-embedding-97m-multilingual-r2": {
+            "recall_at_1": 0.201149,
+            "recall_at_3": 0.469679,
+            "recall_at_10": 0.677368,
+            "mrr": 0.352404,
+            "ndcg_at_10": 0.426201,
+            "questions": 841
+          }
+        }
+      }
+    },
+    "latency": {
+      "intfloat/multilingual-e5-small": {
+        "queries": 1536,
+        "mean_ms": 144.187,
+        "p50_ms": 129.655,
+        "p95_ms": 251.386
+      },
+      "ibm-granite/granite-embedding-97m-multilingual-r2": {
+        "queries": 1536,
+        "mean_ms": 497.246,
+        "p50_ms": 469.232,
+        "p95_ms": 778.246
+      }
+    },
+    "resources": {
+      "intfloat/multilingual-e5-small": {
+        "runtime_seconds": 1506.98,
+        "peak_rss_mib": 2137.42,
+        "ingest_seconds": 1265.78,
+        "ingest_turns_per_second": 4.65
+      },
+      "ibm-granite/granite-embedding-97m-multilingual-r2": {
+        "runtime_seconds": 6510.12,
+        "peak_rss_mib": 738.11,
+        "ingest_seconds": 5728.92,
+        "ingest_turns_per_second": 1.03
+      }
+    }
+  },
+  "recommendation": {
+    "default_model": "intfloat/multilingual-e5-small",
+    "summary": "Keep intfloat/multilingual-e5-small as the default bank model in v0.1.0. Granite-embedding-97m-multilingual-r2 is a stronger opt-in for LoCoMo-style long-conversation retrieval (higher complete-evidence hits on all cutoffs and higher ranking metrics on both v2 and v3) with much lower model disk and process RSS, but it is ~4.3-5.4x slower per run (ingest ~4.5x, search latency ~3-4x) and regresses on the v1.1 Spanish/cross-lingual evals. Revisit as default only after the speed gap is understood/fixed (quantized graph/CLS pooling path) or if LoCoMo-style retrieval is the primary target.",
+    "keep_default_e5": true,
+    "granite_opt_in": true
+  }
+}

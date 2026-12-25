@@ -252,6 +252,10 @@ binary SHA-256 and dataset SHA-256.
 | [`locomo-retrieval-v1.json`](reports/locomo-retrieval-v1.json) / [`.md`](reports/locomo-retrieval-v1.md) | 2026-12-22 | `openlore dev` / `87e3e13858bc5da7aedab61deb8210eed0e446c0207046d4f4fd91f13fd07a1c` | — (v1 rules, 1,536 questions) | 0.1340 | 0.2606 | 0.4241 | 0.2399 | 0.2737 |
 | [`locomo-retrieval-v2.json`](reports/locomo-retrieval-v2.json) / [`.md`](reports/locomo-retrieval-v2.md) | 2026-12-22 | `openlore dev` / `0b75c8d69608bc4263128af903234d55115d4287f71f9c3b6eac0d1f87396df8` | 457 (29.85%) / 662 (43.24%) / 877 (57.28%) | 0.1340 | 0.2606 | 0.4241 | 0.2399 | 0.2737 |
 | [`locomo-retrieval-engram-v2.json`](reports/locomo-retrieval-engram-v2.json) / [`.md`](reports/locomo-retrieval-engram-v2.md) | 2026-12-23 | Engram `v3.9.0` / `fa02585f0b173d6d0670ee436cc37cd1d439dca647bc369e236a25276fe1cdc3` (external adapter) | 613 (40.04%) / 736 (48.07%) / 792 (51.73%) | 0.2524 | 0.3814 | 0.5061 | 0.3650 | 0.3841 |
+| [`locomo-retrieval-v2-embedding-e5-small.json`](reports/locomo-retrieval-v2-embedding-e5-small.json) / [`.md`](reports/locomo-retrieval-v2-embedding-e5-small.md) | 2026-12-24 | `openlore dev` / `002ce9b25d366dfe5087e7b6dff66d08fab47aaebd4b0e4b1660eff72e4aab2c` | 457 (29.85%) / 662 (43.24%) / 877 (57.28%) | 0.1340 | 0.2606 | 0.4241 | 0.2399 | 0.2737 |
+| [`locomo-retrieval-v2-embedding-granite-97m-r2.json`](reports/locomo-retrieval-v2-embedding-granite-97m-r2.json) / [`.md`](reports/locomo-retrieval-v2-embedding-granite-97m-r2.md) | 2026-12-24 | `openlore dev` / `002ce9b25d366dfe5087e7b6dff66d08fab47aaebd4b0e4b1660eff72e4aab2c` | 539 (35.21%) / 717 (46.83%) / 911 (59.50%) | 0.1837 | 0.3140 | 0.4807 | 0.2994 | 0.3300 |
+| [`locomo-retrieval-v3-embedding-e5-small.json`](reports/locomo-retrieval-v3-embedding-e5-small.json) / [`.md`](reports/locomo-retrieval-v3-embedding-e5-small.md) | 2026-12-24 | `openlore dev` / `98b95c2ef6a4f3f9b9ce72e1132c4ab6bc005a4ca0d3d3349e285705b1fecdd8` (v3 scratch build) | 567 (37.03%) / 767 (50.10%) / 1021 (66.69%) | 0.1347 | 0.3117 | 0.5114 | 0.2702 | 0.3166 |
+| [`locomo-retrieval-v3-embedding-granite-97m-r2.json`](reports/locomo-retrieval-v3-embedding-granite-97m-r2.json) / [`.md`](reports/locomo-retrieval-v3-embedding-granite-97m-r2.md) | 2026-12-24 | `openlore dev` / `98b95c2ef6a4f3f9b9ce72e1132c4ab6bc005a4ca0d3d3349e285705b1fecdd8` (v3 scratch build) | 632 (41.28%) / 825 (53.89%) / 1055 (68.91%) | 0.1782 | 0.3716 | 0.5567 | 0.3242 | 0.3655 |
 
 v1 baseline details: 10 conversations, 5,882 turns ingested, 1,536/1,540
 questions scored (4 excluded), 4 unresolved evidence tokens; runtime 1258.82 s
@@ -259,6 +263,23 @@ on linux/amd64 with `GOMAXPROCS=2`; `memory_search` latency mean 108.652 ms,
 p50 105.651 ms, p95 145.336 ms.
 
 v2 details: 10 conversations, 5,882 turns ingested, 1,531/1,540 complete-evidence questions scored (9 excluded: 4 empty evidence, 5 unresolved raw tokens), 1,536 ranking questions scored; runtime 2460.06 s on linux/amd64 with `GOMAXPROCS=2`; `memory_search` latency mean 248.725 ms, p50 177.111 ms, p95 604.586 ms; exact Qwen3-0.6B tokenizer (`tokenizer.json` sha256 `aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4`); complete evidence overall five 457 (29.85%), short 662 (43.24%), long 877 (57.28%); ranking metrics match the v1 baseline exactly.
+
+## Embedding comparison runs
+
+Retrieval-only comparison of the default `intfloat/multilingual-e5-small`
+against `ibm-granite/granite-embedding-97m-multilingual-r2` on LoCoMo v2,
+LoCoMo v3 (scratch build from `b4213d1` with the model-selection commits), and
+the Spanish v1.1 evals. Full artifacts, resources, quality tables, caveats and
+recommendation: [`reports/embedding-granite-97m-vs-e5-small.md`](reports/embedding-granite-97m-vs-e5-small.md)
+(+ [JSON](reports/embedding-granite-97m-vs-e5-small.json)).
+
+- The e5 controls reproduce the committed baselines exactly: v2 457/662/877
+  and v3 567/767/1021 (plus matching ranking metrics and counts).
+- Granite improves LoCoMo complete-evidence hits (v2 539/717/911, v3
+  632/825/1055) with much lower peak RSS and smaller ONNX/disk footprint, but
+  is ~4.3–5.4x slower and regresses on the v1.1 Spanish eval.
+- Recommendation: keep `intfloat/multilingual-e5-small` as the default model;
+  use granite as an opt-in via `--model` for LoCoMo/long-conversation retrieval.
 
 ## Engram comparison run
 
