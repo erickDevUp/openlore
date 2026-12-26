@@ -4,7 +4,7 @@
     "generated_at": "2026-12-26T16:15:19Z",
     "openlore_commit": "b5a3402fbde5d1dfb10d84958e8108900d1f99f5",
     "openlore_dirty": false,
-    "run_id": "evals@v3-20261226T161519Z-b5a3402",
+    "run_id": "evals@v3-20261226T1615Z-b5a3402",
     "model": {
       "name": "ibm-granite/granite-embedding-97m-multilingual-r2",
       "dim": 384,

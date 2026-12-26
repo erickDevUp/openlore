@@ -151,8 +151,8 @@ These are fixed before observing the dry-run and are not tuned after freezing:
 - Determinism: 2 repeats, `identical: true`, zero diffs; both repeat metric
   digests `942810e8900aa50f41b5c00e68b2626993dd6553d3c9743e6c9b82e022fab997`
 - Committed report (source of the numbers below):
-  `internal/evals/reports/evals-v3/evals@v3-20261226T161519Z-b5a3402.{json,md}`
-  (run-id `evals@v3-20261226T161519Z-b5a3402`; measured JSON kept as-is with
+  `internal/evals/reports/evals-v3/evals@v3-20261226T1615Z-b5a3402.{json,md}`
+  (run-id `evals@v3-20261226T1615Z-b5a3402`; measured JSON kept as-is with
   honest metadata, Markdown re-rendered with the corrected v3 legend; HISTORY
   row in `internal/evals/reports/evals-v3/HISTORY.md`).
 
