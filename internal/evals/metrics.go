@@ -1,8 +1,11 @@
 package evals
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"math"
 	"sort"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -114,8 +117,8 @@ func intersects(a, b []string) bool {
 	return false
 }
 
-// ContextTokens estimates the delivered context size as ceil(total runes / 4)
-// across the returned top-k texts.
+// ContextTokens estimates the delivered tokens as chars/4, i.e.
+// ceil(total runes / 4), across the returned top-k texts.
 func ContextTokens(texts []string) int {
 	runes := 0
 	for _, text := range texts {
@@ -157,7 +160,15 @@ type CaseResult struct {
 	Ranking       *RankingScore
 	LatencyMs     float64
 	ContextTokens int
-	Leaked        bool
+	// NoiseAt10 counts top-10 returned items that match no expected ref (ranking cases only).
+	NoiseAt10 int
+	// ReturnedDigest hashes the ordered returned identity sets for determinism checks.
+	ReturnedDigest string
+	// memory_get_context budget assertion (efficiency-context cases).
+	ContextBudgetChecked   bool
+	ContextBudgetTokens    int
+	ContextBudgetViolation bool
+	Leaked                 bool
 	// V2 additive per-case outcomes.
 	Set                  string
 	ExpectEmpty          bool
@@ -175,19 +186,24 @@ type CaseResult struct {
 
 // Metrics is the aggregate payload for a group of cases.
 type Metrics struct {
-	Cases             int     `json:"cases"`
-	RankingCases      int     `json:"ranking_cases"`
-	OutOfCorpusCases  int     `json:"out_of_corpus_cases"`
-	RecallAt1         float64 `json:"recall_at_1"`
-	RecallAt3         float64 `json:"recall_at_3"`
-	RecallAt10        float64 `json:"recall_at_10"`
-	MRR               float64 `json:"mrr"`
-	NDCGAt10          float64 `json:"ndcg_at_10"`
-	Leaks             int     `json:"leaks"`
-	LatencyMsP50      float64 `json:"latency_ms_p50"`
-	LatencyMsP95      float64 `json:"latency_ms_p95"`
-	ContextTokensMean float64 `json:"context_tokens_mean"`
-	ContextTokensP50  float64 `json:"context_tokens_p50"`
+	Cases                   int     `json:"cases"`
+	RankingCases            int     `json:"ranking_cases"`
+	OutOfCorpusCases        int     `json:"out_of_corpus_cases"`
+	RecallAt1               float64 `json:"recall_at_1"`
+	RecallAt3               float64 `json:"recall_at_3"`
+	RecallAt10              float64 `json:"recall_at_10"`
+	MRR                     float64 `json:"mrr"`
+	NDCGAt10                float64 `json:"ndcg_at_10"`
+	Leaks                   int     `json:"leaks"`
+	LatencyMsP50            float64 `json:"latency_ms_p50"`
+	LatencyMsP95            float64 `json:"latency_ms_p95"`
+	ContextTokensMean       float64 `json:"context_tokens_mean"`
+	ContextTokensP50        float64 `json:"context_tokens_p50"`
+	ContextTokensP95        float64 `json:"context_tokens_p95"`
+	NoiseAt10Sum            int     `json:"noise_at_10_sum"`
+	NoiseAt10Mean           float64 `json:"noise_at_10_mean"`
+	ContextBudgetCases      int     `json:"context_budget_cases"`
+	ContextBudgetViolations int     `json:"context_budget_violations"`
 	// V2 additive counters and accuracy metrics.
 	ExpectEmptyCases     int     `json:"expect_empty_cases"`
 	ExpiredOrFutureLeaks int     `json:"expired_or_future_leaks"`
@@ -211,6 +227,7 @@ func Aggregate(results []CaseResult) Metrics {
 	latencies := make([]float64, 0, len(results))
 	contexts := make([]float64, 0, len(results))
 	var contextSum float64
+	noiseCases := 0
 	for _, r := range results {
 		if r.OutOfCorpus {
 			m.OutOfCorpusCases++
@@ -253,6 +270,16 @@ func Aggregate(results []CaseResult) Metrics {
 				m.ExpectedFailObserved++
 			}
 		}
+		if r.Ranking != nil {
+			noiseCases++
+			m.NoiseAt10Sum += r.NoiseAt10
+		}
+		if r.ContextBudgetChecked {
+			m.ContextBudgetCases++
+			if r.ContextBudgetViolation {
+				m.ContextBudgetViolations++
+			}
+		}
 		latencies = append(latencies, r.LatencyMs)
 		contexts = append(contexts, float64(r.ContextTokens))
 		contextSum += float64(r.ContextTokens)
@@ -273,6 +300,10 @@ func Aggregate(results []CaseResult) Metrics {
 		m.ContextTokensMean = contextSum / float64(m.Cases)
 	}
 	m.ContextTokensP50 = PercentileNearestRank(contexts, 50)
+	m.ContextTokensP95 = PercentileNearestRank(contexts, 95)
+	if noiseCases > 0 {
+		m.NoiseAt10Mean = float64(m.NoiseAt10Sum) / float64(noiseCases)
+	}
 	return m
 }
 
@@ -342,6 +373,87 @@ func AggregateSystem(results []CaseResult) SystemReport {
 	}
 	report.CrossLingual = Aggregate(cross)
 	return report
+}
+
+// returnedDigest hashes ordered returned identity sets so repeat runs can
+// compare exact returned IDs without storing full payloads.
+func returnedDigest(returned [][]string) string {
+	return returnedDigestWithLabels(returned, nil)
+}
+
+// returnedDigestWithLabels hashes returned identity sets using stable symbolic
+// labels instead of runtime ULIDs (which are regenerated every repeat).
+func returnedDigestWithLabels(returned [][]string, labels map[string]string) string {
+	if len(returned) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	for i, ids := range returned {
+		if i > 0 {
+			b.WriteByte(0x1e)
+		}
+		for j, id := range ids {
+			if j > 0 {
+				b.WriteByte(0x1f)
+			}
+			if label, ok := labels[id]; ok {
+				b.WriteString(label)
+			} else {
+				b.WriteString(id)
+			}
+		}
+	}
+	sum := sha256.Sum256([]byte(b.String()))
+	return hex.EncodeToString(sum[:])
+}
+
+func seedIDLabels(banks ...map[string]*resolvedSeed) map[string]string {
+	labels := make(map[string]string)
+	for i, refs := range banks {
+		prefix := ""
+		if i > 0 {
+			prefix = "forbidden:"
+		}
+		for ref, resolved := range refs {
+			if resolved == nil {
+				continue
+			}
+			if resolved.primaryID != "" {
+				labels[resolved.primaryID] = prefix + ref
+			}
+			if resolved.sourceEventID != "" {
+				labels[resolved.sourceEventID] = prefix + ref + "#event"
+			}
+			for heading, ids := range resolved.headingIDs {
+				for _, id := range ids {
+					labels[id] = prefix + ref + "#" + heading
+				}
+			}
+		}
+	}
+	return labels
+}
+
+// NoiseAt10 counts returned items within top-k that match no expected ref.
+func NoiseAt10(expected, returned [][]string) int {
+	limit := len(returned)
+	if limit > TopK {
+		limit = TopK
+	}
+	noise := 0
+	for i := 0; i < limit; i++ {
+		relevant := false
+		for _, exp := range expected {
+			if intersects(exp, returned[i]) {
+				relevant = true
+				break
+			}
+		}
+		if !relevant {
+			noise++
+		}
+	}
+	return noise
 }
 
 // detectLeak reports whether any returned identity belongs to the forbidden

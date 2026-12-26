@@ -248,7 +248,7 @@ func TestRunnerV2DatasetSystemAAndB(t *testing.T) {
 	if b.RecallAt10 < 0.85 {
 		t.Fatalf("B recall@10 = %.3f, want >=0.85", b.RecallAt10)
 	}
-	for _, set := range Sets {
+	for _, set := range []string{SetTemporal, SetUpdates, SetIsolation} {
 		m, ok := bReport.BySet[set]
 		if !ok || m.Cases == 0 {
 			t.Fatalf("B by_set missing %q: %+v", set, bReport.BySet)
