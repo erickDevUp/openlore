@@ -58,8 +58,8 @@ cannot express `supersedes_id`/`status`; retrieval and the negative control
 run through the installed binary over MCP stdio. LME(S\*) ingest and search
 both run through the binary over MCP stdio.
 
-- Report: `internal/bench/memoryagentbench/reports/memoryagentbench-fc.json/.md`
-- Report: `internal/bench/memoryagentbench/reports/memoryagentbench-lme.json/.md`
+- Report: `internal/bench/memoryagentbench/reports/fc.json` / `.md`
+- Report: `internal/bench/memoryagentbench/reports/lme.json` / `.md`
 
 ## Commands
 
