@@ -122,6 +122,29 @@ Owner decisions: Missy | AI Evals D1–D7 (2026-12-26); see
 - Noise floor: two repeats on same commit/dataset; deterministic quality
   metrics expected identical (0 pp); any observed difference is reported.
 
+## D3 published-baseline reproduction attempt and cost
+
+The optional D3 reader-LLM reproduction was evaluated before final runs and
+not attempted because the remaining provider budget cannot cover even one
+official-protocol pass:
+
+- OpenRouter key check (`GET https://openrouter.ai/api/v1/key`, 2026-12-26):
+  key limit US$1.00, already spent US$0.030375, remaining **US$0.969625**.
+- `openai/gpt-4o-mini` pricing returned by `/api/v1/models`: US$0.15 per
+  million input tokens, US$0.60 per million output tokens.
+- Lower-bound reader input for the official long-context protocol using the
+  pinned parquet `context` fields (chars/4 token estimate, excluding prompts,
+  answers and judge calls):
+  - LME(S*) 300 questions x ~407k context tokens (~1.6M chars / 4) =
+    **~122.1M input tokens** = **~US$18.32** at gpt-4o-mini input pricing.
+  - FactConsolidation SH/MH x 6k/32k 400 questions x per-row context
+    (6,539 or 34,141 tokens) = **~8.136M input tokens** = **~US$1.22** at
+    gpt-4o-mini input pricing.
+- Both official-protocol lower bounds exceed the remaining US$0.969625 key
+  limit (and the RAG/reader and judge protocols add more). D3 spend for this
+  audition is therefore **US$0** and no published MemoryAgentBench baseline
+  was reproduced; all reported numbers are retrieval-only, non-official.
+
 ## Broken-build patches (scratch copies, never committed)
 
 Scratch engine trees at `/tmp/opencode/memoryagentbench-broken/{lme-recency,fc-supersession}`
