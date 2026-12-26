@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"openlore/internal/features/banks"
+	"openlore/internal/features/memory"
 	"openlore/internal/features/tags"
 )
 
@@ -22,6 +24,9 @@ const (
 	CategoryProcedencia       = "procedencia"
 	CategoryAislamiento       = "aislamiento"
 	CategoryKB                = "kb"
+	SetTemporal               = "temporal"
+	SetUpdates                = "updates"
+	SetIsolation              = "isolation"
 	TargetMemory              = "memory"
 	TargetKB                  = "kb"
 	SeedTypeMemory            = "memory"
@@ -45,6 +50,9 @@ var Categories = []string{
 	CategoryKB,
 }
 
+// Sets is the fixed V2 grouping order used by reports.
+var Sets = []string{SetTemporal, SetUpdates, SetIsolation}
+
 // Case is one measurable JSONL evaluation case.
 type Case struct {
 	ID           string            `json:"id"`
@@ -62,6 +70,17 @@ type Case struct {
 	Contains     []string          `json:"contains,omitempty"`
 	Equals       []string          `json:"equals,omitempty"`
 	OutOfCorpus  bool              `json:"out_of_corpus,omitempty"`
+	// V2 additive fields: set grouping, historical query instant, and
+	// structured expectations for validity, supersession, scope and abstention.
+	Set                  string   `json:"set,omitempty"`
+	AsOf                 string   `json:"as_of,omitempty"`
+	ForbidRefs           []string `json:"forbid_refs,omitempty"`
+	ExpectEmpty          bool     `json:"expect_empty,omitempty"`
+	ChainRef             string   `json:"chain_ref,omitempty"`
+	ExpectChain          []string `json:"expect_chain,omitempty"`
+	ExpectContextLineage bool     `json:"expect_context_lineage,omitempty"`
+	ExpectedFail         bool     `json:"expected_fail,omitempty"`
+	ExpectedFailReason   string   `json:"expected_fail_reason,omitempty"`
 }
 
 // SeedSet holds the main records seeded into the case bank and the records
@@ -80,6 +99,11 @@ type SeedRecord struct {
 	Source  string            `json:"source,omitempty"`
 	Title   string            `json:"title,omitempty"`
 	Tags    map[string]string `json:"tags,omitempty"`
+	// V2 additive validity/provenance fields (memory seeds only).
+	ValidFrom     string `json:"valid_from,omitempty"`
+	ValidUntil    string `json:"valid_until,omitempty"`
+	SupersedesRef string `json:"supersedes_ref,omitempty"`
+	Status        string `json:"status,omitempty"`
 }
 
 // IsCrossLingual reports whether the case declares different query and
@@ -147,6 +171,9 @@ func validateCase(c Case) error {
 	if !isCategory(c.Category) {
 		return fmt.Errorf("category %q is not one of %v", c.Category, Categories)
 	}
+	if c.Set != "" && !isSet(c.Set) {
+		return fmt.Errorf("set %q is not one of %v", c.Set, Sets)
+	}
 	if strings.TrimSpace(c.Lang) == "" {
 		return errors.New("lang must be non-empty")
 	}
@@ -162,6 +189,15 @@ func validateCase(c Case) error {
 	if strings.TrimSpace(c.Query) == "" {
 		return errors.New("query must be non-empty")
 	}
+	if c.AsOf != "" {
+		if c.Target != TargetMemory {
+			return errors.New("as_of is only supported for target memory")
+		}
+		t, err := time.Parse(time.RFC3339, c.AsOf)
+		if err != nil || t.IsZero() {
+			return fmt.Errorf("as_of %q must be a non-zero RFC3339 timestamp", c.AsOf)
+		}
+	}
 	if len(c.Seed.Main) == 0 {
 		return errors.New("seed.main must not be empty")
 	}
@@ -176,14 +212,22 @@ func validateCase(c Case) error {
 	if err != nil {
 		return err
 	}
+	if c.OutOfCorpus && c.ExpectEmpty {
+		return errors.New("out_of_corpus and expect_empty are mutually exclusive")
+	}
 	if c.OutOfCorpus {
 		if len(c.ExpectedIDs) != 0 {
 			return errors.New("out_of_corpus case must have empty expected_ids")
 		}
+	} else if c.ExpectEmpty {
+		if len(c.ExpectedIDs) != 0 {
+			return errors.New("expect_empty case must have empty expected_ids")
+		}
 	} else if len(c.ExpectedIDs) == 0 {
-		return errors.New("expected_ids must be non-empty unless out_of_corpus is true")
+		return errors.New("expected_ids must be non-empty unless out_of_corpus or expect_empty is true")
 	}
 	seenExpected := map[string]bool{}
+	expectedBases := map[string]bool{}
 	for _, ref := range c.ExpectedIDs {
 		if seenExpected[ref] {
 			return fmt.Errorf("expected_ids contains duplicate ref %q", ref)
@@ -191,6 +235,9 @@ func validateCase(c Case) error {
 		seenExpected[ref] = true
 		if err := validateRefAgainstBank(ref, mainRefs); err != nil {
 			return fmt.Errorf("expected_ids ref %q: %w", ref, err)
+		}
+		if base, _, _, err := splitRef(ref); err == nil {
+			expectedBases[base] = true
 		}
 	}
 	if len(c.ForbiddenIDs) == 0 {
@@ -205,6 +252,86 @@ func validateCase(c Case) error {
 		if err := validateRefAgainstBank(ref, forbidRefs); err != nil {
 			return fmt.Errorf("forbidden_ids ref %q: %w", ref, err)
 		}
+	}
+	seenForbidRef := map[string]bool{}
+	for _, ref := range c.ForbidRefs {
+		if seenForbidRef[ref] {
+			return fmt.Errorf("forbid_refs contains duplicate ref %q", ref)
+		}
+		seenForbidRef[ref] = true
+		base, _, hasHeading, err := splitRef(ref)
+		if err != nil {
+			return fmt.Errorf("forbid_refs ref %q: %w", ref, err)
+		}
+		if hasHeading {
+			return fmt.Errorf("forbid_refs ref %q must not contain '#'", ref)
+		}
+		rec, ok := mainRefs[base]
+		if !ok {
+			return fmt.Errorf("forbid_refs ref %q: base ref %q not found in seed.main", ref, base)
+		}
+		if rec.Type != SeedTypeMemory {
+			return fmt.Errorf("forbid_refs ref %q must reference a memory seed (type %q)", ref, rec.Type)
+		}
+		if expectedBases[base] {
+			return fmt.Errorf("forbid_refs ref %q overlaps expected_ids", ref)
+		}
+	}
+	if c.ChainRef != "" || len(c.ExpectChain) > 0 {
+		if c.ChainRef == "" || len(c.ExpectChain) == 0 {
+			return errors.New("chain_ref and expect_chain must be provided together and non-empty")
+		}
+		if c.Target != TargetMemory {
+			return errors.New("chain_ref/expect_chain are only supported for target memory")
+		}
+		base, _, hasHeading, err := splitRef(c.ChainRef)
+		if err != nil {
+			return fmt.Errorf("chain_ref %q: %w", c.ChainRef, err)
+		}
+		if hasHeading {
+			return fmt.Errorf("chain_ref %q must not contain '#'", c.ChainRef)
+		}
+		rec, ok := mainRefs[base]
+		if !ok {
+			return fmt.Errorf("chain_ref %q: base ref not found in seed.main", c.ChainRef)
+		}
+		if rec.Type != SeedTypeMemory {
+			return fmt.Errorf("chain_ref %q must reference a memory seed (type %q)", c.ChainRef, rec.Type)
+		}
+		declared, err := declaredSupersedesChain(c.Seed.Main, base)
+		if err != nil {
+			return fmt.Errorf("chain_ref %q: %w", c.ChainRef, err)
+		}
+		seenChain := map[string]bool{}
+		for _, ref := range c.ExpectChain {
+			if seenChain[ref] {
+				return fmt.Errorf("expect_chain contains duplicate ref %q", ref)
+			}
+			seenChain[ref] = true
+			rbase, _, rheading, err := splitRef(ref)
+			if err != nil {
+				return fmt.Errorf("expect_chain ref %q: %w", ref, err)
+			}
+			if rheading {
+				return fmt.Errorf("expect_chain ref %q must not contain '#'", ref)
+			}
+			rrec, ok := mainRefs[rbase]
+			if !ok {
+				return fmt.Errorf("expect_chain ref %q: base ref not found in seed.main", ref)
+			}
+			if rrec.Type != SeedTypeMemory {
+				return fmt.Errorf("expect_chain ref %q must reference a memory seed (type %q)", ref, rrec.Type)
+			}
+		}
+		if strings.Join(c.ExpectChain, "\x00") != strings.Join(declared, "\x00") {
+			return fmt.Errorf("expect_chain %v does not match declared supersedes chain %v for ref %q", c.ExpectChain, declared, c.ChainRef)
+		}
+	}
+	if c.ExpectContextLineage && c.ChainRef == "" {
+		return errors.New("expect_context_lineage requires chain_ref and expect_chain")
+	}
+	if c.ExpectedFail && strings.TrimSpace(c.ExpectedFailReason) == "" {
+		return errors.New("expected_fail requires a non-empty expected_fail_reason")
 	}
 	if err := validateTags("tags", c.Tags); err != nil {
 		return err
@@ -222,6 +349,42 @@ func validateCase(c Case) error {
 	return nil
 }
 
+func isSet(set string) bool {
+	for _, s := range Sets {
+		if s == set {
+			return true
+		}
+	}
+	return false
+}
+
+// declaredSupersedesChain returns the ancestor refs of chainRef reached through
+// supersedes_ref links, oldest to newest (excluding chainRef itself).
+func declaredSupersedesChain(records []SeedRecord, chainRef string) ([]string, error) {
+	byRef := make(map[string]SeedRecord, len(records))
+	for _, rec := range records {
+		byRef[rec.Ref] = rec
+	}
+	chain := make([]string, 0)
+	seen := map[string]bool{chainRef: true}
+	current := byRef[chainRef]
+	for current.SupersedesRef != "" {
+		next, ok := byRef[current.SupersedesRef]
+		if !ok {
+			return nil, fmt.Errorf("supersedes_ref %q not found", current.SupersedesRef)
+		}
+		if seen[next.Ref] {
+			return nil, fmt.Errorf("supersedes_ref cycle at %q", next.Ref)
+		}
+		seen[next.Ref] = true
+		chain = append(chain, next.Ref)
+		current = next
+	}
+	for i, j := 0, len(chain)-1; i < j; i, j = i+1, j-1 {
+		chain[i], chain[j] = chain[j], chain[i]
+	}
+	return chain, nil
+}
 func isCategory(category string) bool {
 	for _, c := range Categories {
 		if c == category {
@@ -252,14 +415,57 @@ func validateSeedBank(name string, records []SeedRecord) (map[string]SeedRecord,
 		if err := validateTags(fmt.Sprintf("%s ref %q tags", where, rec.Ref), rec.Tags); err != nil {
 			return nil, err
 		}
+		hasValidity := rec.ValidFrom != "" || rec.ValidUntil != "" || rec.SupersedesRef != "" || rec.Status != ""
 		switch rec.Type {
 		case SeedTypeMemory:
 			if strings.TrimSpace(rec.Kind) == "" {
 				return nil, fmt.Errorf("%s ref %q: memory seed requires non-empty kind", where, rec.Ref)
 			}
+			if rec.ValidFrom != "" {
+				if _, err := parseSeedTime(rec.ValidFrom); err != nil {
+					return nil, fmt.Errorf("%s ref %q: valid_from %q: %w", where, rec.Ref, rec.ValidFrom, err)
+				}
+			}
+			if rec.ValidUntil != "" {
+				if _, err := parseSeedTime(rec.ValidUntil); err != nil {
+					return nil, fmt.Errorf("%s ref %q: valid_until %q: %w", where, rec.Ref, rec.ValidUntil, err)
+				}
+			}
+			if rec.ValidFrom != "" && rec.ValidUntil != "" {
+				from, _ := parseSeedTime(rec.ValidFrom)
+				until, _ := parseSeedTime(rec.ValidUntil)
+				if !from.Before(until) {
+					return nil, fmt.Errorf("%s ref %q: valid_from must be before valid_until", where, rec.Ref)
+				}
+			}
+			if rec.Status != "" && !memory.ValidStatus(rec.Status) {
+				return nil, fmt.Errorf("%s ref %q: invalid status %q", where, rec.Ref, rec.Status)
+			}
+			if rec.SupersedesRef != "" {
+				sbase, _, sheading, err := splitRef(rec.SupersedesRef)
+				if err != nil {
+					return nil, fmt.Errorf("%s ref %q: supersedes_ref %q: %w", where, rec.Ref, rec.SupersedesRef, err)
+				}
+				if sheading {
+					return nil, fmt.Errorf("%s ref %q: supersedes_ref %q must not contain '#'", where, rec.Ref, rec.SupersedesRef)
+				}
+				if sbase == base {
+					return nil, fmt.Errorf("%s ref %q: supersedes_ref must not reference itself", where, rec.Ref)
+				}
+				target, ok := refs[sbase]
+				if !ok {
+					return nil, fmt.Errorf("%s ref %q: supersedes_ref %q must reference an earlier memory seed in %s", where, rec.Ref, rec.SupersedesRef, name)
+				}
+				if target.Type != SeedTypeMemory {
+					return nil, fmt.Errorf("%s ref %q: supersedes_ref %q must reference a memory seed (type %q)", where, rec.Ref, rec.SupersedesRef, target.Type)
+				}
+			}
 		case SeedTypeEvent:
 			if rec.Kind != "" {
 				return nil, fmt.Errorf("%s ref %q: event seed must not set kind", where, rec.Ref)
+			}
+			if hasValidity {
+				return nil, fmt.Errorf("%s ref %q: event seed must not set validity or status fields", where, rec.Ref)
 			}
 		case SeedTypeDocument:
 			if strings.TrimSpace(rec.Source) == "" {
@@ -267,6 +473,9 @@ func validateSeedBank(name string, records []SeedRecord) (map[string]SeedRecord,
 			}
 			if rec.Kind != "" {
 				return nil, fmt.Errorf("%s ref %q: document seed must not set kind", where, rec.Ref)
+			}
+			if hasValidity {
+				return nil, fmt.Errorf("%s ref %q: document seed must not set validity or status fields", where, rec.Ref)
 			}
 			if strings.TrimSpace(rec.Title) != rec.Title {
 				return nil, fmt.Errorf("%s ref %q: title has surrounding whitespace", where, rec.Ref)
@@ -282,6 +491,14 @@ func validateSeedBank(name string, records []SeedRecord) (map[string]SeedRecord,
 		refs[base] = rec
 	}
 	return refs, nil
+}
+
+func parseSeedTime(raw string) (time.Time, error) {
+	t, err := time.Parse(time.RFC3339, raw)
+	if err != nil || t.IsZero() {
+		return time.Time{}, errors.New("must be a non-zero RFC3339 timestamp")
+	}
+	return t.UTC(), nil
 }
 
 func validateTags(where string, values map[string]string) error {

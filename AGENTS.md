@@ -63,8 +63,8 @@ cmd/openlore (CLI + MCP entrypoint)
 | `internal/infra/embeddings/` | Generic Hugot embedder driven by model descriptors (`hugot.go`) and deterministic fake for tests |
 | `internal/modelregistry/` | Supported embedding model descriptors (id, dims, pooling, prefixes, ONNX candidates, max tokens) |
 | `internal/evals/` | Eval runner/metrics/reports code, `README.md` |
-| `internal/evals/datasets/` | Committed eval datasets (`v1/`, `v1.1/`, `beauty-kb/`) |
-| `internal/evals/reports/` | Committed baseline reports (`v1-baseline.*`, `v1.1-baseline.*`) |
+| `internal/evals/datasets/` | Committed eval datasets (`v1/`, `v1.1/`, `v2/`, `beauty-kb/`) |
+| `internal/evals/reports/` | Committed baseline reports (`v1-baseline.*`, `v1.1-baseline.*`, `v2-baseline.*`) |
 | `internal/bench/locomo/` | LoCoMo harness code, `README.md`, `testdata/` |
 | `internal/bench/locomo/reports/` | Committed LoCoMo reports (`locomo-retrieval-v1.*`, `-v2.*`) |
 | `internal/bench/locomo/articles/` | Committed comparison article(s) |

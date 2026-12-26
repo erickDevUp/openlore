@@ -1,0 +1,23 @@
+{
+  "dataset": "openlore-evals-v2",
+  "version": "v2",
+  "runner": "openlore-evals",
+  "description": "Additive v2 evaluation sets for validity windows/as_of, supersession/lineage and scope/bank isolation.",
+  "files": [
+    {
+      "set": "temporal",
+      "path": "temporal.jsonl",
+      "cases": 25
+    },
+    {
+      "set": "updates",
+      "path": "updates.jsonl",
+      "cases": 25
+    },
+    {
+      "set": "isolation",
+      "path": "isolation.jsonl",
+      "cases": 21
+    }
+  ]
+}

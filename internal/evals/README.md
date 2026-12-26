@@ -24,12 +24,24 @@ server in the loop.
 - `internal/evals/datasets/v1/cases.jsonl` — **historical archive** of the original v1
   dataset (frozen, untouched). Its small memory/own-KB candidate pools made
   Recall@10 nearly trivial; keep it only for reproducing the v1 baseline.
+- `internal/evals/datasets/v2/` — additive **V2** suite (three small audit-friendly
+  JSONL files + `manifest.json`): `temporal.jsonl` (25 cases),
+  `updates.jsonl` (25 cases) and `isolation.jsonl` (21 cases); see "V2 datasets"
+  below. V1/V1.1 files and reports are untouched.
 - `internal/evals/datasets/beauty-kb/` — 10 Beauty knowledge documents adapted from
   `beauty-chat-agent`, with attribution in `ATTRIBUTION.md`.
 - `internal/evals/reports/v1.1-baseline.json` and `internal/evals/reports/v1.1-baseline.md` —
   **current** real baseline run of systems A/B/C on v1.1 (produced with
   `intfloat/multilingual-e5-small` when it was the default; current default is
   `ibm-granite/granite-embedding-97m-multilingual-r2`, fp32 `onnx/model.onnx`).
+- `internal/evals/reports/v2-baseline.json` and `internal/evals/reports/v2-baseline.md` —
+  real A/B/C baseline on the additive V2 three-file suite (generated on
+  `erickdevup/evals-v2` after rebase onto `main` merge commit
+  `52c9182b6560fdc0152df810a9576c0691a60e8c`, which includes merged PR #1).
+- `internal/evals/reports/v2-query-writer-upstage-solar-mini-4-5-free.json` and
+  `internal/evals/reports/v2-query-writer-upstage-solar-mini-4-5-free.md` —
+  frozen query-writer override run (B and C) on the V2 suite using the 71
+  keywords in `internal/evals/testdata/v2-queries-upstage-solar-mini-4-5-free.json`.
 - `internal/evals/reports/v1-baseline.json` and `internal/evals/reports/v1-baseline.md` —
   **historical archive** of the v1 baseline (frozen, untouched).
 
@@ -174,6 +186,225 @@ pool >=11 memory seeds and KB ranking pool >10 chunks (for all 22 ranking KB
 cases, including Beauty). The expanded dataset is the current default; v1 stays
 frozen as an archive.
 
+## V2 datasets — temporal/as-of, supersession/lineage and isolation
+
+V2 is an additive extension of the same JSONL schema, runner and report
+formats; it does not modify `v1`/`v1.1` datasets or their committed reports.
+The runner accepts comma-separated files or a directory containing
+`manifest.json` (`-cases internal/evals/datasets/v2`).
+
+Composition (`internal/evals/datasets/v2/manifest.json`):
+
+| Set file | Cases | Focus |
+| --- | --- | --- |
+| `temporal.jsonl` | 25 | validity windows `[valid_from, valid_until)`, `as_of`, default-active filtering, retracted/expired/future abstention (`expect_empty`) |
+| `updates.jsonl` | 25 | 2- and 3-hop `supersedes_ref` chains, `as_of` in the middle window, `supersedes_chain` lineage via `memory_read`, `memory_get_context` lineage, documented contradiction without chain (`expected_fail`) |
+| `isolation.jsonl` | 21 | forbidden-bank isolation as in v1.1 plus tag-scope isolation between agents/scopes in one bank and shared/transferred memory |
+| **Total** | **71** | 46 `es`, 25 `en`, 10 cross-lingual; 18 `expect_empty`, 25 `as_of`, 2 `expected_fail`, 13 lineage chains (2 context-lineage) |
+
+Additive case/seed fields (all optional, `omitempty`):
+
+- seed record (memory seeds only): `valid_from`, `valid_until` (RFC3339,
+  half-open `[valid_from, valid_until)` after the engine's PR #1 semantics),
+  `status` (`active`/`superseded`/`retracted`/`expired`, default `active`),
+  `supersedes_ref` (base ref of an earlier memory seed in the same bank).
+- case: `set` (`temporal`|`updates`|`isolation`), `as_of` (RFC3339; target
+  `memory` only), `forbid_refs` (refs in `seed.main` that must not return:
+  expired/future, superseded, or scope-excluded), `expect_empty` (abstention:
+  any returned item is a leak; `expected_ids` must be empty), `chain_ref` +
+  `expect_chain` (ordered ancestor refs oldest-to-newest asserted against
+  `memory_read`'s `supersedes_chain` with source events),
+  `expect_context_lineage` (also verify `memory_get_context` lineage has the
+  chain and source roles), `expected_fail` + `expected_fail_reason` (documented
+  known gap, not a gate).
+
+Seeding semantics: memory seeds with any V2 field are created through the
+repository contract `Store.InsertMemory` (status/valid_from/valid_until/
+supersedes_id) with a dedicated source event content
+`"seed provenance <ref>"` that does not match natural-language queries. Raw
+events are not subject to memory validity windows, so the distinct event text
+keeps validity/supersession assertions isolated to the memory branch. Seeds
+without V2 fields keep the exact V1.1 `Store.Remember` path. Tag-scope
+isolation uses the engine's existing exact tag filter; shared/transferred
+memory is seeded into the querying scope's main bank in each mirrored case.
+The engine has no per-agent ACL inside one bank beyond tag filters, so
+multi-agent/bank isolation is modeled with the forbidden bank and tag scope as
+the engine permits.
+
+Expected-fail known gap: two overlapping active memories with different
+`valid_from` and no `supersedes_ref` are both visible to the engine; the two
+`expected_fail` cases in `updates.jsonl` declare the desired convention (newest
+validity wins) and expect older `forbid_refs`, but the engine does not enforce
+that convention. `expected_fail_observed` reports the observed mismatch and is
+not a gate.
+
+V2 additive metrics (present in every metrics object; zero on v1/v1.1):
+
+- `expired_or_future_leaks` — `forbid_refs` whose validity window excludes the
+  query instant (or status retracted/expired) that appeared in top-k.
+- `superseded_leaks` — superseded `forbid_refs` that appeared in top-k.
+- `isolation_violations` — cases with forbidden-bank identities or
+  scope-excluded `forbid_refs` returned (gate: 0).
+- `abstention_leaks` — `expect_empty` cases that returned any item (gate: 0).
+- `as_of_cases` / `as_of_hits` / `as_of_accuracy` — scored over `as_of` cases
+  with expected refs: all expected refs matched within top-k with no forbidden
+  or forbid-ref leak.
+- `lineage_cases` / `lineage_chain_correct` — cases with `expect_chain` where
+  `memory_read` returned exactly the ordered ancestors with source events
+  (plus context lineage when `expect_context_lineage` is true).
+- `expected_fail_cases` / `expected_fail_observed` — documented known gap
+  counters (informational, not a gate).
+- `by_set` aggregation in every system report and metadata `by_set` counts.
+
+Run V2 baseline (single real model load, cached model, no download):
+
+```sh
+TMPDIR=/tmp/opencode OPENLORE_MODEL_CACHE=/tmp/opencode/openlore-models \
+  GOMAXPROCS=2 CGO_ENABLED=0 GOPROXY=off \
+  go run ./cmd/openlore-evals -cases internal/evals/datasets/v2 \
+  -out /tmp/opencode/v2-baseline-out -name v2-baseline \
+  -systems A,B,C -format json,md
+```
+
+### Baseline results (v2)
+
+Committed reports: `internal/evals/reports/v2-baseline.json` and
+`internal/evals/reports/v2-baseline.md` (generated by the runner, not
+hand-edited). Historical v1/v1.1 files and reports are untouched.
+
+- Date (UTC): `2026-12-24T18:15:55Z`
+- Worktree/branch: `erickdevup/evals-v2`, rebased onto `main` merge commit
+  `52c9182b6560fdc0152df810a9576c0691a60e8c` (parents `878e01f` + `21a1023`;
+  merged PR #1, tree identical to the previously tested head). The report
+  records the code commit `bf684a79219c9ecfa126b357ba2d30e6db37e51b`
+  (`dirty: false`) and the reports are committed right after it.
+- Model: `intfloat/multilingual-e5-small`, dim 384, file `onnx/model.onnx`
+- Dataset: three v2 JSONL files (71 cases), combined sha256
+  `eb5b8f09ced707d2cac828430ae020d98115f34734ea74b04a717008b876dbe3`
+- Runtime: 34.04 s with `GOMAXPROCS=2` and cached model (no download);
+  quality/gate metrics are identical to the pre-rebase baseline, latency and
+  runtime vary with host load
+
+| System | Cases | Ranking | R@1 | R@3 | R@10 | MRR | nDCG@10 | Leaks | Exp/fut leaks | Superseded leaks | Isolation violations | Abstention leaks | As-of hits/cases | Lineage correct | Expected-fail observed/cases |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A | 71 | 53 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0 | 0 | 0 | 0 | 0 | 0/18 | 0/13 | 0/2 |
+| B | 71 | 53 | 0.906 | 0.943 | 0.943 | 0.925 | 0.929 | 0 | 0 | 0 | 0 | 0 | 17/18 | 13/13 | 2/2 |
+| C | 71 | 53 | 0.962 | 1.000 | 1.000 | 0.981 | 0.986 | 0 | 0 | 0 | 0 | 0 | 18/18 | 13/13 | 2/2 |
+
+All hard gates are 0 for A/B/C: forbidden-bank isolation leaks, expired/future
+leaks, superseded leaks, isolation violations and abstention leaks. Lineage
+assertions pass 13/13 for B and C (including the two `expect_context_lineage`
+cases); A has no store and scores 0/13. The two `expected_fail` contradiction
+cases are observed 2/2 (the documented engine gap is real for both B and C: both
+overlapping active memories return; this is reported, not treated as a gate).
+Cross-lingual B recall is lower than C (0.625 vs 1.000 across the 8 ranking
+cross-lingual cases), consistent with lexical-only FTS5 on translated evidence.
+
+### Frozen query-writer override run (v2)
+
+New reports: `internal/evals/reports/v2-query-writer-upstage-solar-mini-4-5-free.json`
+and `.md` (systems B and C; not hand-edited). The baseline reports above were
+not regenerated.
+
+- Date (UTC): `2026-12-24T18:20:39Z`
+- Code commit recorded in report metadata: `bcf8035356f605cefd99446d598cc7526b168424`
+  (`dirty: false`); branch `erickdevup/evals-v2`
+- Dataset: three v2 JSONL files (71 cases), combined sha256
+  `eb5b8f09ced707d2cac828430ae020d98115f34734ea74b04a717008b876dbe3`
+- Frozen queries: `internal/evals/testdata/v2-queries-upstage-solar-mini-4-5-free.json`
+  sha256 `5db92bc158301991d29f4498fa1ac343f6222dc6e28483d5d93dada2063791da`,
+  71/71 exact case ids, 0 fallbacks
+- Generator: `kilo/upstage/solar-mini-4-5-free`, generated at
+  `2026-12-24T18:19:41Z` in 3 batches (30/30/11). Prompt adapted from the
+  query-writer base template (sha256
+  `6b9809e43961bb858a540cdd1845ad105d2f22d1b41533dbd4e9ad44333bfb2a`) only
+  for per-item `target_language` (`evidence_lang` if present, else `lang`) and
+  v2 ids; adapted prompt sha256
+  `32512ce9b6ef97a3a3fc9877b627cc2396d70798cf7700467c175d02503b05cf`.
+- Model: `intfloat/multilingual-e5-small`, dim 384, file `onnx/model.onnx`
+- Runtime: 16.41 s with `GOMAXPROCS=2` and cached model (no download); separate
+  run from the baseline, so latency/runtime differences reflect host load.
+
+Baseline (dataset queries) vs query-writer (frozen keywords), systems B and C:
+
+| System | Run | R@1 | R@3 | R@10 | MRR | nDCG@10 | Leaks | Exp/fut | Superseded | Isolation | Abstention | p50 ms | p95 ms | Context mean | As-of | Lineage | Expected-fail |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| B | baseline | 0.906 | 0.943 | 0.943 | 0.925 | 0.929 | 0 | 0 | 0 | 0 | 0 | 0.883 | 1.967 | 9.2 | 17/18 | 13/13 | 2/2 |
+| B | query-writer | 0.887 | 0.925 | 0.925 | 0.906 | 0.911 | 0 | 0 | 0 | 0 | 0 | 0.437 | 0.852 | 9.0 | 17/18 | 13/13 | 2/2 |
+| C | baseline | 0.962 | 1.000 | 1.000 | 0.981 | 0.986 | 0 | 0 | 0 | 0 | 0 | 142.857 | 273.860 | 9.8 | 18/18 | 13/13 | 2/2 |
+| C | query-writer | 0.962 | 1.000 | 1.000 | 0.981 | 0.986 | 0 | 0 | 0 | 0 | 0 | 74.285 | 143.435 | 9.8 | 18/18 | 13/13 | 2/2 |
+
+Metric/gate outcome vs baseline:
+
+- C is unchanged on every quality and gate metric; B drops one ranking case:
+  `v2-isolation-cross-06` goes from Recall@1/3/10 `1.000` to `0.000` because
+  its generated Spanish keywords (`contraseña producción pagos`) do not match
+  the English evidence, while C remains `1.000`. This is the only case that
+  changed against the baseline.
+- The three other B failures in the query-writer run are the same cases
+  already failing in the baseline: `v2-temporal-cross-07`,
+  `v2-temporal-cross-08` and `v2-updates-cross-20` (all `0.000` for B; C still
+  `1.000`). Cross-lingual B Recall@1/3/10 is `0.500` vs `0.625` at baseline;
+  C stays `1.000`.
+- All hard gates stay 0 for B and C (leaks, expired/future, superseded,
+  isolation, abstention); as-of accuracy (B 17/18, C 18/18), lineage 13/13 and
+  expected-fail 2/2 are unchanged.
+- The generator ignored the requested target language on 7 cross-lingual
+  cases: `v2-temporal-cross-07` (target en, Spanish keywords),
+  `v2-temporal-cross-08` (target es, English keywords), `v2-temporal-cross-24`
+  (target en, Spanish keywords), `v2-updates-cross-08` (target en, Spanish),
+  `v2-updates-cross-09` (target es, mixed English/Spanish),
+  `v2-updates-cross-20` (target en, Spanish) and `v2-isolation-cross-06`
+  (target en, Spanish). Only `v2-isolation-cross-06` regressed vs baseline; the
+  others kept their baseline metric outcomes. All 71 frozen queries satisfy
+  the 2–5 word / <=120 char / single-line rules; the generation was not retuned
+  after inspecting results.
+
+### Frozen query override (`-queries-json`)
+
+Optional additive flag `-queries-json <path>` (CLI) / `Config.QueriesJSONPath`
+(runner) replaces every case's evaluated `query` with a frozen JSON map before
+any system runs; `as_of`, tags, seeds and expectations stay from the dataset.
+The runner only reads the local JSON file (no LLM or network call).
+
+Frozen file shape (generated by a separate offline step):
+
+```json
+{
+  "generator": {
+    "model": "deepseek-v4.1-flash",
+    "prompt_sha256": "...",
+    "generated_at": "2026-12-24T00:00:00Z",
+    "fallback_count": 0,
+    "note": "..."
+  },
+  "queries": {"<case id>": "<keywords>", "...": "..."}
+}
+```
+
+Validation is strict: invalid JSON, unreadable files, a missing/non-object
+`queries`, empty query strings, any dataset case id without an override, or any
+unknown/extra case id fail before seeding/retrieval with a clear error naming
+the offending ids. `generator` is optional; when present, `generator.model` is
+recorded and other generator fields are ignored.
+
+With the flag:
+
+- JSON report `metadata` gains additive `query_mode: "frozen-json"` and
+  `queries_json: {"path", "sha256", "model"?}` (sha256 of the exact file bytes,
+  `model` omitted when absent).
+- Markdown report header adds a bullet warning that the evaluated queries are
+  **NOT** the dataset queries, with `query_mode`, file path, sha256 and
+  generator model; CLI stdout prints the same warning line.
+- Without the flag, none of these fields/lines appear and reports/metrics are
+  byte-compatible with the existing behavior (committed `v2-baseline.*` is not
+  regenerated).
+
+```
+openlore-evals -cases internal/evals/datasets/v2 -queries-json /path/frozen.json \
+  -out /tmp/opencode/v2-frozen -name v2-frozen -systems A,B,C -format json,md
+```
+
 ## Systems
 
 - **A — no memory**: baseline that runs no seeding/retrieval and returns empty
@@ -256,6 +487,7 @@ Flags and defaults:
 | `-model` | `ibm-granite/granite-embedding-97m-multilingual-r2` | Registered embedding model id for system C (`intfloat/multilingual-e5-small` remains selectable) |
 | `-model-cache` | `OPENLORE_MODEL_CACHE`, else user cache | Real embedder model cache dir |
 | `-format` | `json,md` | Comma-separated report formats (`json`, `md`) |
+| `-queries-json` | — (unset) | Optional frozen queries JSON overriding every case query (`query_mode=frozen-json`) |
 | `-h`, `--help` | — | Print usage |
 
 Outputs are `<out>/<name>.json` and/or `<out>/<name>.md`. The CLI exits non-zero
@@ -325,7 +557,8 @@ JSON (`schema_version: 1`):
   `openlore_dirty`, `model` (`name`, `dim`, `file`), `dataset` (`path`,
   `sha256`, `cases`, `by_origin`, `by_language`, `by_category`,
   `cross_lingual`, `out_of_corpus`), selected `systems` order, `retrieval`
-  (`top_k`, `context_tokens` shared by B/C main banks), `runtime_seconds`.
+  (`top_k`, `context_tokens` shared by B/C main banks), `runtime_seconds`;
+  optional `query_mode`/`queries_json` only when `-queries-json` is used.
   `openlore_dirty` checks tracked changes only (`git status --porcelain
   --untracked-files=no`), so unrelated untracked scratch files do not mark a run
   dirty. `model.file` is empty for runs without system C (A-only or B-only).
@@ -489,8 +722,19 @@ or network is used. Tests cover:
   calling the model loader, A never loading/storing, ref resolution and clear
   missing-ref/missing-heading errors, JSON + Markdown report writing with
   Recall@1/3/10 fields and columns;
-- CLI flag/help/defaults (v1.1 dataset and `v1.1-baseline` name) and a B-only
-  CLI run.
+- CLI flag/help/defaults (v1.1 dataset and `v1.1-baseline` name), a B-only
+  CLI run, and directory manifest / comma-separated multi-file `-cases`.
+- V2 dataset manifest/composition, V2 validation rules (as_of, validity
+  windows, statuses, supersedes refs, forbid refs, chain refs, expected_fail,
+  expect_empty), real B-only V2 run gates/lineage/as_of, fake-embedder A/B/C V2
+  fixture (including context lineage and expected-fail), and V2 aggregation.
+- Frozen query override parsing/validation (invalid JSON, missing/unknown/empty
+  ids, unreadable file), override applied to B and C queries, metadata
+  `query_mode`/`queries_json` with path/sha256/model, Markdown header warning,
+  and unchanged reports when the flag is absent; CLI help/run/invalid flag.
+- Frozen query-writer file validation: exact 71 v2 case ids, metadata
+  (model, prompt sha256, timestamp, zero fallbacks), 2–5 word/<=120 char query
+  rules, and consistency with `loadFrozenQueries`.
 
 ## Known limits
 

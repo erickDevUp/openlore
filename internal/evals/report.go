@@ -28,16 +28,29 @@ type ModelInfo struct {
 	File string `json:"file"`
 }
 
-// DatasetInfo describes the evaluated dataset file and its composition.
+// DatasetFileInfo identifies one dataset file in a multi-file run.
+type DatasetFileInfo struct {
+	Path   string `json:"path"`
+	SHA256 string `json:"sha256"`
+	Cases  int    `json:"cases"`
+}
+
+// DatasetInfo describes the evaluated dataset file(s) and their composition.
 type DatasetInfo struct {
-	Path         string         `json:"path"`
-	SHA256       string         `json:"sha256"`
-	Cases        int            `json:"cases"`
-	ByOrigin     map[string]int `json:"by_origin"`
-	ByLanguage   map[string]int `json:"by_language"`
-	ByCategory   map[string]int `json:"by_category"`
-	CrossLingual int            `json:"cross_lingual"`
-	OutOfCorpus  int            `json:"out_of_corpus"`
+	Path         string            `json:"path"`
+	SHA256       string            `json:"sha256"`
+	Cases        int               `json:"cases"`
+	ByOrigin     map[string]int    `json:"by_origin"`
+	ByLanguage   map[string]int    `json:"by_language"`
+	ByCategory   map[string]int    `json:"by_category"`
+	CrossLingual int               `json:"cross_lingual"`
+	OutOfCorpus  int               `json:"out_of_corpus"`
+	Files        []DatasetFileInfo `json:"files,omitempty"`
+	BySet        map[string]int    `json:"by_set,omitempty"`
+	AsOfCases    int               `json:"as_of_cases,omitempty"`
+	ExpectEmpty  int               `json:"expect_empty,omitempty"`
+	ExpectedFail int               `json:"expected_fail,omitempty"`
+	LineageCases int               `json:"lineage_cases,omitempty"`
 }
 
 // RetrievalConfig is the bank retrieval config shared by systems B and C.
@@ -48,14 +61,16 @@ type RetrievalConfig struct {
 
 // ReportMetadata is the reproducibility metadata attached to each report.
 type ReportMetadata struct {
-	GeneratedAt    string          `json:"generated_at"`
-	OpenLoreCommit string          `json:"openlore_commit"`
-	OpenLoreDirty  bool            `json:"openlore_dirty"`
-	Model          ModelInfo       `json:"model"`
-	Dataset        DatasetInfo     `json:"dataset"`
-	Systems        []string        `json:"systems"`
-	Retrieval      RetrievalConfig `json:"retrieval"`
-	RuntimeSeconds float64         `json:"runtime_seconds"`
+	GeneratedAt    string               `json:"generated_at"`
+	OpenLoreCommit string               `json:"openlore_commit"`
+	OpenLoreDirty  bool                 `json:"openlore_dirty"`
+	Model          ModelInfo            `json:"model"`
+	Dataset        DatasetInfo          `json:"dataset"`
+	QueryMode      string               `json:"query_mode,omitempty"`
+	QueriesJSON    *QueriesJSONMetadata `json:"queries_json,omitempty"`
+	Systems        []string             `json:"systems"`
+	Retrieval      RetrievalConfig      `json:"retrieval"`
+	RuntimeSeconds float64              `json:"runtime_seconds"`
 }
 
 // Report is the top-level JSON report payload.
@@ -65,23 +80,44 @@ type Report struct {
 	Systems       map[string]SystemReport `json:"systems"`
 }
 
-func buildDatasetInfo(path string, cases []Case) (DatasetInfo, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return DatasetInfo{}, fmt.Errorf("evals: open dataset for sha256: %w", err)
-	}
-	defer f.Close()
+func buildDatasetInfo(paths []string, cases []Case) (DatasetInfo, error) {
 	hash := sha256.New()
-	if _, err := io.Copy(hash, f); err != nil {
-		return DatasetInfo{}, fmt.Errorf("evals: hash dataset: %w", err)
+	var files []DatasetFileInfo
+	for _, path := range paths {
+		f, err := os.Open(path)
+		if err != nil {
+			return DatasetInfo{}, fmt.Errorf("evals: open dataset for sha256: %w", err)
+		}
+		fileHash := sha256.New()
+		_, copyErr := io.Copy(io.MultiWriter(hash, fileHash), f)
+		f.Close()
+		if copyErr != nil {
+			return DatasetInfo{}, fmt.Errorf("evals: hash dataset: %w", copyErr)
+		}
+		if len(paths) > 1 {
+			files = append(files, DatasetFileInfo{
+				Path:   filepath.ToSlash(path),
+				SHA256: hex.EncodeToString(fileHash.Sum(nil)),
+			})
+		}
 	}
 	info := DatasetInfo{
-		Path:       filepath.ToSlash(path),
+		Path:       filepath.ToSlash(strings.Join(paths, ",")),
 		SHA256:     hex.EncodeToString(hash.Sum(nil)),
 		Cases:      len(cases),
 		ByOrigin:   make(map[string]int),
 		ByLanguage: make(map[string]int),
 		ByCategory: make(map[string]int),
+	}
+	if len(files) > 0 {
+		for i, path := range paths {
+			loaded, err := LoadCases(path)
+			if err != nil {
+				return DatasetInfo{}, err
+			}
+			files[i].Cases = len(loaded)
+		}
+		info.Files = files
 	}
 	for _, c := range cases {
 		info.ByOrigin[c.OriginValue()]++
@@ -92,6 +128,24 @@ func buildDatasetInfo(path string, cases []Case) (DatasetInfo, error) {
 		}
 		if c.OutOfCorpus {
 			info.OutOfCorpus++
+		}
+		if c.Set != "" {
+			if info.BySet == nil {
+				info.BySet = make(map[string]int)
+			}
+			info.BySet[c.Set]++
+		}
+		if c.AsOf != "" {
+			info.AsOfCases++
+		}
+		if c.ExpectEmpty {
+			info.ExpectEmpty++
+		}
+		if c.ExpectedFail {
+			info.ExpectedFail++
+		}
+		if c.ChainRef != "" {
+			info.LineageCases++
 		}
 	}
 	return info, nil
@@ -126,7 +180,12 @@ func MarshalJSON(report *Report) ([]byte, error) {
 func RenderMarkdown(report *Report) string {
 	var b strings.Builder
 	meta := report.Metadata
-	b.WriteString("# OpenLore V1 evals — retrieval-only\n\n")
+	v2 := isV2Report(report)
+	if v2 {
+		b.WriteString("# OpenLore evals v2 — temporal, lineage & isolation\n\n")
+	} else {
+		b.WriteString("# OpenLore V1 evals — retrieval-only\n\n")
+	}
 	fmt.Fprintf(&b, "- Generated (UTC): `%s`\n", meta.GeneratedAt)
 	fmt.Fprintf(&b, "- OpenLore commit: `%s` (dirty: %t)\n", meta.OpenLoreCommit, meta.OpenLoreDirty)
 	if meta.Model.File != "" {
@@ -135,12 +194,41 @@ func RenderMarkdown(report *Report) string {
 		fmt.Fprintf(&b, "- Model: `%s` (dim %d, file: n/a)\n", meta.Model.Name, meta.Model.Dim)
 	}
 	ds := meta.Dataset
-	fmt.Fprintf(&b, "- Dataset: `%s` sha256 `%s` — %d cases (origin: %s; language: %s; category: %s; cross-lingual: %d; out-of-corpus: %d)\n",
+	fmt.Fprintf(&b, "- Dataset: `%s` sha256 `%s` — %d cases (origin: %s; language: %s; category: %s; cross-lingual: %d; out-of-corpus: %d)",
 		ds.Path, ds.SHA256, ds.Cases,
 		formatCountMap(ds.ByOrigin),
 		formatCountMap(ds.ByLanguage),
 		formatCategoryCounts(ds.ByCategory),
 		ds.CrossLingual, ds.OutOfCorpus)
+	if ds.ExpectEmpty != 0 || ds.AsOfCases != 0 || ds.ExpectedFail != 0 || ds.LineageCases != 0 || len(ds.BySet) > 0 {
+		fmt.Fprintf(&b, "; expect-empty=%d; as-of=%d; expected-fail=%d; lineage=%d", ds.ExpectEmpty, ds.AsOfCases, ds.ExpectedFail, ds.LineageCases)
+		if len(ds.BySet) > 0 {
+			fmt.Fprintf(&b, "; set=%s", formatSetCounts(ds.BySet))
+		}
+	}
+	b.WriteString("\n")
+	for _, f := range ds.Files {
+		fmt.Fprintf(&b, "  - file `%s` sha256 `%s` — %d cases\n", f.Path, f.SHA256, f.Cases)
+	}
+	if meta.QueryMode != "" || meta.QueriesJSON != nil {
+		mode := meta.QueryMode
+		if mode == "" {
+			mode = "custom"
+		}
+		path, sha, model := "n/a", "n/a", "n/a"
+		if meta.QueriesJSON != nil {
+			if meta.QueriesJSON.Path != "" {
+				path = meta.QueriesJSON.Path
+			}
+			if meta.QueriesJSON.SHA256 != "" {
+				sha = meta.QueriesJSON.SHA256
+			}
+			if meta.QueriesJSON.Model != "" {
+				model = "`" + meta.QueriesJSON.Model + "`"
+			}
+		}
+		fmt.Fprintf(&b, "- Queries: **frozen JSON override** (`query_mode=%s`, path `%s`, sha256 `%s`, generator model %s) — **evaluated queries are NOT the dataset queries**\n", mode, path, sha, model)
+	}
 	modelLabel := shortModelName(meta.Model.Name)
 	fmt.Fprintf(&b, "- Systems: %s\n", formatSystems(meta.Systems, modelLabel))
 	fmt.Fprintf(&b, "- Retrieval config (B/C main banks): top_k=%d, context_tokens=%d (identical for B and C; only C configures embeddings)\n",
@@ -164,6 +252,47 @@ func RenderMarkdown(report *Report) string {
 		leakParts = append(leakParts, fmt.Sprintf("%s=%d", sys, m.Leaks))
 	}
 	fmt.Fprintf(&b, "\nIsolation leaks (must be 0): %s.\n\n", strings.Join(leakParts, ", "))
+
+	if v2 {
+		b.WriteString("## Temporal, lineage & isolation gates\n\n")
+		b.WriteString("| System | Expired/future leaks | Superseded leaks | Isolation violations | Abstention leaks | As-of hits/cases | As-of accuracy | Lineage chain correct | Expected-fail observed/cases |\n")
+		b.WriteString("| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+		for _, sys := range meta.Systems {
+			sr, ok := report.Systems[sys]
+			if !ok {
+				continue
+			}
+			m := sr.Overall
+			fmt.Fprintf(&b, "| %s | %d | %d | %d | %d | %d/%d | %.3f | %d/%d | %d/%d |\n",
+				sys, m.ExpiredOrFutureLeaks, m.SupersededLeaks, m.IsolationViolations, m.AbstentionLeaks,
+				m.AsOfHits, m.AsOfCases, m.AsOfAccuracy, m.LineageChainCorrect, m.LineageCases,
+				m.ExpectedFailObserved, m.ExpectedFailCases)
+		}
+		b.WriteString("\nGates: expired/future leaks, superseded leaks, isolation violations and abstention leaks must be 0. Expected-fail cases are documented known gaps, not gates.\n\n")
+		if hasBySet(report) {
+			b.WriteString("## By set\n\n")
+			b.WriteString("| System | Set | Cases (ranking) | Recall@1 | Recall@3 | Recall@10 | MRR | nDCG@10 | Leaks | Expired/future | Superseded | Isolation | Abstention | As-of accuracy | Lineage correct |\n")
+			b.WriteString("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+			for _, sys := range meta.Systems {
+				sr, ok := report.Systems[sys]
+				if !ok {
+					continue
+				}
+				for _, set := range sortedSetKeys(sr.BySet) {
+					m := sr.BySet[set]
+					asOfCell := "—"
+					if m.AsOfCases > 0 {
+						asOfCell = fmt.Sprintf("%.3f", m.AsOfAccuracy)
+					}
+					fmt.Fprintf(&b, "| %s | %s | %d (%d) | %.3f | %.3f | %.3f | %.3f | %.3f | %d | %d | %d | %d | %d | %s | %d/%d |\n",
+						sys, set, m.Cases, m.RankingCases, m.RecallAt1, m.RecallAt3, m.RecallAt10, m.MRR, m.NDCGAt10, m.Leaks,
+						m.ExpiredOrFutureLeaks, m.SupersededLeaks, m.IsolationViolations, m.AbstentionLeaks, asOfCell,
+						m.LineageChainCorrect, m.LineageCases)
+				}
+			}
+			b.WriteString("\n")
+		}
+	}
 
 	bSelected := containsString(meta.Systems, SystemB)
 	cSelected := containsString(meta.Systems, SystemC)
@@ -244,7 +373,81 @@ func RenderMarkdown(report *Report) string {
 	fmt.Fprintf(&b, "- Systems: A = no memory (empty results); B = FTS5-only lexical; C = hybrid FTS5 + %s + RRF.\n", modelLabel)
 	b.WriteString("- B and C use identical bank retrieval config (same top_k and context_tokens); only C configures an embedding model.\n")
 	b.WriteString("- Out-of-corpus rule: ranking metrics ignore these cases; no pass/fail score is invented for them.\n")
+	if v2 {
+		b.WriteString("- V2 gates: expired_or_future_leaks counts forbid_refs from seed.main whose validity window excludes the query instant (or retracted/expired status); superseded_leaks counts superseded forbid_refs; isolation_violations counts cases with forbidden-bank identities or scope-excluded main refs; abstention_leaks counts expect_empty cases with any returned item.\n")
+		b.WriteString("- as_of_accuracy = fraction of as_of cases where every expected ref matched within top-k with no forbidden-bank or forbid_ref leak (expect_empty as_of cases count only when no item returned).\n")
+		b.WriteString("- lineage_chain_correct asserts memory_read supersedes_chain order (oldest-to-newest) with each ancestor source event; expect_context_lineage also verifies memory_get_context lineage and source roles.\n")
+		b.WriteString("- expected_fail cases document known engine gaps (overlapping active validity windows without supersedes_ref); expected_fail_observed reports how often the documented mismatch occurred and is not a gate.\n")
+		b.WriteString("- V2 memory seeds using validity/status/supersedes fields are created through the repository InsertMemory contract with a distinct non-matching source event (seed provenance <ref>); raw events are not filtered by memory validity windows.\n")
+	}
 	return b.String()
+}
+
+func isV2Report(report *Report) bool {
+	if len(report.Metadata.Dataset.Files) > 0 || len(report.Metadata.Dataset.BySet) > 0 ||
+		report.Metadata.Dataset.AsOfCases > 0 || report.Metadata.Dataset.ExpectEmpty > 0 ||
+		report.Metadata.Dataset.ExpectedFail > 0 || report.Metadata.Dataset.LineageCases > 0 {
+		return true
+	}
+	for _, sr := range report.Systems {
+		m := sr.Overall
+		if m.AsOfCases > 0 || m.ExpectEmptyCases > 0 || m.LineageCases > 0 || m.ExpectedFailCases > 0 ||
+			m.ExpiredOrFutureLeaks > 0 || m.SupersededLeaks > 0 || m.IsolationViolations > 0 || m.AbstentionLeaks > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func hasBySet(report *Report) bool {
+	for _, sr := range report.Systems {
+		if len(sr.BySet) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func sortedSetKeys(values map[string]Metrics) []string {
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	sort.SliceStable(keys, func(i, j int) bool {
+		return setOrder(keys[i]) < setOrder(keys[j])
+	})
+	return keys
+}
+
+func setOrder(set string) int {
+	for i, s := range Sets {
+		if s == set {
+			return i
+		}
+	}
+	return len(Sets)
+}
+
+func formatSetCounts(counts map[string]int) string {
+	parts := make([]string, 0, len(counts))
+	for _, set := range Sets {
+		if n, ok := counts[set]; ok && n > 0 {
+			parts = append(parts, fmt.Sprintf("%s=%d", set, n))
+		}
+	}
+	seen := map[string]bool{}
+	for _, set := range Sets {
+		seen[set] = true
+	}
+	extra := make([]string, 0)
+	for key, n := range counts {
+		if !seen[key] && n > 0 {
+			extra = append(extra, fmt.Sprintf("%s=%d", key, n))
+		}
+	}
+	sort.Strings(extra)
+	parts = append(parts, extra...)
+	return strings.Join(parts, ", ")
 }
 
 func formatCountMap(counts map[string]int) string {
