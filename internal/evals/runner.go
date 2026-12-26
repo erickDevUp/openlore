@@ -186,9 +186,9 @@ func Run(ctx context.Context, cfg Config) (*Report, error) {
 	var primary *Report
 	var totalIngest IngestMetrics
 	var digests []string
-	var normalized [][]byte
+	var outcomes [][]byte
 	for i := 0; i < repeat; i++ {
-		report, ingest, err := runOnce(ctx, shared)
+		report, ingest, outcomeMap, err := runOnce(ctx, shared)
 		if err != nil {
 			return nil, err
 		}
@@ -197,12 +197,11 @@ func Run(ctx context.Context, cfg Config) (*Report, error) {
 		if primary == nil {
 			primary = report
 		}
-		norm := normalizedSystemReports(report.Systems)
-		data, err := json.Marshal(norm)
+		data, err := json.Marshal(outcomeMap)
 		if err != nil {
 			return nil, fmt.Errorf("evals: encode determinism metrics: %w", err)
 		}
-		normalized = append(normalized, data)
+		outcomes = append(outcomes, data)
 		digests = append(digests, sha256Hex(data))
 	}
 	if totalIngest.Seconds > 0 {
@@ -214,7 +213,7 @@ func Run(ctx context.Context, cfg Config) (*Report, error) {
 	primary.Metadata.PeakRSSBytes = peakRSSBytes()
 	primary.Metadata.PeakRSSMiB = float64(primary.Metadata.PeakRSSBytes) / (1024 * 1024)
 	if repeat > 1 {
-		primary.Metadata.Determinism = buildDeterminism(repeat, digests, normalized)
+		primary.Metadata.Determinism = buildDeterminism(repeat, digests, outcomes)
 	}
 	return primary, nil
 }
@@ -237,21 +236,21 @@ type sharedRunContext struct {
 	cSelected    bool
 }
 
-func runOnce(ctx context.Context, shared sharedRunContext) (*Report, IngestMetrics, error) {
+func runOnce(ctx context.Context, shared sharedRunContext) (*Report, IngestMetrics, map[string]caseQualityOutcome, error) {
 	runStarted := time.Now()
 	tmpDir, err := os.MkdirTemp("", "openlore-evals-*")
 	if err != nil {
-		return nil, IngestMetrics{}, fmt.Errorf("evals: create temp dir: %w", err)
+		return nil, IngestMetrics{}, nil, fmt.Errorf("evals: create temp dir: %w", err)
 	}
 	defer os.RemoveAll(tmpDir)
 	dbPath := filepath.Join(tmpDir, "eval.db")
 	db, err := sqlite.Open(dbPath)
 	if err != nil {
-		return nil, IngestMetrics{}, fmt.Errorf("evals: open temp database: %w", err)
+		return nil, IngestMetrics{}, nil, fmt.Errorf("evals: open temp database: %w", err)
 	}
 	defer db.Close()
 	if _, err := sqlite.Migrate(ctx, db); err != nil {
-		return nil, IngestMetrics{}, fmt.Errorf("evals: migrate temp database: %w", err)
+		return nil, IngestMetrics{}, nil, fmt.Errorf("evals: migrate temp database: %w", err)
 	}
 
 	storeB := sqlite.NewStore(db)
@@ -281,6 +280,7 @@ func runOnce(ctx context.Context, shared sharedRunContext) (*Report, IngestMetri
 	report.Metadata.OpenLoreDirty = shared.dirty
 
 	stats := &runStats{}
+	outcomes := make(map[string]caseQualityOutcome, len(shared.systems)*len(shared.cases))
 	for _, system := range shared.systems {
 		sysResults := make([]CaseResult, 0, len(shared.cases))
 		for _, c := range shared.cases {
@@ -294,15 +294,16 @@ func runOnce(ctx context.Context, shared sharedRunContext) (*Report, IngestMetri
 				}
 				result, err = evaluateWithStore(ctx, store, system, c, runEmbedder, stats)
 				if err != nil {
-					return nil, IngestMetrics{}, err
+					return nil, IngestMetrics{}, nil, err
 				}
 			}
 			sysResults = append(sysResults, result)
+			outcomes[system+"/"+c.ID] = caseQualityOutcomeFromResult(result)
 		}
 		report.Systems[system] = AggregateSystem(sysResults)
 	}
 	report.Metadata.RuntimeSeconds = time.Since(runStarted).Seconds()
-	return report, stats.ingest, nil
+	return report, stats.ingest, outcomes, nil
 }
 
 func normalizeSystems(systems []string) ([]string, error) {
@@ -351,22 +352,23 @@ func buildModelInfo(embedder featureembeddings.Embedder) ModelInfo {
 
 func evaluateSystemA(c Case) CaseResult {
 	result := CaseResult{
-		CaseID:        c.ID,
-		Category:      c.Category,
-		Lang:          c.Lang,
-		Origin:        c.OriginValue(),
-		QueryLang:     c.QueryLang,
-		EvidenceLang:  c.EvidenceLang,
-		CrossLingual:  c.IsCrossLingual(),
-		OutOfCorpus:   c.OutOfCorpus,
-		LatencyMs:     0,
-		ContextTokens: 0,
-		Leaked:        false,
-		Set:           c.Set,
-		ExpectEmpty:   c.ExpectEmpty,
-		AsOf:          c.AsOf != "" && len(c.ExpectedIDs) > 0,
-		ExpectedFail:  c.ExpectedFail,
-		Lineage:       c.ChainRef != "",
+		CaseID:         c.ID,
+		Category:       c.Category,
+		Lang:           c.Lang,
+		Origin:         c.OriginValue(),
+		QueryLang:      c.QueryLang,
+		EvidenceLang:   c.EvidenceLang,
+		CrossLingual:   c.IsCrossLingual(),
+		OutOfCorpus:    c.OutOfCorpus,
+		LatencyMs:      0,
+		ContextTokens:  0,
+		ReturnedDigest: returnedDigest(nil),
+		Leaked:         false,
+		Set:            c.Set,
+		ExpectEmpty:    c.ExpectEmpty,
+		AsOf:           c.AsOf != "" && len(c.ExpectedIDs) > 0,
+		ExpectedFail:   c.ExpectedFail,
+		Lineage:        c.ChainRef != "",
 	}
 	if !c.OutOfCorpus && !c.ExpectEmpty {
 		score := ComputeRanking(make([][]string, len(c.ExpectedIDs)), nil)
@@ -559,22 +561,25 @@ func evaluateWithStore(ctx context.Context, store *sqlite.Store, system string, 
 		returnedIdentities[i] = item.identities
 		texts[i] = item.text
 	}
+	digest := returnedDigestWithLabels(returnedIdentities, seedIDLabels(mainSeed.refs, forbiddenSeed.refs))
 	result := CaseResult{
-		CaseID:        c.ID,
-		Category:      c.Category,
-		Lang:          c.Lang,
-		Origin:        c.OriginValue(),
-		QueryLang:     c.QueryLang,
-		EvidenceLang:  c.EvidenceLang,
-		CrossLingual:  c.IsCrossLingual(),
-		OutOfCorpus:   c.OutOfCorpus,
-		LatencyMs:     latencyMs,
-		ContextTokens: ContextTokens(texts),
-		Leaked:        detectLeak(returnedIdentities, forbiddenSet),
-		Set:           c.Set,
-		ExpectEmpty:   c.ExpectEmpty,
-		AsOf:          asOf != nil && len(c.ExpectedIDs) > 0,
-		ExpectedFail:  c.ExpectedFail,
+		CaseID:         c.ID,
+		Category:       c.Category,
+		Lang:           c.Lang,
+		Origin:         c.OriginValue(),
+		QueryLang:      c.QueryLang,
+		EvidenceLang:   c.EvidenceLang,
+		CrossLingual:   c.IsCrossLingual(),
+		OutOfCorpus:    c.OutOfCorpus,
+		LatencyMs:      latencyMs,
+		ContextTokens:  ContextTokens(texts),
+		ReturnedDigest: digest,
+		NoiseAt10:      0,
+		Leaked:         detectLeak(returnedIdentities, forbiddenSet),
+		Set:            c.Set,
+		ExpectEmpty:    c.ExpectEmpty,
+		AsOf:           asOf != nil && len(c.ExpectedIDs) > 0,
+		ExpectedFail:   c.ExpectedFail,
 	}
 	if !c.OutOfCorpus && !c.ExpectEmpty {
 		score := ComputeRanking(expectedSets, returnedIdentities)
@@ -623,6 +628,16 @@ func evaluateWithStore(ctx context.Context, store *sqlite.Store, system string, 
 			return CaseResult{}, fmt.Errorf("evals: system %s case %q: lineage: %w", system, c.ID, err)
 		}
 		result.LineageCorrect = ok
+	}
+	if c.Set == SetEfficiencyContext && c.Target == TargetMemory {
+		ctxRes, err := store.GetContext(ctx, mainBankID, memory.ContextInput{Query: c.Query, AsOf: asOf})
+		if err != nil {
+			return CaseResult{}, fmt.Errorf("evals: system %s case %q: memory_get_context: %w", system, c.ID, err)
+		}
+		budgetTokens := ContextTokens([]string{ctxRes.Context})
+		result.ContextBudgetChecked = true
+		result.ContextBudgetTokens = budgetTokens
+		result.ContextBudgetViolation = budgetTokens > banks.DefaultContextTokens
 	}
 	return result, nil
 }

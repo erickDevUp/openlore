@@ -358,20 +358,20 @@ func RenderMarkdown(report *Report) string {
 
 	if v2 {
 		b.WriteString("## Temporal, lineage & isolation gates\n\n")
-		b.WriteString("| System | Expired/future leaks | Superseded leaks | Isolation violations | Abstention leaks | As-of hits/cases | As-of accuracy | Lineage chain correct | Expected-fail observed/cases |\n")
-		b.WriteString("| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+		b.WriteString("| System | Expired/future leaks | Superseded leaks | Isolation violations | Abstention leaks | As-of hits/cases | As-of accuracy | Lineage chain correct | Expected-fail observed/cases | Context budget violations/checked |\n")
+		b.WriteString("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
 		for _, sys := range meta.Systems {
 			sr, ok := report.Systems[sys]
 			if !ok {
 				continue
 			}
 			m := sr.Overall
-			fmt.Fprintf(&b, "| %s | %d | %d | %d | %d | %d/%d | %.3f | %d/%d | %d/%d |\n",
+			fmt.Fprintf(&b, "| %s | %d | %d | %d | %d | %d/%d | %.3f | %d/%d | %d/%d | %d/%d |\n",
 				sys, m.ExpiredOrFutureLeaks, m.SupersededLeaks, m.IsolationViolations, m.AbstentionLeaks,
 				m.AsOfHits, m.AsOfCases, m.AsOfAccuracy, m.LineageChainCorrect, m.LineageCases,
-				m.ExpectedFailObserved, m.ExpectedFailCases)
+				m.ExpectedFailObserved, m.ExpectedFailCases, m.ContextBudgetViolations, m.ContextBudgetCases)
 		}
-		b.WriteString("\nGates: expired/future leaks, superseded leaks, isolation violations and abstention leaks must be 0. Expected-fail cases are documented known gaps, not gates.\n\n")
+		b.WriteString("\nGates: expired/future leaks, superseded leaks, isolation violations, abstention leaks and memory_get_context context-budget violations must be 0. Expected-fail cases are documented known gaps, not gates.\n\n")
 		if hasBySet(report) {
 			b.WriteString("## By set\n\n")
 			b.WriteString("| System | Set | Cases (ranking) | Recall@1 | Recall@3 | Recall@10 | MRR | nDCG@10 | Leaks | Expired/future | Superseded | Isolation | Abstention | As-of accuracy | Lineage correct | Tokens mean/p50/p95 | Noise@10 mean |\n")
@@ -487,8 +487,11 @@ func RenderMarkdown(report *Report) string {
 		b.WriteString("- V2 memory seeds using validity/status/supersedes fields are created through the repository InsertMemory contract with a distinct non-matching source event (seed provenance <ref>); raw events are not filtered by memory validity windows.\n")
 	}
 	if v3 {
-		b.WriteString("- evals@v3 adds optional difficulty labels, the five v3 sets and mandatory speed/tokens/cost/determinism metadata; dataset rules live in internal/evals/datasets/v3/README.md.\n")
-		b.WriteString("- Determinism compares quality/gate/context metrics across repeats with latency zeroed; repeat timings, ingest and peak RSS are aggregated in metadata, not duplicated per case.\n")
+		b.WriteString("- evals@v3 adds optional difficulty labels (easy|medium|hard), the five v3 sets and mandatory speed/tokens/cost/determinism metadata; dataset rules live in internal/evals/datasets/v3/README.md.\n")
+		b.WriteString("- evals@v3: expected_fail is not used to hang a case off gate; if a case ever declares it, it is a documented non-gate gap and does not count as a negative.\n")
+		b.WriteString("- evals@v3: as_of_accuracy counts only cases with non-empty expected_ids; expect_empty cases with as_of are covered by abstention.\n")
+		b.WriteString("- evals@v3: efficiency-context cases also assert memory_get_context keeps packed context tokens <= retrieval.context_tokens (chars/4); context_budget_violations must be 0.\n")
+		b.WriteString("- Determinism compares per-case rankings, returned-ID digests, leaks, gates, tokens and noise across repeats; latency is never compared; repeat timings, ingest and peak RSS are aggregated in metadata, not duplicated per case.\n")
 	}
 	return b.String()
 }

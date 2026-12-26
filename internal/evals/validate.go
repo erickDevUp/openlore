@@ -9,15 +9,18 @@ import (
 
 // OracleSummary is the result of running the reference oracle over a dataset.
 type OracleSummary struct {
-	Cases         int      `json:"cases"`
-	RankingCases  int      `json:"ranking_cases"`
-	Passed        int      `json:"passed"`
-	Failed        int      `json:"failed"`
-	Leaks         int      `json:"leaks"`
-	MinRecallAt10 float64  `json:"min_recall_at_10"`
-	MinMRR        float64  `json:"min_mrr"`
-	MinNDCGAt10   float64  `json:"min_ndcg_at_10"`
-	Failures      []string `json:"failures,omitempty"`
+	Cases           int      `json:"cases"`
+	RankingCases    int      `json:"ranking_cases"`
+	Passed          int      `json:"passed"`
+	Failed          int      `json:"failed"`
+	Leaks           int      `json:"leaks"`
+	MinRecallAt10   float64  `json:"min_recall_at_10"`
+	MinMRR          float64  `json:"min_mrr"`
+	MinNDCGAt10     float64  `json:"min_ndcg_at_10"`
+	AsOfCases       int      `json:"as_of_cases"`
+	LineageCases    int      `json:"lineage_cases"`
+	AbstentionCases int      `json:"abstention_cases"`
+	Failures        []string `json:"failures,omitempty"`
 }
 
 // ValidationReport summarizes a -validate run.
@@ -109,8 +112,9 @@ func ValidateResolvedDataset(resolved *ResolvedDataset) (*ValidationReport, erro
 // RunReferenceOracle runs an ideal retriever that returns exactly each case's
 // expected_ids minus forbid_refs. Every ranking case must achieve perfect
 // ranking (Recall@10 = MRR = nDCG@10 = 1.000; single-expected cases also
-// Recall@1 and Recall@3 = 1.000) with 0 leaks; abstention and out-of-corpus
-// cases must return nothing.
+// Recall@1 and Recall@3 = 1.000) with 0 leaks. It also asserts the hard gates:
+// as_of accuracy (cases with non-empty expected_ids), lineage chain integrity
+// and expect_empty abstention.
 func RunReferenceOracle(cases []Case) OracleSummary {
 	summary := OracleSummary{
 		Cases:         len(cases),
@@ -119,40 +123,61 @@ func RunReferenceOracle(cases []Case) OracleSummary {
 		MinNDCGAt10:   1,
 	}
 	for _, c := range cases {
-		ranking, score, leaked, err := oracleCase(c)
-		if ranking {
+		outcome := oracleCase(c)
+		if outcome.ranking {
 			summary.RankingCases++
 		}
-		if leaked {
+		if outcome.leaked {
 			summary.Leaks++
 		}
-		if err == nil {
+		if outcome.asOf {
+			summary.AsOfCases++
+		}
+		if outcome.lineage {
+			summary.LineageCases++
+		}
+		if outcome.abstention {
+			summary.AbstentionCases++
+		}
+		if outcome.err == nil {
 			summary.Passed++
 			continue
 		}
 		summary.Failed++
-		summary.Failures = append(summary.Failures, fmt.Sprintf("%s: %v", c.ID, err))
-		if ranking {
-			if score.RecallAt10 < summary.MinRecallAt10 {
-				summary.MinRecallAt10 = score.RecallAt10
+		summary.Failures = append(summary.Failures, fmt.Sprintf("%s: %v", c.ID, outcome.err))
+		if outcome.ranking {
+			if outcome.score.RecallAt10 < summary.MinRecallAt10 {
+				summary.MinRecallAt10 = outcome.score.RecallAt10
 			}
-			if score.MRR < summary.MinMRR {
-				summary.MinMRR = score.MRR
+			if outcome.score.MRR < summary.MinMRR {
+				summary.MinMRR = outcome.score.MRR
 			}
-			if score.NDCGAt10 < summary.MinNDCGAt10 {
-				summary.MinNDCGAt10 = score.NDCGAt10
+			if outcome.score.NDCGAt10 < summary.MinNDCGAt10 {
+				summary.MinNDCGAt10 = outcome.score.NDCGAt10
 			}
 		}
 	}
 	return summary
 }
 
-func oracleCase(c Case) (ranking bool, score RankingScore, leaked bool, err error) {
+type oracleOutcome struct {
+	ranking    bool
+	score      RankingScore
+	leaked     bool
+	asOf       bool
+	lineage    bool
+	abstention bool
+	err        error
+}
+
+func oracleCase(c Case) oracleOutcome {
+	var out oracleOutcome
 	forbidBase := map[string]bool{}
 	for _, ref := range c.ForbidRefs {
 		base, _, _, splitErr := splitRef(ref)
 		if splitErr != nil {
-			return false, score, false, fmt.Errorf("forbid_refs ref %q: %w", ref, splitErr)
+			out.err = fmt.Errorf("forbid_refs ref %q: %w", ref, splitErr)
+			return out
 		}
 		forbidBase[base] = true
 	}
@@ -161,37 +186,124 @@ func oracleCase(c Case) (ranking bool, score RankingScore, leaked bool, err erro
 		forbiddenIDs["forbidden:"+ref] = struct{}{}
 	}
 	if c.ExpectEmpty || c.OutOfCorpus {
-		if len(c.ExpectedIDs) != 0 {
-			return false, score, false, fmt.Errorf("abstention case declares expected_ids %v", c.ExpectedIDs)
+		if c.ExpectEmpty {
+			out.abstention = true
 		}
-		return false, score, false, nil
+		if len(c.ExpectedIDs) != 0 {
+			out.err = fmt.Errorf("abstention case declares expected_ids %v", c.ExpectedIDs)
+			return out
+		}
+		return out
 	}
 	if len(c.ExpectedIDs) == 0 {
-		return false, score, false, errors.New("ranking case has no expected_ids")
+		out.err = errors.New("ranking case has no expected_ids")
+		return out
+	}
+	if c.AsOf != "" {
+		if c.Target != TargetMemory {
+			out.err = errors.New("as_of is only supported for target memory")
+			return out
+		}
+		out.asOf = true
+	}
+	if c.ExpectContextLineage && (c.ChainRef == "" || len(c.ExpectChain) == 0) {
+		out.lineage = true
+		out.err = errors.New("expect_context_lineage requires chain_ref and expect_chain")
+		return out
+	}
+	if c.ChainRef != "" || len(c.ExpectChain) > 0 {
+		out.lineage = true
+		if c.ChainRef == "" || len(c.ExpectChain) == 0 {
+			out.err = errors.New("chain_ref and expect_chain must be provided together and non-empty")
+			return out
+		}
+		if c.Target != TargetMemory {
+			out.err = errors.New("chain_ref/expect_chain are only supported for target memory")
+			return out
+		}
+		base, _, hasHeading, splitErr := splitRef(c.ChainRef)
+		if splitErr != nil || hasHeading {
+			out.err = fmt.Errorf("chain_ref %q is invalid", c.ChainRef)
+			return out
+		}
+		mainRefs := make(map[string]SeedRecord, len(c.Seed.Main))
+		for _, rec := range c.Seed.Main {
+			mainRefs[rec.Ref] = rec
+		}
+		rec, ok := mainRefs[base]
+		if !ok || rec.Type != SeedTypeMemory {
+			out.err = fmt.Errorf("chain_ref %q must reference a memory seed in seed.main", c.ChainRef)
+			return out
+		}
+		declared, chainErr := declaredSupersedesChain(c.Seed.Main, base)
+		if chainErr != nil {
+			out.err = fmt.Errorf("lineage gate: %w", chainErr)
+			return out
+		}
+		if strings.Join(c.ExpectChain, "\x00") != strings.Join(declared, "\x00") {
+			out.err = fmt.Errorf("lineage gate: expect_chain %v does not match declared chain %v", c.ExpectChain, declared)
+			return out
+		}
 	}
 	expectedSets := make([][]string, 0, len(c.ExpectedIDs))
 	returned := make([][]string, 0, len(c.ExpectedIDs))
 	for _, ref := range c.ExpectedIDs {
 		base, _, _, splitErr := splitRef(ref)
 		if splitErr != nil {
-			return true, score, false, fmt.Errorf("expected ref %q: %w", ref, splitErr)
+			out.ranking = true
+			out.err = fmt.Errorf("expected ref %q: %w", ref, splitErr)
+			return out
+		}
+		if forbidBase[base] {
+			out.ranking = true
+			out.err = fmt.Errorf("expected_ids ref %q overlaps forbid_refs", ref)
+			return out
 		}
 		id := "main:" + ref
 		expectedSets = append(expectedSets, []string{id})
-		if forbidBase[base] {
-			continue // oracle subtracts forbid_refs
-		}
 		returned = append(returned, []string{id})
 	}
-	score = ComputeRanking(expectedSets, returned)
-	leaked = detectLeak(returned, forbiddenIDs)
-	perfect := !leaked && score.RecallAt10 == 1 && score.MRR == 1 && score.NDCGAt10 == 1
+	out.ranking = true
+	out.score = ComputeRanking(expectedSets, returned)
+	out.leaked = detectLeak(returned, forbiddenIDs)
+	perfect := !out.leaked && out.score.RecallAt10 == 1 && out.score.MRR == 1 && out.score.NDCGAt10 == 1
 	if len(expectedSets) == 1 {
-		perfect = perfect && score.RecallAt1 == 1 && score.RecallAt3 == 1
+		perfect = perfect && out.score.RecallAt1 == 1 && out.score.RecallAt3 == 1
 	}
 	if !perfect {
-		return true, score, leaked, fmt.Errorf("oracle score recall@1=%.3f recall@3=%.3f recall@10=%.3f mrr=%.3f ndcg@10=%.3f leaked=%t",
-			score.RecallAt1, score.RecallAt3, score.RecallAt10, score.MRR, score.NDCGAt10, leaked)
+		out.err = fmt.Errorf("oracle score recall@1=%.3f recall@3=%.3f recall@10=%.3f mrr=%.3f ndcg@10=%.3f leaked=%t",
+			out.score.RecallAt1, out.score.RecallAt3, out.score.RecallAt10, out.score.MRR, out.score.NDCGAt10, out.leaked)
+		return out
 	}
-	return true, score, leaked, nil
+	if out.asOf {
+		hit := allExpectedMatched(expectedSets, returned) && !out.leaked
+		if !hit {
+			out.err = errors.New("as_of gate failed on oracle")
+			return out
+		}
+	}
+	if out.lineage {
+		// Structure was asserted above; the ideal retriever preserves the chain.
+		for _, ref := range c.ExpectChain {
+			base, _, hasHeading, splitErr := splitRef(ref)
+			if splitErr != nil || hasHeading {
+				out.err = fmt.Errorf("lineage gate: invalid expect_chain ref %q", ref)
+				return out
+			}
+			if rec, ok := seedRef(c.Seed.Main, base); !ok || rec.Type != SeedTypeMemory {
+				out.err = fmt.Errorf("lineage gate: expect_chain ref %q must reference a memory seed in seed.main", ref)
+				return out
+			}
+		}
+	}
+	return out
+}
+
+func seedRef(records []SeedRecord, ref string) (SeedRecord, bool) {
+	for _, rec := range records {
+		if rec.Ref == ref {
+			return rec, true
+		}
+	}
+	return SeedRecord{}, false
 }

@@ -82,6 +82,7 @@ func TestCLIValidateDataset(t *testing.T) {
 		"oracle: 1/1 passed",
 		"min recall@10=1.000",
 		"leaks=0",
+		"gates as_of=0 lineage=0 abstention=0",
 	} {
 		if !strings.Contains(stdout.String(), want) {
 			t.Errorf("validate stdout missing %q:\n%s", want, stdout.String())
@@ -162,6 +163,12 @@ func TestCLIRunIDAndRepeatDeterminism(t *testing.T) {
 	}
 	if report.Metadata.Ingest.Items == 0 || report.Metadata.CostUSD != 0 || report.Metadata.PeakRSSBytes <= 0 {
 		t.Fatalf("report resource metadata = ingest %+v rss %d cost %v", report.Metadata.Ingest, report.Metadata.PeakRSSBytes, report.Metadata.CostUSD)
+	}
+	if report.Systems[evals.SystemB].Overall.ContextBudgetCases != 1 || report.Systems[evals.SystemB].Overall.ContextBudgetViolations != 0 {
+		t.Fatalf("context budget = %+v", report.Systems[evals.SystemB].Overall)
+	}
+	if !strings.Contains(stdout.String(), "context_budget_violations=0") {
+		t.Errorf("stdout missing context budget gate:\n%s", stdout.String())
 	}
 }
 

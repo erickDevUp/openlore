@@ -535,10 +535,19 @@ sets.
 - **noise@10** — deterministic top-10 noise: mean number of top-10 returned
   items that match no expected ref, over ranking cases (out-of-corpus and
   `expect_empty` cases are excluded). Lower is better.
+- **`memory_get_context` context budget** — efficiency-context memory cases
+  also call `Store.GetContext` after retrieval and count a gate violation when
+  the packed context estimate `ceil(runes(Context)/4)` exceeds the bank
+  `retrieval.context_tokens` budget (800). `context_budget_violations` must be
+  0; `context_budget_cases` is the number of checked cases.
 - **Ingest throughput** — seeded `seed.main` + `seed.forbidden` record count
-  divided by seeding wall time across evaluated systems (`ingest` metadata).
-- **Peak RSS** — process `VmHWM` from `/proc/self/status` at run end, in bytes
-  and MiB (`peak_rss_bytes`, `peak_rss_mib`; 0 where unavailable).
+  divided by the real seeding wall time across evaluated systems (`ingest`
+  metadata).
+- **Peak RSS** — runner process `VmHWM` read once from `/proc/self/status` at
+  run end (after all repeats/model load), reported in bytes and MiB
+  (`peak_rss_bytes`, `peak_rss_mib`; 0 where `/proc/self/status` is
+  unavailable). Both ingest t/s and peak RSS are recorded in the report and
+  must be copied into the committed `HISTORY.md` baseline rows.
 - **Cost** — always `cost_usd: 0` (retrieval-only; no paid API or LLM judge).
 
 Aggregation is `overall`, `by_category` (fixed eight categories),
@@ -610,9 +619,9 @@ The runner accepts the additive v3 suite without changing v1/v1.1/v2 loading:
 - **Sets** — v3 report grouping order is `retrieval-core`, `temporal`,
   `updates-lineage`, `isolation-scope`, `efficiency-context`; legacy v2 names
   `updates` and `isolation` remain valid. Categories stay the fixed eight.
-- **Case schema** — one optional v3 field: `difficulty` (non-empty string with
-  no surrounding whitespace; validated when present and counted in
-  `dataset.by_difficulty`). No other case fields are added.
+- **Case schema** — one optional v3 field: `difficulty` enum `easy|medium|hard`
+  (optional, no metric attached beyond the dataset `by_difficulty` count). No
+  other case fields are added.
 - **Manifest** — a v3 `manifest.json` (`dataset: evals`, `version: v3`) may
   declare `sha256` and `cases` per file; `-validate` and the runner reject
   mismatched hashes/counts. Report metadata records `suite: evals@v3`,
@@ -622,15 +631,21 @@ The runner accepts the additive v3 suite without changing v1/v1.1/v2 loading:
   noise@10 and `cost_usd: 0`. Single-run reports keep their existing `-name`
   outputs and omit `determinism`.
 - **Determinism** — `-repeat N` runs the suite N times on fresh temp DBs with
-  the model loaded once; `metadata.determinism` reports `identical` and any
-  metric diff paths without duplicating per-case payloads. Timing metrics are
-  excluded from the comparison; `runtime_seconds` and `ingest` aggregate all
-  repeats.
+  the model loaded once; `metadata.determinism` reports `identical` and exact
+  per-case diff paths without duplicating per-case payloads. The comparison
+  covers rankings, ordered returned-ID digests, leaks, hard gates, context
+  tokens and noise@10; **latency is never compared** (it always varies).
+  `runtime_seconds` and `ingest` aggregate all repeats. Default `1` is for
+  ad-hoc runs; the evals@v3 baseline/gate run is mandatory with `-repeat 2`.
 - **Validate / reference oracle** — `-validate` validates schema, unique IDs,
-  manifest hashes/counts and runs an ideal retriever returning exactly
-  `expected_ids` minus `forbid_refs` for every case: ranking cases must score
-  Recall@10 = MRR = nDCG@10 = 1.000 (single-expected cases also Recall@1/3 =
-  1.000) with 0 leaks; abstention/out-of-corpus cases must return nothing.
+  manifest hashes/counts, `expected_ids ∩ forbid_refs = ∅`,
+  `forbid_refs ⊆ seed.main` memory refs, `expect_empty ⇒ expected_ids = ∅`,
+  `as_of` only on memory, complete language pairs and the difficulty enum, then
+  runs an ideal retriever returning exactly `expected_ids` minus `forbid_refs`:
+  ranking cases must score Recall@10 = MRR = nDCG@10 = 1.000 (single-expected
+  cases also Recall@1/3 = 1.000) with 0 leaks; the oracle also asserts the
+  hard gates (as_of accuracy on cases with expected IDs, lineage chain
+  integrity, expect_empty abstention).
 - **Run-id naming** — `-run-id` (or empty `-name`) writes
   `<dataset>@<version>-<YYYYMMDDThhmmZ>-<sha7>.{json,md}`; for evals@v3 this is
   `evals@v3-<timestamp>-<sha7>` where `sha7` is the engine commit short SHA.
@@ -639,11 +654,18 @@ The runner accepts the additive v3 suite without changing v1/v1.1/v2 loading:
   metadata records the embedder model id, dim and actual ONNX file. Evals@v3
   rejects `intfloat/multilingual-e5-small`. Configure the model cache with
   `OPENLORE_MODEL_CACHE`; weights are never committed.
-- **efficiency-context scope** — tokens/query mean/p50/p95 and noise@10 use
-  the runner's existing delivered top-k text/top-10 computation, so they are
-  deterministic and require no new per-case field. Measuring
-  `memory_get_context`'s packed-context path specifically would need a
-  case-level target/mode selector, which was not added (only `difficulty` is).
+- **efficiency-context scope** — same ranking/leak rules as the other sets,
+  plus tokens/query mean/p50/p95 (chars/4) and noise@10 from the existing
+  delivered top-k/top-10 computation, plus the `memory_get_context`
+  context-budget assertion (`Store.GetContext` packed tokens <=
+  `retrieval.context_tokens`; `context_budget_violations` must be 0). Latency
+  is measured/reported but is not a gate. No new per-case mode field is
+  needed.
+- **v3 legend notes** — `expected_fail` is not used in evals@v3 to hang a case
+  off gate (if one ever appears it is a documented non-gate gap and does not
+  count as a negative); `as_of_accuracy` counts only cases with non-empty
+  `expected_ids`, while `expect_empty` cases with `as_of` are covered by
+  abstention.
 
 ## Baseline results (v1.1)
 
@@ -735,9 +757,9 @@ production guarantee.
   cap used by `memory_get_context` (the `context_tokens=800` config only caps
   context packing); KB top-10 chunks can therefore exceed 800 estimated tokens.
   `memory_get_context`'s explicit `tokens` argument overrides the bank default
-  and has no hard ceiling (only positive validation). Measuring the packed
-  `memory_get_context` context directly would require a case-level
-  target/mode field, which is not part of the v3 schema (only `difficulty`).
+  and has no hard ceiling (only positive validation). Efficiency-context memory
+  cases separately assert the packed `memory_get_context` context stays within
+  the bank `retrieval.context_tokens` budget (chars/4 estimate).
 - **Synthetic lexical overlap.** Own queries and evidence are handcrafted and
   often share vocabulary; the dataset is directional and not statistically
   powered. Beauty is 20 adapted queries (4 out-of-corpus).

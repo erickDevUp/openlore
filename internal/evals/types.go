@@ -34,6 +34,9 @@ const (
 	SetIsolation              = "isolation"
 	TargetMemory              = "memory"
 	TargetKB                  = "kb"
+	DifficultyEasy            = "easy"
+	DifficultyMedium          = "medium"
+	DifficultyHard            = "hard"
 	SeedTypeMemory            = "memory"
 	SeedTypeEvent             = "event"
 	SeedTypeDocument          = "document"
@@ -60,6 +63,9 @@ var Categories = []string{
 var Sets = []string{SetRetrievalCore, SetTemporal, SetUpdatesLineage, SetIsolationScope, SetEfficiencyContext}
 
 var legacySets = []string{SetUpdates, SetIsolation}
+
+// Difficulties is the fixed v3 difficulty enum order.
+var Difficulties = []string{DifficultyEasy, DifficultyMedium, DifficultyHard}
 
 // Case is one measurable JSONL evaluation case.
 type Case struct {
@@ -184,8 +190,8 @@ func validateCase(c Case) error {
 	if c.Set != "" && !isSet(c.Set) {
 		return fmt.Errorf("set %q is not one of %v", c.Set, allSets())
 	}
-	if c.Difficulty != "" && (strings.TrimSpace(c.Difficulty) == "" || c.Difficulty != strings.TrimSpace(c.Difficulty)) {
-		return errors.New("difficulty must be a non-empty string without surrounding whitespace")
+	if c.Difficulty != "" && !isDifficulty(c.Difficulty) {
+		return fmt.Errorf("difficulty %q must be one of %v", c.Difficulty, Difficulties)
 	}
 	if strings.TrimSpace(c.Lang) == "" {
 		return errors.New("lang must be non-empty")
@@ -376,6 +382,15 @@ func allSets() []string {
 	out = append(out, Sets...)
 	out = append(out, legacySets...)
 	return out
+}
+
+func isDifficulty(difficulty string) bool {
+	for _, d := range Difficulties {
+		if d == difficulty {
+			return true
+		}
+	}
+	return false
 }
 
 // declaredSupersedesChain returns the ancestor refs of chainRef reached through

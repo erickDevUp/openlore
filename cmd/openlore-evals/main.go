@@ -103,9 +103,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintf(stdout, "openlore-evals: valid dataset %s: %d cases, %d files, suite=%q manifest_sha256=%s\n",
 			report.Paths[0], report.Cases, len(report.Files), report.Suite, report.ManifestSHA256)
-		fmt.Fprintf(stdout, "  oracle: %d/%d passed (ranking cases %d, leaks=%d, min recall@10=%.3f mrr=%.3f ndcg@10=%.3f)\n",
+		fmt.Fprintf(stdout, "  oracle: %d/%d passed (ranking cases %d, leaks=%d, min recall@10=%.3f mrr=%.3f ndcg@10=%.3f; gates as_of=%d lineage=%d abstention=%d)\n",
 			report.Oracle.Passed, report.Oracle.Cases, report.Oracle.RankingCases, report.Oracle.Leaks,
-			report.Oracle.MinRecallAt10, report.Oracle.MinMRR, report.Oracle.MinNDCGAt10)
+			report.Oracle.MinRecallAt10, report.Oracle.MinMRR, report.Oracle.MinNDCGAt10,
+			report.Oracle.AsOfCases, report.Oracle.LineageCases, report.Oracle.AbstentionCases)
 		return 0
 	}
 	modelDesc, err := modelregistry.Lookup(modelID)
@@ -165,6 +166,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	superseded := 0
 	isolationViolations := 0
 	abstentionLeaks := 0
+	contextBudgetViolations := 0
 	for _, system := range report.Metadata.Systems {
 		m := report.Systems[system].Overall
 		leaks += m.Leaks
@@ -172,10 +174,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 		superseded += m.SupersededLeaks
 		isolationViolations += m.IsolationViolations
 		abstentionLeaks += m.AbstentionLeaks
-		fmt.Fprintf(stdout, "  %s: recall@1=%.3f recall@3=%.3f recall@10=%.3f mrr=%.3f ndcg@10=%.3f leaks=%d latency_p50=%.3fms latency_p95=%.3fms context_mean=%.1f expired_or_future_leaks=%d superseded_leaks=%d isolation_violations=%d abstention_leaks=%d as_of_accuracy=%.3f lineage_chain_correct=%d/%d expected_fail_observed=%d/%d\n",
+		contextBudgetViolations += m.ContextBudgetViolations
+		fmt.Fprintf(stdout, "  %s: recall@1=%.3f recall@3=%.3f recall@10=%.3f mrr=%.3f ndcg@10=%.3f leaks=%d latency_p50=%.3fms latency_p95=%.3fms context_mean=%.1f expired_or_future_leaks=%d superseded_leaks=%d isolation_violations=%d abstention_leaks=%d as_of_accuracy=%.3f lineage_chain_correct=%d/%d expected_fail_observed=%d/%d context_budget_violations=%d\n",
 			system, m.RecallAt1, m.RecallAt3, m.RecallAt10, m.MRR, m.NDCGAt10, m.Leaks, m.LatencyMsP50, m.LatencyMsP95, m.ContextTokensMean,
 			m.ExpiredOrFutureLeaks, m.SupersededLeaks, m.IsolationViolations, m.AbstentionLeaks, m.AsOfAccuracy,
-			m.LineageChainCorrect, m.LineageCases, m.ExpectedFailObserved, m.ExpectedFailCases)
+			m.LineageChainCorrect, m.LineageCases, m.ExpectedFailObserved, m.ExpectedFailCases, m.ContextBudgetViolations)
 	}
 	fmt.Fprintf(stdout, "  ingest=%.2f items/s (%d items, %.3fs) peak_rss_mib=%.1f cost_usd=%.2f\n",
 		report.Metadata.Ingest.ItemsPerSecond, report.Metadata.Ingest.Items, report.Metadata.Ingest.Seconds,
@@ -190,9 +193,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "openlore-evals: isolation leaks detected (total %d); leaks must be 0\n", leaks)
 		return 1
 	}
-	if expiredFuture > 0 || superseded > 0 || isolationViolations > 0 || abstentionLeaks > 0 {
-		fmt.Fprintf(stderr, "openlore-evals: v2 violations detected (expired_or_future=%d superseded=%d isolation=%d abstention=%d); must be 0\n",
-			expiredFuture, superseded, isolationViolations, abstentionLeaks)
+	if expiredFuture > 0 || superseded > 0 || isolationViolations > 0 || abstentionLeaks > 0 || contextBudgetViolations > 0 {
+		fmt.Fprintf(stderr, "openlore-evals: hard-gate violations detected (expired_or_future=%d superseded=%d isolation=%d abstention=%d context_budget=%d); must be 0\n",
+			expiredFuture, superseded, isolationViolations, abstentionLeaks, contextBudgetViolations)
 		return 1
 	}
 	return 0

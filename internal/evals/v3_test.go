@@ -40,7 +40,7 @@ func TestV3SetAndDifficultyValidation(t *testing.T) {
 			t.Errorf("difficulty %q rejected: %v", difficulty, err)
 		}
 	}
-	for _, difficulty := range []string{" hard", "hard ", "   "} {
+	for _, difficulty := range []string{" hard", "hard ", "   ", "expert", "EASY"} {
 		c := base
 		c.Difficulty = difficulty
 		if err := validateCase(c); err == nil || !strings.Contains(err.Error(), "difficulty") {
@@ -90,10 +90,10 @@ func TestRunReferenceOracle(t *testing.T) {
 	}
 
 	overlap := validV2Case()
-	overlap.ForbidRefs = []string{"m2"} // oracle subtracts forbid_refs, so expected m2 is missing
+	overlap.ForbidRefs = []string{"m2"} // expected_ids and forbid_refs must be disjoint
 	summary = RunReferenceOracle([]Case{overlap})
-	if summary.Failed != 1 || summary.Leaks != 0 || !strings.Contains(strings.Join(summary.Failures, ";"), "oracle score") {
-		t.Fatalf("oracle overlap summary = %+v, want 1 failed", summary)
+	if summary.Failed != 1 || summary.Leaks != 0 || !strings.Contains(strings.Join(summary.Failures, ";"), "overlaps forbid_refs") {
+		t.Fatalf("oracle overlap summary = %+v, want overlap failure", summary)
 	}
 
 	badAbstention := validV2Case()
@@ -102,6 +102,30 @@ func TestRunReferenceOracle(t *testing.T) {
 	summary = RunReferenceOracle([]Case{badAbstention})
 	if summary.Failed != 1 || !strings.Contains(strings.Join(summary.Failures, ";"), "expected_ids") {
 		t.Fatalf("oracle bad abstention summary = %+v, want failure", summary)
+	}
+
+	// The oracle asserts hard gates too: as_of, lineage and abstention.
+	gateSummary := RunReferenceOracle(v2FixtureCases())
+	if gateSummary.Failed != 0 || gateSummary.Passed != 4 {
+		t.Fatalf("oracle v2 fixture summary = %+v, want 4 passed", gateSummary)
+	}
+	if gateSummary.AsOfCases != 1 || gateSummary.LineageCases != 1 || gateSummary.AbstentionCases != 1 {
+		t.Fatalf("oracle gate counts = as_of %d lineage %d abstention %d, want 1/1/1",
+			gateSummary.AsOfCases, gateSummary.LineageCases, gateSummary.AbstentionCases)
+	}
+	badLineage := v2FixtureCases()[1]
+	badLineage.ExpectChain = []string{"m1"} // does not match declared m1,m2
+	lineageSummary := RunReferenceOracle([]Case{badLineage})
+	if lineageSummary.Failed != 1 || !strings.Contains(strings.Join(lineageSummary.Failures, ";"), "lineage gate") {
+		t.Fatalf("oracle bad lineage summary = %+v, want lineage gate failure", lineageSummary)
+	}
+	badContextLineage := v2FixtureCases()[1]
+	badContextLineage.ChainRef = ""
+	badContextLineage.ExpectChain = nil
+	badContextLineage.ExpectContextLineage = true
+	ctxLineageSummary := RunReferenceOracle([]Case{badContextLineage})
+	if ctxLineageSummary.Failed != 1 || !strings.Contains(strings.Join(ctxLineageSummary.Failures, ";"), "expect_context_lineage") {
+		t.Fatalf("oracle missing context lineage summary = %+v, want failure", ctxLineageSummary)
 	}
 }
 
@@ -280,6 +304,9 @@ func TestRunnerV3ManifestMetadataAndMetrics(t *testing.T) {
 	if m.ContextTokensP95 < m.ContextTokensP50 || m.ContextTokensP95 <= 0 {
 		t.Fatalf("context tokens mean/p50/p95 = %v/%v/%v", m.ContextTokensMean, m.ContextTokensP50, m.ContextTokensP95)
 	}
+	if m.ContextBudgetCases != 1 || m.ContextBudgetViolations != 0 {
+		t.Fatalf("context budget cases/violations = %d/%d, want 1/0", m.ContextBudgetCases, m.ContextBudgetViolations)
+	}
 	md := RenderMarkdown(report)
 	for _, want := range []string{
 		"# OpenLore evals@v3",
@@ -293,6 +320,10 @@ func TestRunnerV3ManifestMetadataAndMetrics(t *testing.T) {
 		"Dataset manifest:",
 		"difficulty=hard=1",
 		"noise@10 = mean number of top-10 returned items",
+		"Context budget violations/checked",
+		"memory_get_context keeps packed context tokens <= retrieval.context_tokens",
+		"expected_fail is not used to hang a case off gate",
+		"as_of_accuracy counts only cases with non-empty expected_ids",
 	} {
 		if !strings.Contains(md, want) {
 			t.Errorf("v3 markdown missing %q\n%s", want, md)
@@ -316,7 +347,7 @@ func TestRunnerRepeatSingleRunBackwardCompatible(t *testing.T) {
 	if strings.Contains(string(raw), `"determinism"`) {
 		t.Fatalf("single-run JSON must omit determinism:\n%s", raw)
 	}
-	for _, want := range []string{`"ingest"`, `"peak_rss_bytes"`, `"peak_rss_mib"`, `"cost_usd": 0`, `"context_tokens_p95"`, `"noise_at_10_mean"`} {
+	for _, want := range []string{`"ingest"`, `"peak_rss_bytes"`, `"peak_rss_mib"`, `"cost_usd": 0`, `"context_tokens_p95"`, `"noise_at_10_mean"`, `"context_budget_cases"`, `"context_budget_violations"`} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("report JSON missing %q", want)
 		}
@@ -324,14 +355,23 @@ func TestRunnerRepeatSingleRunBackwardCompatible(t *testing.T) {
 }
 
 func TestDeterminismDiffReportsMetricDifferences(t *testing.T) {
-	a, _ := json.Marshal(map[string]any{"B": map[string]any{"overall": map[string]any{"recall_at_1": 1.0}}})
-	b, _ := json.Marshal(map[string]any{"B": map[string]any{"overall": map[string]any{"recall_at_1": 0.5}}})
+	a, _ := json.Marshal(map[string]any{"B/case-1": map[string]any{"ranking": map[string]any{"recall_at_1": 1.0}, "leaked": false}})
+	b, _ := json.Marshal(map[string]any{"B/case-1": map[string]any{"ranking": map[string]any{"recall_at_1": 0.5}, "leaked": true}})
 	det := buildDeterminism(2, []string{"a", "b"}, [][]byte{a, b})
 	if det.Identical {
 		t.Fatal("buildDeterminism identical = true, want false")
 	}
-	if len(det.Diffs) == 0 || !strings.Contains(det.Diffs[0], "recall_at_1") {
+	joined := strings.Join(det.Diffs, "\n")
+	if !strings.Contains(joined, "B/case-1.ranking.recall_at_1") || !strings.Contains(joined, "B/case-1.leaked") {
 		t.Fatalf("determinism diffs = %v", det.Diffs)
+	}
+	// Timing is excluded from caseQualityOutcome: latency differences cannot appear.
+	r1 := CaseResult{CaseID: "c", LatencyMs: 1, Ranking: &RankingScore{RecallAt1: 1}}
+	r2 := CaseResult{CaseID: "c", LatencyMs: 999, Ranking: &RankingScore{RecallAt1: 1}}
+	o1, _ := json.Marshal(caseQualityOutcomeFromResult(r1))
+	o2, _ := json.Marshal(caseQualityOutcomeFromResult(r2))
+	if string(o1) != string(o2) {
+		t.Fatalf("latency leaked into determinism outcome: %s vs %s", o1, o2)
 	}
 }
 

@@ -6,6 +6,57 @@ import (
 	"math"
 )
 
+// caseQualityOutcome is the deterministic per-case snapshot compared across
+// repeats: rankings, returned-ID digest, leaks and hard gates. Latency is
+// intentionally excluded because it always varies.
+type caseQualityOutcome struct {
+	CaseID                 string        `json:"case_id"`
+	Ranking                *RankingScore `json:"ranking,omitempty"`
+	Leaked                 bool          `json:"leaked"`
+	NoiseAt10              int           `json:"noise_at_10"`
+	ContextTokens          int           `json:"context_tokens"`
+	ReturnedDigest         string        `json:"returned_digest"`
+	ExpectEmpty            bool          `json:"expect_empty,omitempty"`
+	AsOf                   bool          `json:"as_of,omitempty"`
+	AsOfHit                bool          `json:"as_of_hit,omitempty"`
+	ExpiredOrFutureLeaks   int           `json:"expired_or_future_leaks,omitempty"`
+	SupersededLeaks        int           `json:"superseded_leaks,omitempty"`
+	IsolationViolation     bool          `json:"isolation_violation,omitempty"`
+	AbstentionLeak         bool          `json:"abstention_leak,omitempty"`
+	Lineage                bool          `json:"lineage,omitempty"`
+	LineageCorrect         bool          `json:"lineage_correct,omitempty"`
+	ExpectedFail           bool          `json:"expected_fail,omitempty"`
+	ExpectedFailObserved   bool          `json:"expected_fail_observed,omitempty"`
+	ContextBudgetChecked   bool          `json:"context_budget_checked,omitempty"`
+	ContextBudgetTokens    int           `json:"context_budget_tokens,omitempty"`
+	ContextBudgetViolation bool          `json:"context_budget_violation,omitempty"`
+}
+
+func caseQualityOutcomeFromResult(r CaseResult) caseQualityOutcome {
+	return caseQualityOutcome{
+		CaseID:                 r.CaseID,
+		Ranking:                r.Ranking,
+		Leaked:                 r.Leaked,
+		NoiseAt10:              r.NoiseAt10,
+		ContextTokens:          r.ContextTokens,
+		ReturnedDigest:         r.ReturnedDigest,
+		ExpectEmpty:            r.ExpectEmpty,
+		AsOf:                   r.AsOf,
+		AsOfHit:                r.AsOfHit,
+		ExpiredOrFutureLeaks:   r.ExpiredOrFutureLeaks,
+		SupersededLeaks:        r.SupersededLeaks,
+		IsolationViolation:     r.IsolationViolation,
+		AbstentionLeak:         r.AbstentionLeak,
+		Lineage:                r.Lineage,
+		LineageCorrect:         r.LineageCorrect,
+		ExpectedFail:           r.ExpectedFail,
+		ExpectedFailObserved:   r.ExpectedFailObserved,
+		ContextBudgetChecked:   r.ContextBudgetChecked,
+		ContextBudgetTokens:    r.ContextBudgetTokens,
+		ContextBudgetViolation: r.ContextBudgetViolation,
+	}
+}
+
 // normalizedSystemReports returns a copy of systems with timing metrics
 // zeroed, leaving deterministic quality/gate/context metrics.
 func normalizedSystemReports(systems map[string]SystemReport) map[string]SystemReport {
