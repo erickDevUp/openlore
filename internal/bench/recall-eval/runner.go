@@ -181,26 +181,34 @@ func RunPhase1(ctx context.Context, cfg Phase1Config) (*Phase1Report, string, st
 				hitsPath := filepath.Join(cfg.HitsDir, system, set.Name, fmt.Sprintf("r%d.jsonl", repeat))
 				workDir := filepath.Join(cfg.WorkDir, system, set.Name, fmt.Sprintf("r%d", repeat))
 				var result *SystemRunResult
-				if system == SystemBroken && strings.TrimSpace(cfg.BrokenBinary) != "" {
-					result, err = runBrokenSubprocess(ctx, cfg, set, repeat, questionsPath, messagesPath, hitsPath, workDir)
+				if cached, ok := loadRunCheckpoint(workDir, system, set.Name, repeat); ok {
+					result = cached
+					cfg.logf("system %s set %s repeat %d: resumed from checkpoint %s", system, set.Name, repeat, filepath.Join(workDir, "result.json"))
 				} else {
-					result, err = RunSystem(ctx, SystemRunConfig{
-						System:    system,
-						Hybrid:    false,
-						Set:       set,
-						Questions: questions,
-						Messages:  messages,
-						Repeat:    repeat,
-						WorkDir:   workDir,
-						HitsPath:  hitsPath,
-						Logf:      cfg.Logf,
-					})
-				}
-				if err != nil {
-					return nil, "", "", err
-				}
-				if err := scoreAndValidate(ctx, cfg.Python, cfg.ScorePy, questionsPath, questions, listed, result); err != nil {
-					return nil, "", "", err
+					if system == SystemBroken && strings.TrimSpace(cfg.BrokenBinary) != "" {
+						result, err = runBrokenSubprocess(ctx, cfg, set, repeat, questionsPath, messagesPath, hitsPath, workDir)
+					} else {
+						result, err = RunSystem(ctx, SystemRunConfig{
+							System:    system,
+							Hybrid:    false,
+							Set:       set,
+							Questions: questions,
+							Messages:  messages,
+							Repeat:    repeat,
+							WorkDir:   workDir,
+							HitsPath:  hitsPath,
+							Logf:      cfg.Logf,
+						})
+					}
+					if err != nil {
+						return nil, "", "", err
+					}
+					if err := scoreAndValidate(ctx, cfg.Python, cfg.ScorePy, questionsPath, questions, listed, result); err != nil {
+						return nil, "", "", err
+					}
+					if err := saveRunCheckpoint(workDir, result); err != nil {
+						return nil, "", "", err
+					}
 				}
 				report.Runs = append(report.Runs, *result)
 				if result.Score != nil {
@@ -260,6 +268,41 @@ func runBrokenSubprocess(ctx context.Context, cfg Phase1Config, set SetSpec, rep
 		return nil, fmt.Errorf("recall-eval: parse broken result: %w", err)
 	}
 	return &result, nil
+}
+
+func saveRunCheckpoint(workDir string, result *SystemRunResult) error {
+	if err := os.MkdirAll(workDir, 0o755); err != nil {
+		return fmt.Errorf("recall-eval: create checkpoint dir: %w", err)
+	}
+	data, err := json.MarshalIndent(result, "", "  ")
+	if err != nil {
+		return fmt.Errorf("recall-eval: marshal run checkpoint: %w", err)
+	}
+	path := filepath.Join(workDir, "result.json")
+	if err := os.WriteFile(path, append(data, '\n'), 0o644); err != nil {
+		return fmt.Errorf("recall-eval: write run checkpoint %s: %w", path, err)
+	}
+	return nil
+}
+
+func loadRunCheckpoint(workDir, system, set string, repeat int) (*SystemRunResult, bool) {
+	path := filepath.Join(workDir, "result.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, false
+	}
+	var result SystemRunResult
+	if err := json.Unmarshal(data, &result); err != nil {
+		return nil, false
+	}
+	if result.System != system || result.Set != set || result.Repeat != repeat || result.Score == nil || !result.ScorePyOK {
+		return nil, false
+	}
+	sha, _, err := FileSHA256(result.HitsPath)
+	if err != nil || sha != result.HitsSHA256 {
+		return nil, false
+	}
+	return &result, true
 }
 
 // scoreAndValidate runs score.py on the hits file, computes the independent Go
