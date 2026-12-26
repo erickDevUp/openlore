@@ -1,10 +1,17 @@
 # recall-eval audition — OpenLore
 
-- **Verdict:** pending (Phase 1 checkpoint; pre-registered rule committed before measured runs)
+- **Verdict:** blocked at Phase 1 checkpoint — published BM25 reproduces exactly
+  (all 6 sets) and local `baseline.py` BM25 matches byte-for-byte on the deciding
+  sets, but system B (and the shared `Search` path of C) fails on `funes-memory`
+  with `SQL logic error: too many SQL variables` for a query that matches >32766
+  memories; C ingest probe also fails the 45-min/repeat budget cap (7/200
+  messages in ~10.5 min before it was killed). See §4–§5; Phase 2 not run.
 - **Date:** 2026-12-26
 - **Branch / base:** `erickdevup/audit-recall-eval` based on `bf79f62` (origin/main)
 - **Harness:** `internal/bench/recall-eval/` (adapter, CLI, tests, README)
-- **Reports (immutable):** `internal/bench/recall-eval/reports/` (Phase 1 + probe; Phase 2 not run yet)
+- **Reports (immutable):** `internal/bench/recall-eval/reports/` (blocker note;
+  Phase 1 `recall-eval-phase1.{json,md}` and probe report were not emitted
+  because both commands failed/were killed before completion)
 - **Decision rule status:** committed before the first measured OpenLore run (system B, broken build, C probe)
 
 > **Caveats (read first):** the questions were written to test
@@ -47,8 +54,8 @@ Pinned SHA-256 and byte sizes verified by the harness on every run
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `score.py` | 8153 | `9077ffcbf2fab40915810cfade96a71cc334438923b411e2c69b53c954740092` |
-| `baseline.py` | 17371 | `edc2bbe7973341c685d9681c557ef82c0a6cba888a0c6e764c304bb7ab012463` |
+| `score.py` | 6443 | `9077ffcbf2fab40915810cfade96a71cc334438923b411e2c69b53c954740092` |
+| `baseline.py` | 14748 | `edc2bbe7973341c685d9681c557ef82c0a6cba888a0c6e764c304bb7ab012463` |
 | `funes-memory/questions.jsonl` | 161365 | `d9e26fac2d93baafdbc4549d826dacc6b0c8d5dfcd9171f8d23fd6d66ed3901a` |
 | `funes-memory/sessions.jsonl` | 20277 | `b7bd3a719929f1a75cbf1029961879f9a627cd1d338604107572f36636d57db7` |
 | `funes-memory/traces.parquet` | 28747242 | `c5cebd1956f0cdc98c388fa0380fec6821b3b864439c0c829e8c57757134ec1d` |
@@ -110,6 +117,10 @@ Surface: the Go store API (`sqlite.Store` `Remember` / `Search`, like
   question (p50/p95 nearest-rank), tag metadata mapping excluded. Peak RSS
   (`VmHWM`), DB disk size, and real ingest t/s (messages/s) are reported
   separately.
+- **Scratch DB:** fresh temp SQLite DB per set/repeat; engine `Open` pragmas
+  (WAL, foreign_keys, busy_timeout) plus one connection and
+  `PRAGMA synchronous=OFF` (scratch durability disabled; retrieval behavior
+  unchanged).
 - **Systems:** `B` lexical-only (bank with no embedding config), `C` hybrid
   granite fp32 (`ibm-granite/granite-embedding-97m-multilingual-r2`,
   `onnx/model.onnx`), `broken` retrieval-off build (D5). 2 repeats per system;
@@ -164,13 +175,100 @@ running the deciding system, and (2) vendor-tuned/non-blind baselines are
 labelled and do not count as the mandatory published reproduction (the
 deterministic BM25/reranker or published-hits re-scoring does).
 
-## 4. Phase 1 results
+## 4. Phase 1 results (blocked)
 
-_(to be filled after the Phase 1 run at checkpoint)_
+Command attempted (pre-registration commit `8cc4592`):
 
-## 5. Phase 2 probe (C hybrid granite fp32, 200 messages of funes-memory)
+```sh
+recall-eval phase1 --repeats 2 \
+  --broken-binary /tmp/opencode/recall-eval-broken/bin/recall-eval \
+  --broken-commit bf79f6207be0841e5b1edb0b69e0416b8fa08a67 \
+  --broken-patch-note "temporary retrieval-off patch in internal/infra/sqlite/memory_service.go (Search and SearchLexical return empty results), scratch copy of base bf79f62; never committed" \
+  --baseline-python /tmp/opencode/recall-eval/venv/bin/python \
+  --hits-dir /tmp/opencode/openlore-bench/recall-eval/work/hits/phase1 \
+  --out-dir internal/bench/recall-eval/reports --name recall-eval-phase1
+```
 
-_(to be filled after the probe run at checkpoint)_
+The command verified all 47 pinned files and reproduced the published BM25
+table exactly on all 6 sets (published-hits re-scoring with `score.py`; all
+`hit@1/hit@5/found@8/MRR` and reply median match the README table):
+
+| Set | hit@1 | hit@5 | found@8 | MRR | q | reply median chars |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| funes-memory | 42 | 89 | 112 | 0.261 | 240 | 16317 |
+| sharegpt-en | 23 | 90 | 94 | 0.513 | 100 | 7904 |
+| sharegpt-zh | 13 | 79 | 85 | 0.403 | 100 | 3680 |
+| swe-chat-zh | 11 | 52 | 67 | 0.299 | 100 | 4314 |
+| swe-chat-pt | 10 | 23 | 28 | 0.444 | 36 | 20900 |
+| thomasmustier-pi-sessions | 27 | 51 | 58 | 0.369 | 100 | 17254 |
+
+Local `baseline.py --sets funes-memory sharegpt-en --rerankers` also ran;
+its hits files are byte-identical to the published BM25 hits
+(`6c316878…` for funes-memory, `e15b9aa6…` for sharegpt-en) and score
+identically. `RunPhase1` aborted afterwards and does not write its report on
+error, so no `recall-eval-phase1.{json,md}` was emitted.
+
+### 4.1 Blocker: SQLite variable limit inside `Store.Search` (blocking B and C)
+
+System B (`funes-memory`, 38,703 non-empty messages) failed in repeat 1 while
+answering `q011` (`"On a Mac, how did the LTO variants compare for funes's
+release build?"`):
+
+```text
+recall-eval phase1: recall-eval: search question q011: sqlite: get sources for memories: SQL logic error: too many SQL variables (1)
+```
+
+Path: `Store.Search` → `lexicalCandidates` → `searchMemoryItems`
+(`internal/infra/sqlite/memory_service.go:802`) collects **every** matching
+memory id without a SQL `LIMIT`; `sourcesByMemoryIDs` then builds one `?`
+placeholder per matched id (`memory_service.go:905`, error at `:926`).
+`q011` tokenizes to OR terms including `"a"` and `"the"`, matching 33,398
+messages in an independent FTS5 count on the same extracted texts — more than
+modernc SQLite's compile-time `MAX_VARIABLE_NUMBER=32766` (and the default
+`SQLITE_LIMIT_VARIABLE_NUMBER`). The failure is in the engine; this audition's
+allowed edit surface (`internal/bench/recall-eval/**`) cannot patch it, and
+changing the query/filter or sharding the bank would violate the pre-registered
+mapping (verbatim query, no tag filter, one shared bank).
+
+Affected scope: system **B** on `funes-memory` (observed), and system **C** by
+construction (hybrid `Search` calls the same lexical branch first); any set
+where a query matches >32766 memories is vulnerable. The broken build is not
+affected (it returns empty before this path). Because `RunPhase1` aborts on the
+first run error, the official Phase 1 runs of B/broken on the other 5 sets were
+**not executed** and no Phase 1 report was written.
+
+Exploratory pre-Phase-1 runs (not part of the official report, labels kept
+separate): `sharegpt-en` B scored `hit@1=24, hit@5=89, found@8=93, MRR=0.511`
+(median chars 8056.5) and the broken binary scored `0/0/0/0.000`; both were
+accepted by `score.py`. The pre-registered rule's gate 2 (“OpenLore hits pass
+`score.py` without error”) is not satisfied for `funes-memory` as long as
+`Store.Search` errors; withholding the verdict until the engine/bug decision is
+made. No engine change and no Phase 2 run were made.
+
+## 5. Phase 2 probe (C hybrid granite fp32, 200 messages of funes-memory) — incomplete
+
+Started `recall-eval probe --model ibm-granite/granite-embedding-97m-multilingual-r2
+--model-cache /tmp/opencode/openlore-models --probe-messages 200 --cap-minutes 45`
+on a fresh scratch hybrid bank using the exact adapter ingest path. After
+**10 min 28 s** the process had ingested **7/200** messages (`select count(*)
+from memories` on the scratch DB) and was still running; it was killed per
+checkpoint instruction, so **no probe report JSON/MD was emitted**. Observed
+rate is `<0.012 msg/s` (7 / ~628 s), projecting **>~3.5 million s (~970 h) per
+repeat** for 38,703 funes-memory messages at that rate — far above the 45-min
+cap. The log showed one GoMLX fallback at start:
+
+```text
+GoMLX: dynamic execution failed for model "main_graph"; retrying with concrete input shapes: ...
+... axis #1 is dynamic for one operand, and the other is not 1 for BinaryOp (Add) ...
+```
+
+The 8th message in funes-memory order is 33,116 characters (first 200 messages
+average 1,708 chars, max 33,116), so long-message embedding cost is a likely
+contributor; the scratch WAL stopped growing at 12:03 (~2 min in). Host load
+average was ~10.8 during the probe. Under the pre-registered budget rule, the
+`funes-memory` C projection exceeds the cap; even if it did not, Phase 2 is
+waiting on the coordinator/Missy continuation. No C run outside the stuck probe
+was made.
 
 ## 6. Phase 2 results (C hybrid)
 
@@ -179,7 +277,80 @@ and Missy's set-selection confirmation)_
 
 ## 7. Reproduce
 
-_(to be filled with exact commands and cache layout)_
+Cache root (ignored, never committed):
+`CACHE=$XDG_CACHE_HOME/openlore-bench/recall-eval`; under it:
+`repo/` (clone at `d2ae06c0…`), `parquet/huggingface__recall-eval/…` and
+`parquet/<external repo with / -> __>/…`, `published-hits/6b23ae37…/<set>/`,
+`extracted/<set>.jsonl`, `work/` (scratch DBs, hits, local baseline).
+External parquet files are pinned by `repo|revision|path` in `pins.json`.
+`extract_parquet.py` (pyarrow via a uv venv) converts pinned parquet traces to
+normalized message JSONL using `baseline.py`'s `text_of` semantics; the Go
+adapter reads only JSONL with the standard library.
+
+```sh
+export PATH="$HOME/.local/go/bin:$PATH"
+export CGO_ENABLED=0 GOMAXPROCS=2 GOPROXY=off
+export XDG_CACHE_HOME=/tmp/opencode TMPDIR=/tmp/opencode
+export OPENLORE_MODEL_CACHE=/tmp/opencode/openlore-models
+go build -o /tmp/opencode/recall-eval/bin/recall-eval ./internal/bench/recall-eval/cmd
+/tmp/opencode/recall-eval/bin/recall-eval verify
+/tmp/opencode/recall-eval/bin/recall-eval extract --python /tmp/opencode/recall-eval/venv/bin/python
+```
+
+Published BM25 reproduction (all 6 sets): `score.py` over the pinned published
+hits and over local `baseline.py --sets funes-memory sharegpt-en --rerankers`
+(materialized symlinks in `$CACHE/materialized`); both match the table in §1/§4.
+Plain scorer command:
+
+```sh
+python3 "$CACHE/repo/score.py" "$CACHE/repo/funes-memory/questions.jsonl" \
+  "$CACHE/published-hits/6b23ae37ecc075d8acb8c073/funes-memory/bm25.jsonl"
+```
+
+Phase 1 (attempted; aborts on the funes-memory Search blocker in §4):
+
+```sh
+/tmp/opencode/recall-eval/bin/recall-eval phase1 --repeats 2 \
+  --broken-binary /tmp/opencode/recall-eval-broken/bin/recall-eval \
+  --broken-commit bf79f6207be0841e5b1edb0b69e0416b8fa08a67 \
+  --broken-patch-note "temporary retrieval-off patch in internal/infra/sqlite/memory_service.go (Search and SearchLexical return empty results), scratch copy of base bf79f62; never committed" \
+  --baseline-python /tmp/opencode/recall-eval/venv/bin/python \
+  --hits-dir /tmp/opencode/openlore-bench/recall-eval/work/hits/phase1 \
+  --out-dir internal/bench/recall-eval/reports --name recall-eval-phase1
+```
+
+Broken build (negative control, scratch only): copy the worktree (including
+this package) excluding `.git/.atl/dist`, patch
+`internal/infra/sqlite/memory_service.go` by inserting `return empty, nil`
+after limit validation in `SearchLexical` and `Search`, then
+`go build -o /tmp/opencode/recall-eval-broken/bin/recall-eval ./internal/bench/recall-eval/cmd`
+(binary sha256 `ec6b783f743a6b01ed5987870c44b67d61022f0caaf7fcafbe2a39e190eb8bc5`;
+patch diff below, never committed):
+
+```diff
+@@ -284,6 +284,8 @@
+ 		limit = *input.Limit
+ 	}
++	// BREAK (temporary recall-eval audition patch): retrieval off.
++	return empty, nil
+ 	keys := make([]string, 0, len(input.Tags))
+@@ -467,6 +469,8 @@
+ 		limit = *input.Limit
+ 	}
++	// BREAK (temporary recall-eval audition patch): retrieval off.
++	return empty, nil
+ 	keys := make([]string, 0, len(input.Tags))
+```
+
+Probe (started; killed at 7/200 messages, see §5):
+
+```sh
+/tmp/opencode/recall-eval/bin/recall-eval probe \
+  --model ibm-granite/granite-embedding-97m-multilingual-r2 \
+  --model-cache /tmp/opencode/openlore-models --probe-messages 200 \
+  --cap-minutes 45 --out-dir internal/bench/recall-eval/reports \
+  --name recall-eval-probe
+```
 
 ## 8. Limitations and open questions
 

@@ -168,7 +168,7 @@ is the scratch retrieval-off build; `--baseline-python` optionally runs local
   --broken-commit bf79f62... \
   --broken-patch-note "temporary retrieval-off patch in Search/SearchLexical (scratch copy; never committed)" \
   --baseline-python /tmp/opencode/recall-eval/venv/bin/python \
-  --hits-dir internal/bench/recall-eval/reports/hits/phase1 \
+  --hits-dir /tmp/opencode/openlore-bench/recall-eval/work/hits/phase1 \
   --out-dir internal/bench/recall-eval/reports \
   --name recall-eval-phase1
 ```
