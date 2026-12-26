@@ -66,15 +66,17 @@ sha256sum "$DATASET_DIR/beliefs.seed.json" \
   `mustExclude` IDs across `relevantBeliefs`, `pinnedFacts`, `openQuestions`
   (plus `noiseCheck.mustNotSurface` for session turns).
 - **Supersession / resolved sets**: all 35 beliefs are seeded including
-  superseded/resolved records; OpenLore's MCP black box does not expose
-  status/as_of/supersession (`memory_remember` has no supersession/status
-  input; `memory_search` has no status filter), although the internal engine
-  supports them via its store. Because the adapter is restricted to MCP,
-  superseded and resolved beliefs are not filtered and are measured as leakage
-  when they surface (tags/seed index carry their metadata). This adaptation
-  limitation of the MCP surface is why all three systems score 0/3 on the
-  supersession category; the `discard` verdict must not be read as "the engine
-  cannot do supersession", and retesting requires MCP to expose status/as_of.
+  superseded/resolved records; OpenLore's MCP exposes `as_of` on
+  `memory_search` and `memory_get_context`, but not status/supersession inputs
+  or filters (`memory_remember` has no supersession/status input;
+  `memory_search` has no status filter), although the internal engine supports
+  status/as_of/supersession via its store. Because the adapter is restricted to
+  MCP, superseded and resolved beliefs are not filtered and are measured as
+  leakage when they surface (tags/seed index carry their metadata). This
+  adaptation limitation of the MCP surface is why all three systems score 0/3
+  on the supersession category; the `discard` verdict must not be read as "the
+  engine cannot do supersession", and retesting requires MCP to expose a
+  status/supersession filter.
 - **Pinned facts / open questions / persona tiers** are not scored as separate
   tiers in this retrieval-only adaptation; pinned-fact IDs are excluded from
   relevant results (vendor BaseAdapter behavior) and relation participants are
