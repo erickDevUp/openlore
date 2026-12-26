@@ -3,6 +3,7 @@ package evals
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -37,11 +38,15 @@ type Config struct {
 	CasesPath       string
 	CasesPaths      []string
 	QueriesJSONPath string
+	ManifestPath    string
 	Systems         []string
 	LoadEmbedder    EmbedderLoader
 	ModelCacheDir   string
 	WorkDir         string
 	GeneratedAt     time.Time
+	// Repeat runs the suite N times and compares deterministic quality/gate
+	// metrics. Zero or one means a single run.
+	Repeat int
 }
 
 type resolvedSeed struct {
@@ -77,6 +82,13 @@ func Run(ctx context.Context, cfg Config) (*Report, error) {
 			return nil, errors.New("evals: cases path must be non-empty")
 		}
 	}
+	repeat := cfg.Repeat
+	if repeat == 0 {
+		repeat = 1
+	}
+	if repeat < 0 {
+		return nil, errors.New("evals: repeat must be >= 1")
+	}
 	started := time.Now()
 	generatedAt := cfg.GeneratedAt
 	if generatedAt.IsZero() {
@@ -88,13 +100,29 @@ func Run(ctx context.Context, cfg Config) (*Report, error) {
 	if err != nil {
 		return nil, err
 	}
+	var manifest *DatasetManifest
+	var manifestPath, manifestSHA string
+	if strings.TrimSpace(cfg.ManifestPath) != "" {
+		loadedManifest, sha, err := LoadManifest(cfg.ManifestPath)
+		if err != nil {
+			return nil, err
+		}
+		if err := verifyManifestFiles(filepath.Dir(cfg.ManifestPath), loadedManifest); err != nil {
+			return nil, err
+		}
+		manifest = &loadedManifest
+		manifestPath = cfg.ManifestPath
+		manifestSHA = sha
+	}
 	var cases []Case
+	fileCounts := make([]int, 0, len(paths))
 	seenCasePaths := make(map[string]string)
 	for _, p := range paths {
 		loaded, err := LoadCases(p)
 		if err != nil {
 			return nil, err
 		}
+		fileCounts = append(fileCounts, len(loaded))
 		for _, c := range loaded {
 			if prev, dup := seenCasePaths[c.ID]; dup {
 				return nil, fmt.Errorf("evals: duplicate case id %q in %q and %q", c.ID, prev, p)
@@ -114,7 +142,7 @@ func Run(ctx context.Context, cfg Config) (*Report, error) {
 			cases[i].Query = overrideQueries[cases[i].ID]
 		}
 	}
-	datasetInfo, err := buildDatasetInfo(paths, cases)
+	datasetInfo, err := buildDatasetInfo(paths, fileCounts, cases, manifest, manifestPath, manifestSHA)
 	if err != nil {
 		return nil, err
 	}
@@ -135,54 +163,127 @@ func Run(ctx context.Context, cfg Config) (*Report, error) {
 		if closer, ok := embedder.(interface{ Close() error }); ok {
 			defer closer.Close()
 		}
-		embedder = newCachedEmbedder(embedder)
 	}
 	modelInfo := buildModelInfo(embedder)
+	if datasetInfo.Suite == "evals@v3" && modelInfo.Name == "intfloat/multilingual-e5-small" {
+		return nil, errors.New("evals: evals@v3 requires the granite fp32 embedder; intfloat/multilingual-e5-small is not allowed")
+	}
+	commit, dirty := gitMetadata(cfg.WorkDir)
+	shared := sharedRunContext{
+		cfg:          cfg,
+		cases:        cases,
+		systems:      systems,
+		datasetInfo:  datasetInfo,
+		modelInfo:    modelInfo,
+		generatedAt:  generatedAt,
+		overrideMeta: overrideMeta,
+		commit:       commit,
+		dirty:        dirty,
+		embedder:     embedder,
+		cSelected:    cSelected,
+	}
 
+	var primary *Report
+	var totalIngest IngestMetrics
+	var digests []string
+	var normalized [][]byte
+	for i := 0; i < repeat; i++ {
+		report, ingest, err := runOnce(ctx, shared)
+		if err != nil {
+			return nil, err
+		}
+		totalIngest.Items += ingest.Items
+		totalIngest.Seconds += ingest.Seconds
+		if primary == nil {
+			primary = report
+		}
+		norm := normalizedSystemReports(report.Systems)
+		data, err := json.Marshal(norm)
+		if err != nil {
+			return nil, fmt.Errorf("evals: encode determinism metrics: %w", err)
+		}
+		normalized = append(normalized, data)
+		digests = append(digests, sha256Hex(data))
+	}
+	if totalIngest.Seconds > 0 {
+		totalIngest.ItemsPerSecond = float64(totalIngest.Items) / totalIngest.Seconds
+	}
+	primary.Metadata.RuntimeSeconds = time.Since(started).Seconds()
+	primary.Metadata.Ingest = totalIngest
+	primary.Metadata.CostUSD = 0
+	primary.Metadata.PeakRSSBytes = peakRSSBytes()
+	primary.Metadata.PeakRSSMiB = float64(primary.Metadata.PeakRSSBytes) / (1024 * 1024)
+	if repeat > 1 {
+		primary.Metadata.Determinism = buildDeterminism(repeat, digests, normalized)
+	}
+	return primary, nil
+}
+
+type runStats struct {
+	ingest IngestMetrics
+}
+
+type sharedRunContext struct {
+	cfg          Config
+	cases        []Case
+	systems      []string
+	datasetInfo  DatasetInfo
+	modelInfo    ModelInfo
+	generatedAt  time.Time
+	overrideMeta *QueriesJSONMetadata
+	commit       string
+	dirty        bool
+	embedder     featureembeddings.Embedder
+	cSelected    bool
+}
+
+func runOnce(ctx context.Context, shared sharedRunContext) (*Report, IngestMetrics, error) {
+	runStarted := time.Now()
 	tmpDir, err := os.MkdirTemp("", "openlore-evals-*")
 	if err != nil {
-		return nil, fmt.Errorf("evals: create temp dir: %w", err)
+		return nil, IngestMetrics{}, fmt.Errorf("evals: create temp dir: %w", err)
 	}
 	defer os.RemoveAll(tmpDir)
 	dbPath := filepath.Join(tmpDir, "eval.db")
 	db, err := sqlite.Open(dbPath)
 	if err != nil {
-		return nil, fmt.Errorf("evals: open temp database: %w", err)
+		return nil, IngestMetrics{}, fmt.Errorf("evals: open temp database: %w", err)
 	}
 	defer db.Close()
 	if _, err := sqlite.Migrate(ctx, db); err != nil {
-		return nil, fmt.Errorf("evals: migrate temp database: %w", err)
+		return nil, IngestMetrics{}, fmt.Errorf("evals: migrate temp database: %w", err)
 	}
 
 	storeB := sqlite.NewStore(db)
 	var storeC *sqlite.Store
-	if cSelected {
-		storeC = sqlite.NewStore(db, sqlite.WithEmbedder(embedder))
+	var runEmbedder featureembeddings.Embedder
+	if shared.cSelected {
+		runEmbedder = newCachedEmbedder(shared.embedder)
+		storeC = sqlite.NewStore(db, sqlite.WithEmbedder(runEmbedder))
 	}
 
 	report := &Report{
 		SchemaVersion: 1,
 		Metadata: ReportMetadata{
-			GeneratedAt: generatedAt.Format(time.RFC3339),
-			Model:       modelInfo,
-			Dataset:     datasetInfo,
-			Systems:     append([]string(nil), systems...),
+			GeneratedAt: shared.generatedAt.Format(time.RFC3339),
+			Model:       shared.modelInfo,
+			Dataset:     shared.datasetInfo,
+			Systems:     append([]string(nil), shared.systems...),
 			Retrieval:   RetrievalConfig{TopK: banks.DefaultTopK, ContextTokens: banks.DefaultContextTokens},
 		},
-		Systems: make(map[string]SystemReport, len(systems)),
+		Systems: make(map[string]SystemReport, len(shared.systems)),
 	}
-	if overrideMeta != nil {
+	if shared.overrideMeta != nil {
 		report.Metadata.QueryMode = QueryModeFrozenJSON
-		report.Metadata.QueriesJSON = overrideMeta
+		report.Metadata.QueriesJSON = shared.overrideMeta
 	}
-	commit, dirty := gitMetadata(cfg.WorkDir)
-	report.Metadata.OpenLoreCommit = commit
-	report.Metadata.OpenLoreDirty = dirty
+	report.Metadata.OpenLoreCommit = shared.commit
+	report.Metadata.OpenLoreDirty = shared.dirty
 
-	results := make(map[string][]CaseResult, len(systems))
-	for _, system := range systems {
-		sysResults := make([]CaseResult, 0, len(cases))
-		for _, c := range cases {
+	stats := &runStats{}
+	for _, system := range shared.systems {
+		sysResults := make([]CaseResult, 0, len(shared.cases))
+		for _, c := range shared.cases {
 			var result CaseResult
 			if system == SystemA {
 				result = evaluateSystemA(c)
@@ -191,18 +292,17 @@ func Run(ctx context.Context, cfg Config) (*Report, error) {
 				if system == SystemC {
 					store = storeC
 				}
-				result, err = evaluateWithStore(ctx, store, system, c, embedder)
+				result, err = evaluateWithStore(ctx, store, system, c, runEmbedder, stats)
 				if err != nil {
-					return nil, err
+					return nil, IngestMetrics{}, err
 				}
 			}
 			sysResults = append(sysResults, result)
 		}
-		results[system] = sysResults
 		report.Systems[system] = AggregateSystem(sysResults)
 	}
-	report.Metadata.RuntimeSeconds = time.Since(started).Seconds()
-	return report, nil
+	report.Metadata.RuntimeSeconds = time.Since(runStarted).Seconds()
+	return report, stats.ingest, nil
 }
 
 func normalizeSystems(systems []string) ([]string, error) {
@@ -287,7 +387,7 @@ type forbidRefOutcome struct {
 	identity map[string]struct{}
 }
 
-func evaluateWithStore(ctx context.Context, store *sqlite.Store, system string, c Case, embedder featureembeddings.Embedder) (CaseResult, error) {
+func evaluateWithStore(ctx context.Context, store *sqlite.Store, system string, c Case, embedder featureembeddings.Embedder, stats *runStats) (CaseResult, error) {
 	asOf, err := parseOptionalTime(c.AsOf)
 	if err != nil {
 		return CaseResult{}, fmt.Errorf("evals: system %s case %q: as_of: %w", system, c.ID, err)
@@ -326,6 +426,7 @@ func evaluateWithStore(ctx context.Context, store *sqlite.Store, system string, 
 		}
 	}
 
+	seedStarted := time.Now()
 	mainSeed, err := seedBank(ctx, store, mainBankID, c.Seed.Main)
 	if err != nil {
 		return CaseResult{}, fmt.Errorf("evals: system %s case %q: seed main bank: %w", system, c.ID, err)
@@ -333,6 +434,10 @@ func evaluateWithStore(ctx context.Context, store *sqlite.Store, system string, 
 	forbiddenSeed, err := seedBank(ctx, store, forbiddenBankID, c.Seed.Forbidden)
 	if err != nil {
 		return CaseResult{}, fmt.Errorf("evals: system %s case %q: seed forbidden bank: %w", system, c.ID, err)
+	}
+	if stats != nil {
+		stats.ingest.Items += len(c.Seed.Main) + len(c.Seed.Forbidden)
+		stats.ingest.Seconds += time.Since(seedStarted).Seconds()
 	}
 
 	expectedSets := make([][]string, 0, len(c.ExpectedIDs))
@@ -474,6 +579,7 @@ func evaluateWithStore(ctx context.Context, store *sqlite.Store, system string, 
 	if !c.OutOfCorpus && !c.ExpectEmpty {
 		score := ComputeRanking(expectedSets, returnedIdentities)
 		result.Ranking = &score
+		result.NoiseAt10 = NoiseAt10(expectedSets, returnedIdentities)
 	}
 	if result.Leaked {
 		result.IsolationViolation = true

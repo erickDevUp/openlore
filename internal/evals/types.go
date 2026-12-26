@@ -16,15 +16,20 @@ import (
 )
 
 const (
-	CategoryHechosDirectos    = "hechos_directos"
-	CategoryDetallesExactos   = "detalles_exactos"
-	CategoryDecisiones        = "decisiones"
-	CategoryTemporal          = "temporal_contradiccion"
-	CategoryContinuidad       = "continuidad"
-	CategoryProcedencia       = "procedencia"
-	CategoryAislamiento       = "aislamiento"
-	CategoryKB                = "kb"
-	SetTemporal               = "temporal"
+	CategoryHechosDirectos  = "hechos_directos"
+	CategoryDetallesExactos = "detalles_exactos"
+	CategoryDecisiones      = "decisiones"
+	CategoryTemporal        = "temporal_contradiccion"
+	CategoryContinuidad     = "continuidad"
+	CategoryProcedencia     = "procedencia"
+	CategoryAislamiento     = "aislamiento"
+	CategoryKB              = "kb"
+	SetRetrievalCore        = "retrieval-core"
+	SetTemporal             = "temporal"
+	SetUpdatesLineage       = "updates-lineage"
+	SetIsolationScope       = "isolation-scope"
+	SetEfficiencyContext    = "efficiency-context"
+	// Legacy v2 set names remain valid for v2 datasets and reports.
 	SetUpdates                = "updates"
 	SetIsolation              = "isolation"
 	TargetMemory              = "memory"
@@ -50,8 +55,11 @@ var Categories = []string{
 	CategoryKB,
 }
 
-// Sets is the fixed V2 grouping order used by reports.
-var Sets = []string{SetTemporal, SetUpdates, SetIsolation}
+// Sets is the fixed v3 grouping order used by reports. Legacy v2 set names
+// remain accepted by validation and are appended after this order.
+var Sets = []string{SetRetrievalCore, SetTemporal, SetUpdatesLineage, SetIsolationScope, SetEfficiencyContext}
+
+var legacySets = []string{SetUpdates, SetIsolation}
 
 // Case is one measurable JSONL evaluation case.
 type Case struct {
@@ -72,6 +80,8 @@ type Case struct {
 	OutOfCorpus  bool              `json:"out_of_corpus,omitempty"`
 	// V2 additive fields: set grouping, historical query instant, and
 	// structured expectations for validity, supersession, scope and abstention.
+	// Difficulty is the only v3 additive case field (optional non-empty label).
+	Difficulty           string   `json:"difficulty,omitempty"`
 	Set                  string   `json:"set,omitempty"`
 	AsOf                 string   `json:"as_of,omitempty"`
 	ForbidRefs           []string `json:"forbid_refs,omitempty"`
@@ -172,7 +182,10 @@ func validateCase(c Case) error {
 		return fmt.Errorf("category %q is not one of %v", c.Category, Categories)
 	}
 	if c.Set != "" && !isSet(c.Set) {
-		return fmt.Errorf("set %q is not one of %v", c.Set, Sets)
+		return fmt.Errorf("set %q is not one of %v", c.Set, allSets())
+	}
+	if c.Difficulty != "" && (strings.TrimSpace(c.Difficulty) == "" || c.Difficulty != strings.TrimSpace(c.Difficulty)) {
+		return errors.New("difficulty must be a non-empty string without surrounding whitespace")
 	}
 	if strings.TrimSpace(c.Lang) == "" {
 		return errors.New("lang must be non-empty")
@@ -350,12 +363,19 @@ func validateCase(c Case) error {
 }
 
 func isSet(set string) bool {
-	for _, s := range Sets {
+	for _, s := range allSets() {
 		if s == set {
 			return true
 		}
 	}
 	return false
+}
+
+func allSets() []string {
+	out := make([]string, 0, len(Sets)+len(legacySets))
+	out = append(out, Sets...)
+	out = append(out, legacySets...)
+	return out
 }
 
 // declaredSupersedesChain returns the ancestor refs of chainRef reached through

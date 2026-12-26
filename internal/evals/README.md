@@ -480,17 +480,24 @@ Flags and defaults:
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `-cases` | `internal/evals/datasets/v1.1/cases.jsonl` | Dataset JSONL path (v1 is archive) |
+| `-cases` | `internal/evals/datasets/v1.1/cases.jsonl` | Dataset JSONL path, comma list, or directory with `manifest.json` |
 | `-out` | `internal/evals/reports` | Output directory |
-| `-name` | `v1.1-baseline` | Report base filename (without extension) |
+| `-name` | `v1.1-baseline` | Report base filename (without extension); empty or `-run-id` derives the v3 run-id |
 | `-systems` | `A,B,C` | Comma-separated systems from `A`, `B`, `C` |
-| `-model` | `ibm-granite/granite-embedding-97m-multilingual-r2` | Registered embedding model id for system C (`intfloat/multilingual-e5-small` remains selectable) |
+| `-model` | `ibm-granite/granite-embedding-97m-multilingual-r2` | Registered embedding model id for system C (`intfloat/multilingual-e5-small` remains selectable for historical v1/v1.1/v2 only; rejected for evals@v3) |
 | `-model-cache` | `OPENLORE_MODEL_CACHE`, else user cache | Real embedder model cache dir |
 | `-format` | `json,md` | Comma-separated report formats (`json`, `md`) |
 | `-queries-json` | — (unset) | Optional frozen queries JSON overriding every case query (`query_mode=frozen-json`) |
+| `-repeat` | `1` | Run the suite N times and report determinism of quality/gate metrics (latency excluded) |
+| `-validate` | `false` | Validate dataset schema, manifest per-file `sha256`/`cases` and run the reference oracle; writes no report, loads no model |
+| `-run-id` | `false` | Write reports as `<dataset>@<version>-<YYYYMMDDThhmmZ>-<sha7>` from the manifest and commit |
 | `-h`, `--help` | — | Print usage |
 
-Outputs are `<out>/<name>.json` and/or `<out>/<name>.md`. The CLI exits non-zero
+Outputs are `<out>/<name>.json` and/or `<out>/<name>.md`. With `-run-id` (or an
+empty `-name`) the base name is
+`evals@v3-<YYYYMMDDThhmmZ>-<sha7>` (for manifest `dataset: evals`,
+`version: v3`, where `sha7` is the engine commit short SHA). Existing `-name`
+behavior is unchanged for v1/v1.1/v2 compatibility. The CLI exits non-zero
 if any selected system reports leaks (reports are still written), or on
 configuration/runtime errors. Unknown `-model` ids fail before running with
 the registered model list; prefetch a non-default model once with
@@ -522,8 +529,17 @@ sets.
   belongs to the forbidden bank (`leak++` once per leaked case). Must be `0`.
 - **Latency p50 / p95 (ms)** — nearest-rank percentiles over per-case retrieval
   call latency (`ceil(p/100 * n)` index).
-- **Context tokens mean / p50** — mean and nearest-rank median of per-case
-  `ceil(total returned text runes / 4)` estimates.
+- **Context tokens mean / p50 / p95** — mean and nearest-rank percentiles
+  (p50, p95) of per-case `ceil(total returned text runes / 4)` estimates. The
+  tokens/query convention is documented as `chars/4` (`ceil(runes/4)`).
+- **noise@10** — deterministic top-10 noise: mean number of top-10 returned
+  items that match no expected ref, over ranking cases (out-of-corpus and
+  `expect_empty` cases are excluded). Lower is better.
+- **Ingest throughput** — seeded `seed.main` + `seed.forbidden` record count
+  divided by seeding wall time across evaluated systems (`ingest` metadata).
+- **Peak RSS** — process `VmHWM` from `/proc/self/status` at run end, in bytes
+  and MiB (`peak_rss_bytes`, `peak_rss_mib`; 0 where unavailable).
+- **Cost** — always `cost_usd: 0` (retrieval-only; no paid API or LLM judge).
 
 Aggregation is `overall`, `by_category` (fixed eight categories),
 `by_language` (primary `lang`), `by_language_category`, `cross_lingual` (cases
@@ -556,9 +572,16 @@ JSON (`schema_version: 1`):
 - `metadata`: `generated_at` (UTC RFC3339), `openlore_commit`,
   `openlore_dirty`, `model` (`name`, `dim`, `file`), `dataset` (`path`,
   `sha256`, `cases`, `by_origin`, `by_language`, `by_category`,
-  `cross_lingual`, `out_of_corpus`), selected `systems` order, `retrieval`
-  (`top_k`, `context_tokens` shared by B/C main banks), `runtime_seconds`;
-  optional `query_mode`/`queries_json` only when `-queries-json` is used.
+  `cross_lingual`, `out_of_corpus`, and for v3: `name`, `version`, `suite`,
+  `manifest_path`, `manifest_sha256`, per-file `files[].sha256`, `by_set`,
+  `by_difficulty`), selected `systems` order, `retrieval`
+  (`top_k`, `context_tokens` shared by B/C main banks), `runtime_seconds`,
+  `ingest` (`items`, `seconds`, `items_per_second`), `peak_rss_bytes`,
+  `peak_rss_mib`, `cost_usd`; optional `run_id`,
+  `query_mode`/`queries_json` only when `-queries-json` is used, and
+  `determinism` only when `-repeat >= 2` (`repeats`, `identical`,
+  `metrics_sha256`[] per repeat, `diffs`[] when not identical; quality/gate/
+  context metrics compared with latency zeroed; no per-case payloads).
   `openlore_dirty` checks tracked changes only (`git status --porcelain
   --untracked-files=no`), so unrelated untracked scratch files do not mark a run
   dirty. `model.file` is empty for runs without system C (A-only or B-only).
@@ -568,13 +591,59 @@ JSON (`schema_version: 1`):
   contains `cases`, `ranking_cases`, `out_of_corpus_cases`, `recall_at_1`,
   `recall_at_3`, `recall_at_10`, `mrr`, `ndcg_at_10`, `leaks`,
   `latency_ms_p50`, `latency_ms_p95`, `context_tokens_mean`,
-  `context_tokens_p50`.
+  `context_tokens_p50`, `context_tokens_p95`, `noise_at_10_sum`,
+  `noise_at_10_mean` (plus v2 gate/counter fields and `by_set`).
 
-Markdown renders metadata (including the shared retrieval config), an overall
-A/B/C table with Recall@1/3/10, isolation leak totals, B vs C tables with
-Recall@1/3/10 by category, by language, cross-lingual, **per-system language x
-category tables** (including cross-lingual by category), and metric notes. The
-baseline reports were generated by the runner, not hand-edited.
+Markdown renders metadata (including the shared retrieval config, ingest,
+peak RSS, cost and determinism), an overall A/B/C table with Recall@1/3/10,
+isolation leak totals, a **Speed, tokens & cost** table (latency p50/p95,
+tokens/query mean/p50/p95, noise@10 mean), B vs C tables with Recall@1/3/10 by
+category, by language, cross-lingual, **per-system language x category tables**
+(including cross-lingual by category), a determinism section when repeated,
+and metric notes. The baseline reports were generated by the runner, not
+hand-edited.
+
+## evals@v3 runner support (dataset rules: `datasets/v3/README.md`)
+
+The runner accepts the additive v3 suite without changing v1/v1.1/v2 loading:
+
+- **Sets** — v3 report grouping order is `retrieval-core`, `temporal`,
+  `updates-lineage`, `isolation-scope`, `efficiency-context`; legacy v2 names
+  `updates` and `isolation` remain valid. Categories stay the fixed eight.
+- **Case schema** — one optional v3 field: `difficulty` (non-empty string with
+  no surrounding whitespace; validated when present and counted in
+  `dataset.by_difficulty`). No other case fields are added.
+- **Manifest** — a v3 `manifest.json` (`dataset: evals`, `version: v3`) may
+  declare `sha256` and `cases` per file; `-validate` and the runner reject
+  mismatched hashes/counts. Report metadata records `suite: evals@v3`,
+  manifest path/sha256 and per-file sha256.
+- **Mandatory metrics** — every report carries quality, speed (search p50/p95,
+  total runtime, ingest t/s, peak RSS), tokens/query mean/p50/p95 (chars/4),
+  noise@10 and `cost_usd: 0`. Single-run reports keep their existing `-name`
+  outputs and omit `determinism`.
+- **Determinism** — `-repeat N` runs the suite N times on fresh temp DBs with
+  the model loaded once; `metadata.determinism` reports `identical` and any
+  metric diff paths without duplicating per-case payloads. Timing metrics are
+  excluded from the comparison; `runtime_seconds` and `ingest` aggregate all
+  repeats.
+- **Validate / reference oracle** — `-validate` validates schema, unique IDs,
+  manifest hashes/counts and runs an ideal retriever returning exactly
+  `expected_ids` minus `forbid_refs` for every case: ranking cases must score
+  Recall@10 = MRR = nDCG@10 = 1.000 (single-expected cases also Recall@1/3 =
+  1.000) with 0 leaks; abstention/out-of-corpus cases must return nothing.
+- **Run-id naming** — `-run-id` (or empty `-name`) writes
+  `<dataset>@<version>-<YYYYMMDDThhmmZ>-<sha7>.{json,md}`; for evals@v3 this is
+  `evals@v3-<timestamp>-<sha7>` where `sha7` is the engine commit short SHA.
+- **Embedder (D2)** — system C default is `internal/modelregistry`'s
+  `ibm-granite/granite-embedding-97m-multilingual-r2` fp32 (`onnx/model.onnx`);
+  metadata records the embedder model id, dim and actual ONNX file. Evals@v3
+  rejects `intfloat/multilingual-e5-small`. Configure the model cache with
+  `OPENLORE_MODEL_CACHE`; weights are never committed.
+- **efficiency-context scope** — tokens/query mean/p50/p95 and noise@10 use
+  the runner's existing delivered top-k text/top-10 computation, so they are
+  deterministic and require no new per-case field. Measuring
+  `memory_get_context`'s packed-context path specifically would need a
+  case-level target/mode selector, which was not added (only `difficulty` is).
 
 ## Baseline results (v1.1)
 
@@ -660,12 +729,15 @@ production guarantee.
   excluded) and vary with host load, disk and cache state; compare B vs C only
   as relative / order-of-magnitude guidance, not production latency targets.
 - **Context size is delivered top-10 estimated text, not the bank cap.**
-  `context_tokens_mean`/`p50` estimate the returned top-10 text as
-  `ceil(total runes / 4)`. They are **not** the bank `retrieval.context_tokens`
+  `context_tokens_mean`/`p50`/`p95` estimate the returned top-10 text as
+  `ceil(total runes / 4)` (chars/4); `noise_at_10_mean` counts non-relevant
+  top-10 items. They are **not** the bank `retrieval.context_tokens`
   cap used by `memory_get_context` (the `context_tokens=800` config only caps
   context packing); KB top-10 chunks can therefore exceed 800 estimated tokens.
   `memory_get_context`'s explicit `tokens` argument overrides the bank default
-  and has no hard ceiling (only positive validation).
+  and has no hard ceiling (only positive validation). Measuring the packed
+  `memory_get_context` context directly would require a case-level
+  target/mode field, which is not part of the v3 schema (only `difficulty`).
 - **Synthetic lexical overlap.** Own queries and evidence are handcrafted and
   often share vocabulary; the dataset is directional and not statistically
   powered. Beauty is 20 adapted queries (4 out-of-corpus).
@@ -735,6 +807,12 @@ or network is used. Tests cover:
 - Frozen query-writer file validation: exact 71 v2 case ids, metadata
   (model, prompt sha256, timestamp, zero fallbacks), 2–5 word/<=120 char query
   rules, and consistency with `loadFrozenQueries`.
+- evals@v3 harness: v3/legacy set and difficulty validation, noise@10 and tokens
+  p95 aggregation, `-repeat` determinism (identical + diff path), manifest
+  per-file sha256/cases validation, reference oracle (valid, forbidden-ref
+  subtraction, abstention errors), run-id formatting/derivation, granite/e5
+  evals@v3 embedder metadata and rejection, plus CLI `-validate`, `-run-id`,
+  empty `-name` derivation and repeat output.
 
 ## Known limits
 

@@ -114,8 +114,8 @@ func intersects(a, b []string) bool {
 	return false
 }
 
-// ContextTokens estimates the delivered context size as ceil(total runes / 4)
-// across the returned top-k texts.
+// ContextTokens estimates the delivered tokens as chars/4, i.e.
+// ceil(total runes / 4), across the returned top-k texts.
 func ContextTokens(texts []string) int {
 	runes := 0
 	for _, text := range texts {
@@ -157,7 +157,9 @@ type CaseResult struct {
 	Ranking       *RankingScore
 	LatencyMs     float64
 	ContextTokens int
-	Leaked        bool
+	// NoiseAt10 counts top-10 returned items that match no expected ref (ranking cases only).
+	NoiseAt10 int
+	Leaked    bool
 	// V2 additive per-case outcomes.
 	Set                  string
 	ExpectEmpty          bool
@@ -188,6 +190,9 @@ type Metrics struct {
 	LatencyMsP95      float64 `json:"latency_ms_p95"`
 	ContextTokensMean float64 `json:"context_tokens_mean"`
 	ContextTokensP50  float64 `json:"context_tokens_p50"`
+	ContextTokensP95  float64 `json:"context_tokens_p95"`
+	NoiseAt10Sum      int     `json:"noise_at_10_sum"`
+	NoiseAt10Mean     float64 `json:"noise_at_10_mean"`
 	// V2 additive counters and accuracy metrics.
 	ExpectEmptyCases     int     `json:"expect_empty_cases"`
 	ExpiredOrFutureLeaks int     `json:"expired_or_future_leaks"`
@@ -211,6 +216,7 @@ func Aggregate(results []CaseResult) Metrics {
 	latencies := make([]float64, 0, len(results))
 	contexts := make([]float64, 0, len(results))
 	var contextSum float64
+	noiseCases := 0
 	for _, r := range results {
 		if r.OutOfCorpus {
 			m.OutOfCorpusCases++
@@ -253,6 +259,10 @@ func Aggregate(results []CaseResult) Metrics {
 				m.ExpectedFailObserved++
 			}
 		}
+		if r.Ranking != nil {
+			noiseCases++
+			m.NoiseAt10Sum += r.NoiseAt10
+		}
 		latencies = append(latencies, r.LatencyMs)
 		contexts = append(contexts, float64(r.ContextTokens))
 		contextSum += float64(r.ContextTokens)
@@ -273,6 +283,10 @@ func Aggregate(results []CaseResult) Metrics {
 		m.ContextTokensMean = contextSum / float64(m.Cases)
 	}
 	m.ContextTokensP50 = PercentileNearestRank(contexts, 50)
+	m.ContextTokensP95 = PercentileNearestRank(contexts, 95)
+	if noiseCases > 0 {
+		m.NoiseAt10Mean = float64(m.NoiseAt10Sum) / float64(noiseCases)
+	}
 	return m
 }
 
@@ -342,6 +356,28 @@ func AggregateSystem(results []CaseResult) SystemReport {
 	}
 	report.CrossLingual = Aggregate(cross)
 	return report
+}
+
+// NoiseAt10 counts returned items within top-k that match no expected ref.
+func NoiseAt10(expected, returned [][]string) int {
+	limit := len(returned)
+	if limit > TopK {
+		limit = TopK
+	}
+	noise := 0
+	for i := 0; i < limit; i++ {
+		relevant := false
+		for _, exp := range expected {
+			if intersects(exp, returned[i]) {
+				relevant = true
+				break
+			}
+		}
+		if !relevant {
+			noise++
+		}
+	}
+	return noise
 }
 
 // detectLeak reports whether any returned identity belongs to the forbidden

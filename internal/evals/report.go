@@ -37,20 +37,41 @@ type DatasetFileInfo struct {
 
 // DatasetInfo describes the evaluated dataset file(s) and their composition.
 type DatasetInfo struct {
-	Path         string            `json:"path"`
-	SHA256       string            `json:"sha256"`
-	Cases        int               `json:"cases"`
-	ByOrigin     map[string]int    `json:"by_origin"`
-	ByLanguage   map[string]int    `json:"by_language"`
-	ByCategory   map[string]int    `json:"by_category"`
-	CrossLingual int               `json:"cross_lingual"`
-	OutOfCorpus  int               `json:"out_of_corpus"`
-	Files        []DatasetFileInfo `json:"files,omitempty"`
-	BySet        map[string]int    `json:"by_set,omitempty"`
-	AsOfCases    int               `json:"as_of_cases,omitempty"`
-	ExpectEmpty  int               `json:"expect_empty,omitempty"`
-	ExpectedFail int               `json:"expected_fail,omitempty"`
-	LineageCases int               `json:"lineage_cases,omitempty"`
+	Path           string            `json:"path"`
+	SHA256         string            `json:"sha256"`
+	Cases          int               `json:"cases"`
+	ByOrigin       map[string]int    `json:"by_origin"`
+	ByLanguage     map[string]int    `json:"by_language"`
+	ByCategory     map[string]int    `json:"by_category"`
+	CrossLingual   int               `json:"cross_lingual"`
+	OutOfCorpus    int               `json:"out_of_corpus"`
+	Files          []DatasetFileInfo `json:"files,omitempty"`
+	BySet          map[string]int    `json:"by_set,omitempty"`
+	ByDifficulty   map[string]int    `json:"by_difficulty,omitempty"`
+	AsOfCases      int               `json:"as_of_cases,omitempty"`
+	ExpectEmpty    int               `json:"expect_empty,omitempty"`
+	ExpectedFail   int               `json:"expected_fail,omitempty"`
+	LineageCases   int               `json:"lineage_cases,omitempty"`
+	Name           string            `json:"name,omitempty"`
+	Version        string            `json:"version,omitempty"`
+	Suite          string            `json:"suite,omitempty"`
+	ManifestPath   string            `json:"manifest_path,omitempty"`
+	ManifestSHA256 string            `json:"manifest_sha256,omitempty"`
+}
+
+// IngestMetrics measures seeding throughput across the evaluated systems.
+type IngestMetrics struct {
+	Items          int     `json:"items"`
+	Seconds        float64 `json:"seconds"`
+	ItemsPerSecond float64 `json:"items_per_second"`
+}
+
+// DeterminismReport compares quality/gate metrics across repeated runs.
+type DeterminismReport struct {
+	Repeats      int      `json:"repeats"`
+	Identical    bool     `json:"identical"`
+	MetricSHA256 []string `json:"metrics_sha256,omitempty"`
+	Diffs        []string `json:"diffs,omitempty"`
 }
 
 // RetrievalConfig is the bank retrieval config shared by systems B and C.
@@ -64,6 +85,7 @@ type ReportMetadata struct {
 	GeneratedAt    string               `json:"generated_at"`
 	OpenLoreCommit string               `json:"openlore_commit"`
 	OpenLoreDirty  bool                 `json:"openlore_dirty"`
+	RunID          string               `json:"run_id,omitempty"`
 	Model          ModelInfo            `json:"model"`
 	Dataset        DatasetInfo          `json:"dataset"`
 	QueryMode      string               `json:"query_mode,omitempty"`
@@ -71,6 +93,11 @@ type ReportMetadata struct {
 	Systems        []string             `json:"systems"`
 	Retrieval      RetrievalConfig      `json:"retrieval"`
 	RuntimeSeconds float64              `json:"runtime_seconds"`
+	Ingest         IngestMetrics        `json:"ingest"`
+	PeakRSSBytes   int64                `json:"peak_rss_bytes"`
+	PeakRSSMiB     float64              `json:"peak_rss_mib"`
+	CostUSD        float64              `json:"cost_usd"`
+	Determinism    *DeterminismReport   `json:"determinism,omitempty"`
 }
 
 // Report is the top-level JSON report payload.
@@ -80,8 +107,9 @@ type Report struct {
 	Systems       map[string]SystemReport `json:"systems"`
 }
 
-func buildDatasetInfo(paths []string, cases []Case) (DatasetInfo, error) {
+func buildDatasetInfo(paths []string, fileCounts []int, cases []Case, manifest *DatasetManifest, manifestPath, manifestSHA string) (DatasetInfo, error) {
 	hash := sha256.New()
+	collectFiles := len(paths) > 1 || manifest != nil
 	var files []DatasetFileInfo
 	for _, path := range paths {
 		f, err := os.Open(path)
@@ -94,7 +122,7 @@ func buildDatasetInfo(paths []string, cases []Case) (DatasetInfo, error) {
 		if copyErr != nil {
 			return DatasetInfo{}, fmt.Errorf("evals: hash dataset: %w", copyErr)
 		}
-		if len(paths) > 1 {
+		if collectFiles {
 			files = append(files, DatasetFileInfo{
 				Path:   filepath.ToSlash(path),
 				SHA256: hex.EncodeToString(fileHash.Sum(nil)),
@@ -109,13 +137,30 @@ func buildDatasetInfo(paths []string, cases []Case) (DatasetInfo, error) {
 		ByLanguage: make(map[string]int),
 		ByCategory: make(map[string]int),
 	}
-	if len(files) > 0 {
-		for i, path := range paths {
-			loaded, err := LoadCases(path)
-			if err != nil {
-				return DatasetInfo{}, err
+	if collectFiles {
+		if len(fileCounts) != len(paths) {
+			return DatasetInfo{}, errors.New("evals: internal dataset file counts mismatch")
+		}
+		for i := range files {
+			files[i].Cases = fileCounts[i]
+		}
+		if manifest != nil {
+			if len(manifest.Files) != len(paths) {
+				return DatasetInfo{}, fmt.Errorf("evals: manifest lists %d files but %d were evaluated", len(manifest.Files), len(paths))
 			}
-			files[i].Cases = len(loaded)
+			for i, mf := range manifest.Files {
+				if mf.Cases > 0 && mf.Cases != fileCounts[i] {
+					return DatasetInfo{}, fmt.Errorf("evals: manifest file %q declares %d cases, found %d", mf.Path, mf.Cases, fileCounts[i])
+				}
+				if want := strings.TrimSpace(mf.SHA256); want != "" && !strings.EqualFold(want, files[i].SHA256) {
+					return DatasetInfo{}, fmt.Errorf("evals: manifest file %q sha256 mismatch: got %s, want %s", mf.Path, files[i].SHA256, want)
+				}
+			}
+			info.Name = manifest.Dataset
+			info.Version = manifest.Version
+			info.Suite = manifest.Suite()
+			info.ManifestPath = filepath.ToSlash(manifestPath)
+			info.ManifestSHA256 = manifestSHA
 		}
 		info.Files = files
 	}
@@ -134,6 +179,12 @@ func buildDatasetInfo(paths []string, cases []Case) (DatasetInfo, error) {
 				info.BySet = make(map[string]int)
 			}
 			info.BySet[c.Set]++
+		}
+		if c.Difficulty != "" {
+			if info.ByDifficulty == nil {
+				info.ByDifficulty = make(map[string]int)
+			}
+			info.ByDifficulty[c.Difficulty]++
 		}
 		if c.AsOf != "" {
 			info.AsOfCases++
@@ -180,13 +231,20 @@ func MarshalJSON(report *Report) ([]byte, error) {
 func RenderMarkdown(report *Report) string {
 	var b strings.Builder
 	meta := report.Metadata
+	v3 := isV3Report(report)
 	v2 := isV2Report(report)
-	if v2 {
+	switch {
+	case v3:
+		b.WriteString("# OpenLore evals@v3 — retrieval, temporal, updates, isolation & efficiency\n\n")
+	case v2:
 		b.WriteString("# OpenLore evals v2 — temporal, lineage & isolation\n\n")
-	} else {
+	default:
 		b.WriteString("# OpenLore V1 evals — retrieval-only\n\n")
 	}
 	fmt.Fprintf(&b, "- Generated (UTC): `%s`\n", meta.GeneratedAt)
+	if meta.RunID != "" {
+		fmt.Fprintf(&b, "- Run ID: `%s`\n", meta.RunID)
+	}
 	fmt.Fprintf(&b, "- OpenLore commit: `%s` (dirty: %t)\n", meta.OpenLoreCommit, meta.OpenLoreDirty)
 	if meta.Model.File != "" {
 		fmt.Fprintf(&b, "- Model: `%s` (dim %d, file `%s`)\n", meta.Model.Name, meta.Model.Dim, meta.Model.File)
@@ -194,19 +252,30 @@ func RenderMarkdown(report *Report) string {
 		fmt.Fprintf(&b, "- Model: `%s` (dim %d, file: n/a)\n", meta.Model.Name, meta.Model.Dim)
 	}
 	ds := meta.Dataset
-	fmt.Fprintf(&b, "- Dataset: `%s` sha256 `%s` — %d cases (origin: %s; language: %s; category: %s; cross-lingual: %d; out-of-corpus: %d)",
+	if ds.Suite != "" {
+		fmt.Fprintf(&b, "- Dataset: `%s`", ds.Suite)
+	} else {
+		b.WriteString("- Dataset:")
+	}
+	fmt.Fprintf(&b, " `%s` sha256 `%s` — %d cases (origin: %s; language: %s; category: %s; cross-lingual: %d; out-of-corpus: %d)",
 		ds.Path, ds.SHA256, ds.Cases,
 		formatCountMap(ds.ByOrigin),
 		formatCountMap(ds.ByLanguage),
 		formatCategoryCounts(ds.ByCategory),
 		ds.CrossLingual, ds.OutOfCorpus)
-	if ds.ExpectEmpty != 0 || ds.AsOfCases != 0 || ds.ExpectedFail != 0 || ds.LineageCases != 0 || len(ds.BySet) > 0 {
+	if ds.ExpectEmpty != 0 || ds.AsOfCases != 0 || ds.ExpectedFail != 0 || ds.LineageCases != 0 || len(ds.BySet) > 0 || len(ds.ByDifficulty) > 0 {
 		fmt.Fprintf(&b, "; expect-empty=%d; as-of=%d; expected-fail=%d; lineage=%d", ds.ExpectEmpty, ds.AsOfCases, ds.ExpectedFail, ds.LineageCases)
 		if len(ds.BySet) > 0 {
 			fmt.Fprintf(&b, "; set=%s", formatSetCounts(ds.BySet))
 		}
+		if len(ds.ByDifficulty) > 0 {
+			fmt.Fprintf(&b, "; difficulty=%s", formatCountMap(ds.ByDifficulty))
+		}
 	}
 	b.WriteString("\n")
+	if ds.ManifestPath != "" {
+		fmt.Fprintf(&b, "- Dataset manifest: `%s` sha256 `%s`\n", ds.ManifestPath, ds.ManifestSHA256)
+	}
 	for _, f := range ds.Files {
 		fmt.Fprintf(&b, "  - file `%s` sha256 `%s` — %d cases\n", f.Path, f.SHA256, f.Cases)
 	}
@@ -233,7 +302,14 @@ func RenderMarkdown(report *Report) string {
 	fmt.Fprintf(&b, "- Systems: %s\n", formatSystems(meta.Systems, modelLabel))
 	fmt.Fprintf(&b, "- Retrieval config (B/C main banks): top_k=%d, context_tokens=%d (identical for B and C; only C configures embeddings)\n",
 		meta.Retrieval.TopK, meta.Retrieval.ContextTokens)
-	fmt.Fprintf(&b, "- Runtime: %.2f s\n\n", meta.RuntimeSeconds)
+	fmt.Fprintf(&b, "- Runtime: %.2f s\n", meta.RuntimeSeconds)
+	fmt.Fprintf(&b, "- Ingest: %d items in %.3f s (%.2f items/s)\n", meta.Ingest.Items, meta.Ingest.Seconds, meta.Ingest.ItemsPerSecond)
+	fmt.Fprintf(&b, "- Peak RSS: %.1f MiB (%d bytes)\n", meta.PeakRSSMiB, meta.PeakRSSBytes)
+	fmt.Fprintf(&b, "- Cost: US$%.2f (retrieval-only; no LLM/judge calls)\n", meta.CostUSD)
+	if meta.Determinism != nil {
+		fmt.Fprintf(&b, "- Determinism: %d repeats, quality/gate metrics identical: %t\n", meta.Determinism.Repeats, meta.Determinism.Identical)
+	}
+	b.WriteString("\n")
 
 	b.WriteString("## Overall\n\n")
 	b.WriteString("| System | Cases | Ranking cases | Out-of-corpus | Recall@1 | Recall@3 | Recall@10 | MRR | nDCG@10 | Leaks | Latency p50 (ms) | Latency p95 (ms) | Context tokens mean | Context tokens p50 |\n")
@@ -253,6 +329,33 @@ func RenderMarkdown(report *Report) string {
 	}
 	fmt.Fprintf(&b, "\nIsolation leaks (must be 0): %s.\n\n", strings.Join(leakParts, ", "))
 
+	b.WriteString("## Speed, tokens & cost\n\n")
+	b.WriteString("| System | Latency p50 (ms) | Latency p95 (ms) | Tokens/query mean | Tokens/query p50 | Tokens/query p95 | Noise@10 mean |\n")
+	b.WriteString("| --- | --- | --- | --- | --- | --- | --- |\n")
+	for _, sys := range meta.Systems {
+		sr, ok := report.Systems[sys]
+		if !ok {
+			continue
+		}
+		m := sr.Overall
+		fmt.Fprintf(&b, "| %s | %.3f | %.3f | %.1f | %.1f | %.1f | %.2f |\n",
+			sys, m.LatencyMsP50, m.LatencyMsP95, m.ContextTokensMean, m.ContextTokensP50, m.ContextTokensP95, m.NoiseAt10Mean)
+	}
+	b.WriteString("\nCost is US$0.00 for every system (retrieval-only; no paid API or judge calls).\n\n")
+
+	if meta.Determinism != nil {
+		b.WriteString("## Determinism\n\n")
+		fmt.Fprintf(&b, "- Repeats: %d\n", meta.Determinism.Repeats)
+		fmt.Fprintf(&b, "- Quality/gate metrics identical across repeats (timing excluded): %t\n", meta.Determinism.Identical)
+		for i, digest := range meta.Determinism.MetricSHA256 {
+			fmt.Fprintf(&b, "- Repeat %d metrics sha256: `%s`\n", i+1, digest)
+		}
+		for _, diff := range meta.Determinism.Diffs {
+			fmt.Fprintf(&b, "- Diff: %s\n", diff)
+		}
+		b.WriteString("\n")
+	}
+
 	if v2 {
 		b.WriteString("## Temporal, lineage & isolation gates\n\n")
 		b.WriteString("| System | Expired/future leaks | Superseded leaks | Isolation violations | Abstention leaks | As-of hits/cases | As-of accuracy | Lineage chain correct | Expected-fail observed/cases |\n")
@@ -271,8 +374,8 @@ func RenderMarkdown(report *Report) string {
 		b.WriteString("\nGates: expired/future leaks, superseded leaks, isolation violations and abstention leaks must be 0. Expected-fail cases are documented known gaps, not gates.\n\n")
 		if hasBySet(report) {
 			b.WriteString("## By set\n\n")
-			b.WriteString("| System | Set | Cases (ranking) | Recall@1 | Recall@3 | Recall@10 | MRR | nDCG@10 | Leaks | Expired/future | Superseded | Isolation | Abstention | As-of accuracy | Lineage correct |\n")
-			b.WriteString("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+			b.WriteString("| System | Set | Cases (ranking) | Recall@1 | Recall@3 | Recall@10 | MRR | nDCG@10 | Leaks | Expired/future | Superseded | Isolation | Abstention | As-of accuracy | Lineage correct | Tokens mean/p50/p95 | Noise@10 mean |\n")
+			b.WriteString("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
 			for _, sys := range meta.Systems {
 				sr, ok := report.Systems[sys]
 				if !ok {
@@ -284,10 +387,10 @@ func RenderMarkdown(report *Report) string {
 					if m.AsOfCases > 0 {
 						asOfCell = fmt.Sprintf("%.3f", m.AsOfAccuracy)
 					}
-					fmt.Fprintf(&b, "| %s | %s | %d (%d) | %.3f | %.3f | %.3f | %.3f | %.3f | %d | %d | %d | %d | %d | %s | %d/%d |\n",
+					fmt.Fprintf(&b, "| %s | %s | %d (%d) | %.3f | %.3f | %.3f | %.3f | %.3f | %d | %d | %d | %d | %d | %s | %d/%d | %.1f / %.1f / %.1f | %.2f |\n",
 						sys, set, m.Cases, m.RankingCases, m.RecallAt1, m.RecallAt3, m.RecallAt10, m.MRR, m.NDCGAt10, m.Leaks,
 						m.ExpiredOrFutureLeaks, m.SupersededLeaks, m.IsolationViolations, m.AbstentionLeaks, asOfCell,
-						m.LineageChainCorrect, m.LineageCases)
+						m.LineageChainCorrect, m.LineageCases, m.ContextTokensMean, m.ContextTokensP50, m.ContextTokensP95, m.NoiseAt10Mean)
 				}
 			}
 			b.WriteString("\n")
@@ -333,8 +436,8 @@ func RenderMarkdown(report *Report) string {
 			continue
 		}
 		fmt.Fprintf(&b, "### System %s\n\n", sys)
-		b.WriteString("| Language | Category | Cases (ranking) | Recall@1 | Recall@3 | Recall@10 | MRR | nDCG@10 | Leaks | Latency p50/p95 (ms) | Context mean/p50 |\n")
-		b.WriteString("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+		b.WriteString("| Language | Category | Cases (ranking) | Recall@1 | Recall@3 | Recall@10 | MRR | nDCG@10 | Leaks | Latency p50/p95 (ms) | Context mean/p50 | Noise@10 mean |\n")
+		b.WriteString("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
 		rows := 0
 		languages := sortedMetricMapKeys(sr.ByLanguageCategory)
 		for _, lang := range languages {
@@ -357,7 +460,7 @@ func RenderMarkdown(report *Report) string {
 			rows++
 		}
 		if rows == 0 {
-			b.WriteString("| — | — | 0 (0) | — | — | — | — | — | 0 | — | — |\n")
+			b.WriteString("| — | — | 0 (0) | — | — | — | — | — | 0 | — | — | — |\n")
 		}
 		b.WriteString("\n")
 	}
@@ -369,6 +472,9 @@ func RenderMarkdown(report *Report) string {
 	b.WriteString("- Out-of-corpus cases (`expected_ids` empty) are excluded from Recall@1, Recall@3, Recall@10, MRR and nDCG@10; they remain included in leaks, latency and context.\n")
 	b.WriteString("- Latency measures only the retrieval call in milliseconds (host/load dependent; compare relative/order-of-magnitude only); seeding and model loading are excluded.\n")
 	b.WriteString("- Context tokens estimate delivered top-k text as ceil(total runes / 4), not the bank retrieval.context_tokens cap.\n")
+	b.WriteString("- Tokens/query convention: chars/4 (ceil of total runes / 4) across returned top-k texts; mean/p50/p95 are reported per system and per set.\n")
+	b.WriteString("- noise@10 = mean number of top-10 returned items that match no expected ref, over ranking cases (out-of-corpus and expect_empty excluded); lower is better and the metric is deterministic.\n")
+	b.WriteString("- Ingest throughput counts seeded main+forbidden records per evaluated system divided by seeding wall time; peak RSS is process VmHWM at run end; cost is US$0 (retrieval-only).\n")
 	b.WriteString("- Leaks count cases where at least one returned identity (memory ID/source event ID or KB document/chunk ID) belongs to the forbidden bank; leaks must be 0.\n")
 	fmt.Fprintf(&b, "- Systems: A = no memory (empty results); B = FTS5-only lexical; C = hybrid FTS5 + %s + RRF.\n", modelLabel)
 	b.WriteString("- B and C use identical bank retrieval config (same top_k and context_tokens); only C configures an embedding model.\n")
@@ -380,7 +486,27 @@ func RenderMarkdown(report *Report) string {
 		b.WriteString("- expected_fail cases document known engine gaps (overlapping active validity windows without supersedes_ref); expected_fail_observed reports how often the documented mismatch occurred and is not a gate.\n")
 		b.WriteString("- V2 memory seeds using validity/status/supersedes fields are created through the repository InsertMemory contract with a distinct non-matching source event (seed provenance <ref>); raw events are not filtered by memory validity windows.\n")
 	}
+	if v3 {
+		b.WriteString("- evals@v3 adds optional difficulty labels, the five v3 sets and mandatory speed/tokens/cost/determinism metadata; dataset rules live in internal/evals/datasets/v3/README.md.\n")
+		b.WriteString("- Determinism compares quality/gate/context metrics across repeats with latency zeroed; repeat timings, ingest and peak RSS are aggregated in metadata, not duplicated per case.\n")
+	}
 	return b.String()
+}
+
+func isV3Report(report *Report) bool {
+	ds := report.Metadata.Dataset
+	if ds.Suite == "evals@v3" {
+		return true
+	}
+	if ds.Name == "evals" && ds.Version == "v3" {
+		return true
+	}
+	for _, set := range []string{SetRetrievalCore, SetUpdatesLineage, SetIsolationScope, SetEfficiencyContext} {
+		if ds.BySet[set] > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func isV2Report(report *Report) bool {
@@ -420,23 +546,25 @@ func sortedSetKeys(values map[string]Metrics) []string {
 }
 
 func setOrder(set string) int {
-	for i, s := range Sets {
+	all := allSets()
+	for i, s := range all {
 		if s == set {
 			return i
 		}
 	}
-	return len(Sets)
+	return len(all)
 }
 
 func formatSetCounts(counts map[string]int) string {
 	parts := make([]string, 0, len(counts))
-	for _, set := range Sets {
+	all := allSets()
+	for _, set := range all {
 		if n, ok := counts[set]; ok && n > 0 {
 			parts = append(parts, fmt.Sprintf("%s=%d", set, n))
 		}
 	}
 	seen := map[string]bool{}
-	for _, set := range Sets {
+	for _, set := range all {
 		seen[set] = true
 	}
 	extra := make([]string, 0)
@@ -531,10 +659,10 @@ func sortedMetricMapKeys(values map[string]map[string]Metrics) []string {
 }
 
 func writePerSystemRow(b *strings.Builder, lang, category string, m Metrics) {
-	fmt.Fprintf(b, "| %s | %s | %d (%d) | %.3f | %.3f | %.3f | %.3f | %.3f | %d | %.3f / %.3f | %.1f / %.1f |\n",
+	fmt.Fprintf(b, "| %s | %s | %d (%d) | %.3f | %.3f | %.3f | %.3f | %.3f | %d | %.3f / %.3f | %.1f / %.1f | %.2f |\n",
 		lang, category, m.Cases, m.RankingCases,
 		m.RecallAt1, m.RecallAt3, m.RecallAt10, m.MRR, m.NDCGAt10, m.Leaks,
-		m.LatencyMsP50, m.LatencyMsP95, m.ContextTokensMean, m.ContextTokensP50)
+		m.LatencyMsP50, m.LatencyMsP95, m.ContextTokensMean, m.ContextTokensP50, m.NoiseAt10Mean)
 }
 
 func writeComparisonHeader(b *strings.Builder) {
