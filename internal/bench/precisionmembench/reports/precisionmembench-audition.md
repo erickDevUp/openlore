@@ -2,8 +2,8 @@
 
 > **Caveat:** Vendor-made benchmark with small N (35 seed beliefs; 77 single-turn cases + 12 session turn assertions); our numbers are a retrieval-only OpenLore adaptation, not the official vendor protocol or leaderboard; English-only; no LLM judge; US$0 retrieval-only.
 
-- Generated (UTC): `2026-12-26T05:20:52Z`
-- Engine commit: `67c56ecffe2daa2b7cab9126d7e461cb08e7e184`
+- Generated (UTC): `2026-12-26T15:36:59Z`
+- Engine commit: `6938452ce512b7da373e779d9ca4478cc4540f82`
 - Broken-build commit (scratch copy of same engine): `eee41a5cb20f104d468afb0a001f6cb9f6fc360a`
 - Dataset: `PrecisionMemBench` (github.com/tenurehq/precisionMemBench, commit `61a712a1754e7d27b6dee42da32a2c214b003ece`, license MIT)
 - Fixture `beliefs.seed.json`: sha256 `35659b3b9a581b644fc6746e1b4e902c3e7b56c0973b546bf7b0816a69e3de98`, 33303 bytes
@@ -15,9 +15,9 @@
 
 | System | Mode | OpenLore version | Binary sha256 | Model | Max repeat runtime s | Peak RSS MiB | DB disk MiB max | Ingest beliefs/s | Queries |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| main-hybrid | hybrid | openlore dev | `ca9e70af105892cfe94c5452982b69a1f0c1e46409f584f90085c1f358704af5` | ibm-granite/granite-embedding-97m-multilingual-r2 | 96.51 | 1416.98 | 0.39 | 0.93 | 89 |
-| lexical-only | lexical-only | openlore dev | `ca9e70af105892cfe94c5452982b69a1f0c1e46409f584f90085c1f358704af5` | none (lexical-only; no embedding model loaded) | 1.21 | 29.32 | 0.31 | 136.03 | 89 |
-| broken-scope-off | hybrid | openlore dev | `00b16b99d7ed96894bf0809a8cee27ab21b1bef481e8ed696b77f2e9eb9302bb` | ibm-granite/granite-embedding-97m-multilingual-r2 | 90.03 | 1412.96 | 0.39 | 1.01 | 89 |
+| main-hybrid | hybrid | openlore dev | `71dc6b152b41b72b1b9f771c2c95998b6d8c2fc507eb1e7635d003b47aa67f83` | ibm-granite/granite-embedding-97m-multilingual-r2 | 38.47 | 1414.93 | 0.39 | 2.17 | 89 |
+| lexical-only | lexical-only | openlore dev | `71dc6b152b41b72b1b9f771c2c95998b6d8c2fc507eb1e7635d003b47aa67f83` | none (lexical-only; no embedding model loaded) | 0.45 | 28.82 | 0.31 | 458.53 | 89 |
+| broken-scope-off | hybrid | openlore dev | `00b16b99d7ed96894bf0809a8cee27ab21b1bef481e8ed696b77f2e9eb9302bb` | ibm-granite/granite-embedding-97m-multilingual-r2 | 32.75 | 1415.54 | 0.39 | 2.57 | 89 |
 
 ## Primary metrics by system (mean across repeats, repeat range)
 
@@ -62,10 +62,10 @@
 - Noise floor (max repeat range over primary metrics/systems): `0.0000`
 - Main beats lexical above noise floor on 1/7 primary metrics: `false`
 - Broken build mustExclude violations: `18`; scope violation items: `567`; max drop vs main: `1.0000` (`cross_user_isolation_accuracy`); broken gate passed: `true`
-- Published baseline reproduced: `false`; max repeat runtime: `96.51 s` (<120s: `true`); cost: US$0
+- Published baseline reproduced: `false`; max repeat runtime: `38.47 s` (<120s: `true`); cost: US$0
 - **Verdict: `discard`**
 
-Justification: main beats lexical on 1/7 primary metrics above noise floor 0.0000 (need >=2); broken scope-off mustExcludeViolations=18 scopeViolationItems=567 maxDrop=1.0000 (cross_user_isolation_accuracy) gate=true; published baseline reproduced=false; max repeat runtime 96.51 s (<120s=true); cost US$0; verdict=discard.
+Justification: main beats lexical on 1/7 primary metrics above noise floor 0.0000 (need >=2); broken scope-off mustExcludeViolations=18 scopeViolationItems=567 maxDrop=1.0000 (cross_user_isolation_accuracy) gate=true; published baseline reproduced=false; max repeat runtime 38.47 s (<120s=true); cost US$0; verdict=discard.
 
 ### Main vs lexical deltas
 

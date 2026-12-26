@@ -5,6 +5,7 @@
 - **Branch / base:** `erickdevup/audit-precisionmembench` based on `eee41a5cb20f104d468afb0a001f6cb9f6fc360a`
 - **Harness:** `internal/bench/precisionmembench/` (tests + CLI + reports README)
 - **Reports (immutable):** `internal/bench/precisionmembench/reports/precisionmembench-{main-hybrid,lexical-only,broken-scope-off,audition}.{json,md}`
+- **Report regeneration note:** the reports were regenerated on 2026-12-26 before merge (PR #8) after correcting the report note (one DB/bank per repeat, shared by both suites) and the audition doc's accuracy fixes; deterministic retrieval metrics matched the prior run exactly, while latency/resource values and binary hashes were refreshed and are recorded below.
 
 > **Caveat:** PrecisionMemBench is a vendor-made benchmark (Tenure) with small N
 > (35 seed beliefs; 77 single-turn cases + 12 session turn assertions; 2 users).
@@ -36,8 +37,10 @@ scratch output are never committed. Per `docs/design/evals/contract.md`, the
 ignored external cache convention is
 `$XDG_CACHE_HOME/openlore-bench/<name>/` (here
 `$XDG_CACHE_HOME/openlore-bench/precisionmembench/`, defaulting to
-`$HOME/.cache/...` when `XDG_CACHE_HOME` is unset). In this audition run the
-clone actually lived at `/tmp/opencode/precisionmembench/repo` (with
+`$HOME/.cache/...` when `XDG_CACHE_HOME` is unset; the contract file lives on
+`main`, while this branch is based on `eee41a5` before PR #6 merged, so the
+reference resolves after merge). In the initial and regenerated audition runs
+the clone actually lived at `/tmp/opencode/precisionmembench/repo` (with
 `TMPDIR=/tmp/opencode`) as a local exception; the files were not moved. The
 reproduce commands below use the contract cache convention and note how to
 replay the recorded `/tmp` layout.
@@ -91,9 +94,12 @@ which is never committed).
   secondary diagnostics.
 - **Latency/resources:** cumulative `memory_search` wall time per case (sum
   across scopes; adapter `memory_read` tag mapping excluded), nearest-rank
-  p50/p95. One fresh isolated temp SQLite DB/bank per repeat, removed
-  afterwards. Peak RSS from max `VmHWM` across the MCP server processes before
-  shutdown; DB disk size after ingest/search before removal.
+  p50/p95; skipped-query cases (whitespace query or `maxBeliefs=0`, no
+  `memory_search` call) are included as 0 ms samples in mean/p50/p95. One
+  fresh isolated temp SQLite DB/bank per repeat, shared sequentially by the
+  single-turn and session suites and removed afterwards. Peak RSS from max
+  `VmHWM` across the MCP server processes before shutdown; DB disk size after
+  ingest/search before removal.
 
 **Primary metrics (coded before final runs):** `mean_precision`, `mean_recall`,
 `pass_rate`, `must_exclude_accuracy`, `scope_accuracy`,
@@ -104,20 +110,21 @@ single-turn + 12 session results = 89 cases per repeat.
 ## 3. Systems
 
 All three run the same harness binary
-`3bf321cc07e97444ed151f104b95dde37d4b482657bbdab37741195dbb3896fb` (built at
-commit `67c56ecffe2daa2b7cab9126d7e461cb08e7e184`), same fixtures, 2 repeats
+`7a958bcb5469e06b3395bfdd5b4905a591e19e8e222b0ed63ff3bcba43c2318f` (built at
+commit `6938452ce512b7da373e779d9ca4478cc4540f82`), same fixtures, 2 repeats
 per system.
 
 | System | Mode / engine | OpenLore binary sha256 | Model |
 | --- | --- | --- | --- |
-| `main-hybrid` | Fresh bank default hybrid; engine commit `67c56ec` (engine code identical to base `eee41a5`) | `ca9e70af105892cfe94c5452982b69a1f0c1e46409f584f90085c1f358704af5` | granite fp32 `ibm-granite/granite-embedding-97m-multilingual-r2`, `onnx/model.onnx` 390004608 B, sha256 `68e592b160673d30250824c1116bc6ab33f70efb22b97c9e1d7ce1e69c1c9d70`, revision `d0638e6c9b1f30388df3fd3187951b547c422883` |
-| `lexical-only` | Same binary; fresh bank cleared with `openlore bank set-embedding --db <tmp> --bank default --clear` before ingest/search | `ca9e70af105892cfe94c5452982b69a1f0c1e46409f584f90085c1f358704af5` | none (no model loaded) |
+| `main-hybrid` | Fresh bank default hybrid; engine commit `6938452` (engine code identical to base `eee41a5`) | `71dc6b152b41b72b1b9f771c2c95998b6d8c2fc507eb1e7635d003b47aa67f83` | granite fp32 `ibm-granite/granite-embedding-97m-multilingual-r2`, `onnx/model.onnx` 390004608 B, sha256 `68e592b160673d30250824c1116bc6ab33f70efb22b97c9e1d7ce1e69c1c9d70`, revision `d0638e6c9b1f30388df3fd3187951b547c422883` |
+| `lexical-only` | Same binary; fresh bank cleared with `openlore bank set-embedding --db <tmp> --bank default --clear` before ingest/search | `71dc6b152b41b72b1b9f771c2c95998b6d8c2fc507eb1e7635d003b47aa67f83` | none (no model loaded) |
 | `broken-scope-off` | Scratch copy of `eee41a5` + temporary tag-filter-off patch (section 5); hybrid | `00b16b99d7ed96894bf0809a8cee27ab21b1bef481e8ed696b77f2e9eb9302bb` | same granite fp32 |
 
-The main binary is labeled with commit `67c56ec` because that is the commit
-whose engine code it was built from; `67c56ec` only adds the harness package,
-so its engine code is identical to base `eee41a5`. The broken binary was built
-from a clean scratch copy of `eee41a5` plus the temporary patch.
+The main binary is labeled with commit `6938452` because that is the commit it
+was built from; `6938452` fixes the harness report notes only, so its engine
+code is identical to base `eee41a5` (and to `67c56ec`, which only added the
+harness package). The broken binary was built from a clean scratch copy of
+`eee41a5` plus the temporary patch.
 
 ## 4. Results (observed, 2 repeats)
 
@@ -160,23 +167,23 @@ noise floor.
 
 | System | Repeat | Suite | Precision | Recall | Passed | Pass rate | mustExclude acc | Scope acc | p50 ms | p95 ms |
 | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| main-hybrid | 1 | single | 0.0663 | 1.0000 | 10/77 | 0.1299 | 0.6429 | 1.0000 | 305.345 | 947.001 |
-| main-hybrid | 1 | session | 0.0746 | 1.0000 | 0/12 | 0.0000 | 0.2143 | 1.0000 | 2215.857 | 3660.568 |
-| main-hybrid | 2 | single | 0.0663 | 1.0000 | 10/77 | 0.1299 | 0.6429 | 1.0000 | 278.727 | 839.662 |
-| main-hybrid | 2 | session | 0.0746 | 1.0000 | 0/12 | 0.0000 | 0.2143 | 1.0000 | 2149.385 | 3563.627 |
-| lexical-only | 1 | single | 0.2378 | 0.9535 | 18/77 | 0.2338 | 0.7143 | 1.0000 | 4.013 | 13.975 |
-| lexical-only | 1 | session | 0.0781 | 1.0000 | 0/12 | 0.0000 | 0.3571 | 1.0000 | 26.191 | 57.891 |
-| lexical-only | 2 | single | 0.2378 | 0.9535 | 18/77 | 0.2338 | 0.7143 | 1.0000 | 3.848 | 12.634 |
-| lexical-only | 2 | session | 0.0781 | 1.0000 | 0/12 | 0.0000 | 0.3571 | 1.0000 | 25.073 | 73.973 |
-| broken-scope-off | 1 | single | 0.0552 | 1.0000 | 7/77 | 0.0909 | 0.1429 | 0.0909 | 284.122 | 788.696 |
-| broken-scope-off | 1 | session | 0.0741 | 1.0000 | 0/12 | 0.0000 | 0.5714 | 0.0000 | 1986.933 | 3552.510 |
-| broken-scope-off | 2 | single | 0.0552 | 1.0000 | 7/77 | 0.0909 | 0.1429 | 0.0909 | 288.825 | 822.402 |
-| broken-scope-off | 2 | session | 0.0741 | 1.0000 | 0/12 | 0.0000 | 0.5714 | 0.0000 | 2105.780 | 3246.577 |
+| main-hybrid | 1 | single | 0.0663 | 1.0000 | 10/77 | 0.1299 | 0.6429 | 1.0000 | 84.512 | 243.951 |
+| main-hybrid | 1 | session | 0.0746 | 1.0000 | 0/12 | 0.0000 | 0.2143 | 1.0000 | 709.535 | 1575.307 |
+| main-hybrid | 2 | single | 0.0663 | 1.0000 | 10/77 | 0.1299 | 0.6429 | 1.0000 | 102.852 | 287.847 |
+| main-hybrid | 2 | session | 0.0746 | 1.0000 | 0/12 | 0.0000 | 0.2143 | 1.0000 | 788.225 | 1232.723 |
+| lexical-only | 1 | single | 0.2378 | 0.9535 | 18/77 | 0.2338 | 0.7143 | 1.0000 | 1.804 | 6.613 |
+| lexical-only | 1 | session | 0.0781 | 1.0000 | 0/12 | 0.0000 | 0.3571 | 1.0000 | 16.172 | 23.666 |
+| lexical-only | 2 | single | 0.2378 | 0.9535 | 18/77 | 0.2338 | 0.7143 | 1.0000 | 1.795 | 6.274 |
+| lexical-only | 2 | session | 0.0781 | 1.0000 | 0/12 | 0.0000 | 0.3571 | 1.0000 | 13.724 | 23.039 |
+| broken-scope-off | 1 | single | 0.0552 | 1.0000 | 7/77 | 0.0909 | 0.1429 | 0.0909 | 91.528 | 285.410 |
+| broken-scope-off | 1 | session | 0.0741 | 1.0000 | 0/12 | 0.0000 | 0.5714 | 0.0000 | 725.088 | 1183.704 |
+| broken-scope-off | 2 | single | 0.0552 | 1.0000 | 7/77 | 0.0909 | 0.1429 | 0.0909 | 96.995 | 288.324 |
+| broken-scope-off | 2 | session | 0.0741 | 1.0000 | 0/12 | 0.0000 | 0.5714 | 0.0000 | 732.073 | 1283.976 |
 
-Combined latency per repeat (mean / p50 / p95 ms): main 590.91 / 321.75 /
-2403.93 and 554.32 / 295.97 / 2309.08; lexical 8.76 / 4.99 / 34.35 and
-8.69 / 4.75 / 29.12; broken 558.55 / 303.43 / 2283.87 and 561.69 / 306.30 /
-2374.48. Ranking diagnostics (secondary, combined, same both repeats):
+Combined latency per repeat (mean / p50 / p95 ms): main 197.15 / 95.28 /
+813.81 and 218.79 / 115.92 / 900.02; lexical 3.81 / 1.90 / 17.08 and
+3.74 / 1.99 / 15.27; broken 185.63 / 96.06 / 738.41 and 198.85 / 107.09 /
+789.46. Ranking diagnostics (secondary, combined, same both repeats):
 
 | System | R@1 | R@3 | R@10 | MRR | nDCG@10 |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -188,26 +195,28 @@ Combined latency per repeat (mean / p50 / p95 ms): main 590.91 / 321.75 /
 
 | System | Repeat | Runtime s | Single ingest s | Session ingest s | Ingest beliefs/s | Queries | Peak RSS MiB | DB disk MiB max |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| main-hybrid | 1 | 96.51 | 37.748 | 2.169 | 0.93 | 89 | 1416.98 | 0.39 |
-| main-hybrid | 2 | 91.52 | 35.657 | 2.222 | 0.98 | 89 | 1414.98 | 0.39 |
-| lexical-only | 1 | 1.21 | 0.252 | 0.020 | 136.03 | 89 | 29.32 | 0.31 |
-| lexical-only | 2 | 1.11 | 0.230 | 0.013 | 152.05 | 89 | 29.10 | 0.31 |
-| broken-scope-off | 1 | 83.89 | 28.390 | 2.354 | 1.20 | 89 | 1407.83 | 0.39 |
-| broken-scope-off | 2 | 90.03 | 34.246 | 2.285 | 1.01 | 89 | 1412.96 | 0.38 |
+| main-hybrid | 1 | 30.83 | 10.753 | 0.749 | 3.22 | 89 | 1414.43 | 0.39 |
+| main-hybrid | 2 | 38.47 | 16.244 | 0.815 | 2.17 | 89 | 1414.93 | 0.39 |
+| lexical-only | 1 | 0.45 | 0.073 | 0.006 | 467.87 | 89 | 28.36 | 0.31 |
+| lexical-only | 2 | 0.45 | 0.074 | 0.007 | 458.53 | 89 | 28.82 | 0.31 |
+| broken-scope-off | 1 | 32.04 | 13.643 | 0.739 | 2.57 | 89 | 1415.54 | 0.39 |
+| broken-scope-off | 2 | 32.75 | 13.170 | 0.786 | 2.65 | 89 | 1415.38 | 0.39 |
 
 37 beliefs are ingested per repeat (35 seeds + 1 session create + 1 session
 alias update). Cost is US$0 (local execution, no paid API, retrieval-only).
 
 ### 4.4 Observations explaining the numbers
 
-- **Hybrid RRF fills the limit:** main hybrid returns up to 18–20 beliefs on
-  most code-scope queries because the semantic branch fills the result cap
-  (limit 20 minus excluded pinned facts; writing-scope queries return fewer).
-  Since `shouldOnlyInclude` cases demand an exact retrieved set, extra active
-  in-scope beliefs fail the pass rule and crush precision (0.0675) and pass
-  rate (0.1124). Lexical BM25 returns fewer, higher-scoring candidates (e.g.
-  1–11 results), giving better precision (0.2122), pass rate (0.2022) and
-  mustExclude accuracy (0.5357), while losing a little recall (0.9630 vs 1.0).
+- **Hybrid RRF fills the limit:** main hybrid's observed maximum is 18 beliefs
+  per query: single-turn returned 18 in 57/77 cases, 15 in 3, 6 in 1, 4 in 5, 3
+  in 1 and 0 in 10; session returned 18 in 10/12 and 17 in 2/12. 20 appears only
+  in broken-scope-off (3 single-turn cases). Lexical BM25 returns 12–18 results
+  in 11/77 single-turn cases and 10–18 in all 12 session cases (18 in 9/12),
+  with the other single-turn cases returning 0–11. Since `shouldOnlyInclude`
+  cases demand an exact retrieved set, extra active in-scope beliefs fail the
+  pass rule and crush precision (0.0675) and pass rate (0.1124), while lexical's
+  fewer candidates give better precision (0.2122), pass rate (0.2022) and
+  mustExclude accuracy (0.5357) at slightly lower recall (0.9630 vs 1.0).
 - **Supersession/resolved leakage:** all systems surface superseded/resolved
   beliefs (main 201/143, lexical 74/73, broken 143/129) because the MCP
   black-box interface exposes read-side `as_of` on `memory_search` and
@@ -258,7 +267,7 @@ the repository. Exact applied diff against
  	}
 ```
 
-The first hunk is in `Search` and the second in `SearchLexical`. It sets the
+The first hunk is in `SearchLexical` and the second in `Search`. It sets the
 already-validated tag keys/`input.Tags` to nil right before candidate lookup,
 so scope and user filters stop being applied while all other retrieval,
 embedding and MCP behavior is unchanged. Built binary sha256:
@@ -312,7 +321,7 @@ vendor-made/small-N caveat.
 | `main > lexical` above noise floor | 1/7 metrics (`mean_recall` +0.0370) — need ≥2 | **no** |
 | Broken `mustExclude`/scope gate | mustExclude violations 18; scope violation items 567; max drop 1.0000 (`cross_user_isolation_accuracy`) | yes |
 | Adapter effort | completed within one working session (<1 day) | yes |
-| Per-repeat runtime < 2 min | max repeat runtime 96.51 s (main repeat 1); broken max 90.03 s; lexical max 1.21 s | yes |
+| Per-repeat runtime < 2 min | max repeat runtime 38.47 s (main repeat 2); broken max 32.75 s; lexical max 0.45 s | yes |
 | Cost | US$0 (no paid APIs) | yes |
 | Published baseline reproduced | no — `not-reproducible` (section 6); cap = `gate-only` | no (= directly caps at gate-only) |
 | Caveat | vendor-made benchmark, small N (35 beliefs, 77 + 12 assertions), retrieval-only adaptation | stated |
@@ -380,19 +389,20 @@ sha256sum /tmp/opencode/openlore-models/ibm-granite_granite-embedding-97m-multil
 ```
 
 Build main openlore and the harness from the audited harness commit. Rebuilding
-at a different commit changes the Go VCS stamp embedded in each binary
-(`vcs.revision`/`vcs.modified`), so expect different hashes at another HEAD; the
-exact hashes shown below correspond to commit
-`67c56ecffe2daa2b7cab9126d7e461cb08e7e184` (clean tree):
+at a different commit or with a different dirty/untracked state changes the Go
+VCS stamp embedded in each binary (`vcs.revision`/`vcs.modified`), so expect
+different hashes at another HEAD; the exact hashes shown below correspond to
+commit `6938452ce512b7da373e779d9ca4478cc4540f82` built on this host with its
+pre-existing untracked `.atl/` directory (`vcs.modified=true`):
 
 ```sh
 mkdir -p /tmp/opencode/precisionmembench/bin
 go build -o /tmp/opencode/precisionmembench/bin/openlore ./cmd/openlore
 go build -o /tmp/opencode/precisionmembench/bin/precisionmembench ./internal/bench/precisionmembench/cmd
 sha256sum /tmp/opencode/precisionmembench/bin/openlore /tmp/opencode/precisionmembench/bin/precisionmembench
-# exact hashes for 67c56ecffe2daa2b7cab9126d7e461cb08e7e184:
-# ca9e70af105892cfe94c5452982b69a1f0c1e46409f584f90085c1f358704af5  openlore
-# 3bf321cc07e97444ed151f104b95dde37d4b482657bbdab37741195dbb3896fb  precisionmembench
+# exact hashes for 6938452ce512b7da373e779d9ca4478cc4540f82 on this host:
+# 71dc6b152b41b72b1b9f771c2c95998b6d8c2fc507eb1e7635d003b47aa67f83  openlore
+# 7a958bcb5469e06b3395bfdd5b4905a591e19e8e222b0ed63ff3bcba43c2318f  precisionmembench
 ```
 
 Broken scratch build (never committed; apply the exact patch from section 5):
@@ -433,7 +443,7 @@ export OPENLORE_MODEL_CACHE=/tmp/opencode/openlore-models TMPDIR=/tmp/opencode G
   --out-dir internal/bench/precisionmembench/reports \
   --repeats 2 \
   --work-dir /tmp/opencode/precisionmembench/work \
-  --engine-commit 67c56ecffe2daa2b7cab9126d7e461cb08e7e184 \
+  --engine-commit 6938452ce512b7da373e779d9ca4478cc4540f82 \
   --broken-commit eee41a5cb20f104d468afb0a001f6cb9f6fc360a \
   --broken-patch-note "temporary scope/user tag filter off in Search and SearchLexical (scratch copy of eee41a5; patch never committed; see docs/design/evals/auditions/precisionmembench.md)" \
   --baseline-status not-reproducible \
@@ -443,12 +453,18 @@ export OPENLORE_MODEL_CACHE=/tmp/opencode/openlore-models TMPDIR=/tmp/opencode G
 
 Single-system run (`run` subcommand) and full flags: see
 `internal/bench/precisionmembench/README.md` and `precisionmembench run -h` /
-`precisionmembench audition -h`. Note the observed audition command above took
-roughly six minutes end-to-end because it executes 2 repeats × 3 systems; the
-pre-registered <2 min check applies to each repeat's measured runtime
-(`MaxRuntimeSeconds`, 96.51 s max). If the rule is interpreted as the whole
-multi-system audition wall time, that combined run exceeds 2 minutes and would
-also fail; the primary-comparison failure already decides the verdict.
+`precisionmembench audition -h`. Note the recorded audition command runs 2
+repeats × 3 systems; the six measured repeat runtimes sum to about 135 s
+(end-to-end roughly two minutes including setup/model load). The pre-registered
+<2 min check applies to each repeat's measured runtime (`MaxRuntimeSeconds`,
+38.47 s max). If the rule is interpreted as the whole multi-system audition
+wall time, the combined run still exceeds 2 minutes; the primary-comparison
+failure already decides the verdict.
+
+The report writer overwrites target files if they exist (no unique-name guard);
+committed reports are immutable snapshots. Use a fresh output directory/name for
+later runs; do not rerun over committed reports except the documented pre-merge
+regeneration recorded at the top of this document.
 
 Checks and tests:
 
@@ -488,9 +504,15 @@ go test -count=1 ./internal/bench/precisionmembench/...
   mapping, but a different limit/top-k adaptation could change precision
   sharply. The pre-registered adaptation fixed the search limit to
   `maxBeliefs` (or 20), so no tuning was done after seeing results.
-- **Runtime interpretation:** per-repeat runtime is 96.51 s (<120 s); full
-  2-repeat × 3-system audition wall time is about six minutes. The rule's
-  "run <2 min" is recorded as a per-repeat gate in the harness.
+- **Runtime interpretation:** max per-repeat runtime is 38.47 s (<120 s); the
+  six measured repeat runtimes in the full 2-repeat × 3-system audition sum to
+  about 135 s (end-to-end roughly two minutes including setup/model load), so
+  interpreted as whole-audition wall time it still slightly exceeds 2 min. The
+  rule's "run <2 min" is recorded as a per-repeat gate in the harness.
+- **Report writer overwrites paths:** the harness `writeFile` overwrites target
+  files if they exist (no unique-name guard). Committed reports are immutable
+  snapshots and should not be overwritten; this branch's reports were regenerated
+  once before merge after the report-note and doc correction, then committed.
 - **Baseline reproduction:** unavailable offline without Ollama, MongoDB Atlas
   Local, nomic/mxbai models, or external provider stacks; no substitution was
   attempted. Re-running on a host with those dependencies is an open follow-up
@@ -503,5 +525,7 @@ go test -count=1 ./internal/bench/precisionmembench/...
 - Reports: `internal/bench/precisionmembench/reports/precisionmembench-main-hybrid.{json,md}`,
   `precisionmembench-lexical-only.{json,md}`, `precisionmembench-broken-scope-off.{json,md}`,
   `precisionmembench-audition.{json,md}`.
-- Commits: `67c56ecffe2daa2b7cab9126d7e461cb08e7e184` (harness), plus the
-  reports + audition doc commit on `erickdevup/audit-precisionmembench`.
+- Commits: `67c56ecffe2daa2b7cab9126d7e461cb08e7e184` (initial harness),
+  `6938452ce512b7da373e779d9ca4478cc4540f82` (report-note fix; binaries built
+  and regenerated reports produced at this commit), plus the docs/report
+  regeneration commit on `erickdevup/audit-precisionmembench`.

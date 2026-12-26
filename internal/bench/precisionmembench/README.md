@@ -27,14 +27,16 @@ See the audition verdict and full evidence:
 
 The harness reads the three files from `--dataset-dir` and verifies all three
 SHA-256 hashes on load; mismatch fails loudly. The dataset, model weights, DBs
-and scratch files are never committed. Per `docs/design/evals/contract.md`, the
-ignored external cache convention is
+and scratch files are never committed. Per `docs/design/evals/contract.md` (the
+contract file lives on `main`; this branch is based on `eee41a5` before PR #6
+merged, so the reference resolves after merge), the ignored external cache
+convention is
 `$XDG_CACHE_HOME/openlore-bench/<name>/` (`$HOME/.cache/...` when
-`XDG_CACHE_HOME` is unset). In this audition run the clone actually lived at
-`/tmp/opencode/precisionmembench/repo` (with `TMPDIR=/tmp/opencode`) as a local
-exception; the files were not moved. The commands below use the contract cache
-convention; to replay the recorded `/tmp` layout, set
-`CACHE_DIR=/tmp/opencode/precisionmembench`.
+`XDG_CACHE_HOME` is unset). In the initial and regenerated audition runs the
+clone actually lived at `/tmp/opencode/precisionmembench/repo` (with
+`TMPDIR=/tmp/opencode`) as a local exception; the files were not moved. The
+commands below use the contract cache convention; to replay the recorded `/tmp`
+layout, set `CACHE_DIR=/tmp/opencode/precisionmembench`.
 
 ```sh
 CACHE_DIR="${CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/openlore-bench/precisionmembench}"
@@ -89,8 +91,10 @@ sha256sum "$DATASET_DIR/beliefs.seed.json" \
   alias-enrichment update re-ingests the expanded belief with the same
   `belief_id` (vendor `supportsUpdate: false` behavior).
 - **Latency**: cumulative `memory_search` wall time per case (sum across scopes;
-  adapter `memory_read` tag mapping excluded), nearest-rank p50/p95. One fresh
-  isolated temp SQLite DB/bank per repeat; the DB dir is removed afterwards.
+  adapter `memory_read` tag mapping excluded), nearest-rank p50/p95; skipped
+  queries (whitespace or `maxBeliefs=0`, no `memory_search` call) are included as
+  0 ms samples. One fresh isolated temp SQLite DB/bank per repeat, shared
+  sequentially by both suites; the DB dir is removed afterwards.
 
 Detailed rules are repeated verbatim in each report's JSON `rules` block and
 Markdown "Mapping and scoring rules" section.
@@ -136,8 +140,9 @@ DATASET_DIR="$CACHE_DIR/repo/fixtures"
 go build -o /tmp/opencode/precisionmembench/bin/openlore ./cmd/openlore
 go build -o /tmp/opencode/precisionmembench/bin/precisionmembench ./internal/bench/precisionmembench/cmd
 
-# Binary hashes depend on the build commit's Go VCS stamp; exact hashes in the
-# audition doc correspond to 67c56ecffe2daa2b7cab9126d7e461cb08e7e184.
+# Binary hashes depend on the build commit and dirty/untracked state via the Go
+# VCS stamp; exact hashes in the audition doc correspond to
+# 6938452ce512b7da373e779d9ca4478cc4540f82 with the host's pre-existing untracked .atl/.
 
 # Single system:
 /tmp/opencode/precisionmembench/bin/precisionmembench run \
@@ -171,6 +176,11 @@ Immutable reports under [`reports/`](reports/):
 - `precisionmembench-lexical-only.{json,md}`
 - `precisionmembench-broken-scope-off.{json,md}`
 - `precisionmembench-audition.{json,md}` (combined summary, rule evaluation, verdict)
+
+Reports are immutable snapshots once committed. The report writer overwrites
+existing output paths (no unique-name guard), so write new runs to a fresh
+output directory/name; the committed reports here were regenerated once before
+merge (PR #8) after a report-note/doc correction and then frozen.
 
 Reports include every observed metric per repeat (precision/recall, pass rate,
 mustExclude/scope/supersession/cross-user/isolation checks, ranking diagnostics,

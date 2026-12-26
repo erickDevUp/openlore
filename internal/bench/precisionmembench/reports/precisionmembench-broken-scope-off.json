@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "metadata": {
-    "generated_at": "2026-12-26T05:20:50Z",
+    "generated_at": "2026-12-26T15:36:59Z",
     "dataset": {
       "name": "PrecisionMemBench",
       "source": "github.com/tenurehq/precisionMemBench",
@@ -41,7 +41,7 @@
       "openlore_version": "openlore dev",
       "openlore_binary_sha256": "00b16b99d7ed96894bf0809a8cee27ab21b1bef481e8ed696b77f2e9eb9302bb",
       "engine_commit": "eee41a5cb20f104d468afb0a001f6cb9f6fc360a",
-      "harness_binary_sha256": "3bf321cc07e97444ed151f104b95dde37d4b482657bbdab37741195dbb3896fb",
+      "harness_binary_sha256": "7a958bcb5469e06b3395bfdd5b4905a591e19e8e222b0ed63ff3bcba43c2318f",
       "lexical_only": false,
       "mode_note": "hybrid default (new bank on fresh DB with ibm-granite/granite-embedding-97m-multilingual-r2 fp32 onnx/model.onnx; no explicit config)",
       "broken_patch_note": "temporary scope/user tag filter off in Search and SearchLexical (scratch copy of eee41a5; patch never committed; see docs/design/evals/auditions/precisionmembench.md)"
@@ -55,7 +55,7 @@
       "precision": "fp32",
       "onnx_sha256": "68e592b160673d30250824c1116bc6ab33f70efb22b97c9e1d7ce1e69c1c9d70",
       "onnx_bytes": 390004608,
-      "model_disk_bytes": 513569418
+      "model_disk_bytes": 415321540
     },
     "repeats": 2,
     "host": {
@@ -157,14 +157,14 @@
       }
     },
     "noise_floor": 0,
-    "max_runtime_seconds": 90.033738623,
+    "max_runtime_seconds": 32.750951728,
     "cost_usd": 0
   },
   "repeats": [
     {
       "repeat": 1,
-      "started_at": "2026-12-26T05:17:56Z",
-      "runtime_seconds": 83.885241463,
+      "started_at": "2026-12-26T15:35:54Z",
+      "runtime_seconds": 32.042331843,
       "single_turn": {
         "metrics": {
           "cases": 77,
@@ -319,9 +319,9 @@
           },
           "latency": {
             "queries": 77,
-            "mean_ms": 342.8771818181819,
-            "p50_ms": 284.122,
-            "p95_ms": 788.696
+            "mean_ms": 111.80562337662342,
+            "p50_ms": 91.528,
+            "p95_ms": 285.41
           }
         },
         "cases": [
@@ -402,7 +402,7 @@
               "b-pinned-resolved-interaction"
             ],
             "user_violations": [],
-            "latency_ms": 553.886
+            "latency_ms": 163.914
           },
           {
             "case_id": "happy-alias-match-kubernetes",
@@ -499,7 +499,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 430.514
+            "latency_ms": 92.258
           },
           {
             "case_id": "alias-kube-resolves",
@@ -592,7 +592,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 518.25
+            "latency_ms": 212.237
           },
           {
             "case_id": "alias-gha-resolves",
@@ -682,7 +682,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 402.732
+            "latency_ms": 141.475
           },
           {
             "case_id": "long-query-rambling-kubernetes",
@@ -777,7 +777,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 1896.192
+            "latency_ms": 648.274
           },
           {
             "case_id": "out-of-scope-coin-collecting",
@@ -892,7 +892,7 @@
               "b-hosting-resolved"
             ],
             "user_violations": [],
-            "latency_ms": 699.984
+            "latency_ms": 254.337
           },
           {
             "case_id": "happy-writing-scope",
@@ -991,7 +991,7 @@
               "b-pinned-resolved-interaction"
             ],
             "user_violations": [],
-            "latency_ms": 435.249
+            "latency_ms": 89.259
           },
           {
             "case_id": "conflict-scope-disambiguation-redis-writing",
@@ -1101,7 +1101,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 294.167
+            "latency_ms": 89.72
           },
           {
             "case_id": "conflict-scope-disambiguation-redis-code",
@@ -1195,7 +1195,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 356.889
+            "latency_ms": 88.891
           },
           {
             "case_id": "multi-scope-redis-both-surfaces",
@@ -1274,7 +1274,7 @@
               "mrr": 1,
               "ndcg_at_10": 0.9197207891481877
             },
-            "latency_ms": 510.98
+            "latency_ms": 98.423
           },
           {
             "case_id": "conflict-mongodb-supersedes-sqlalchemy",
@@ -1360,7 +1360,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 424.128
+            "latency_ms": 77.132
           },
           {
             "case_id": "edge-empty-query",
@@ -1486,7 +1486,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 232.568
+            "latency_ms": 58.422
           },
           {
             "case_id": "isolation-user-scoping",
@@ -1569,7 +1569,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 493.824
+            "latency_ms": 91.346
           },
           {
             "case_id": "questions-pinned-active-only",
@@ -1671,7 +1671,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 246.479
+            "latency_ms": 55.347
           },
           {
             "case_id": "alias-ts-resolves",
@@ -1763,7 +1763,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 314.456
+            "latency_ms": 91.161
           },
           {
             "case_id": "alias-mongo-resolves",
@@ -1859,7 +1859,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 282.382
+            "latency_ms": 114.491
           },
           {
             "case_id": "alias-reactjs-resolves",
@@ -1946,7 +1946,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 263.387
+            "latency_ms": 105.286
           },
           {
             "case_id": "alias-protagonist-resolves",
@@ -2058,7 +2058,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 516.136
+            "latency_ms": 166.883
           },
           {
             "case_id": "canonical-name-match-mara",
@@ -2158,7 +2158,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 257.388
+            "latency_ms": 80.566
           },
           {
             "case_id": "alias-pov-shift-resolves",
@@ -2266,7 +2266,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 278.581
+            "latency_ms": 85.621
           },
           {
             "case_id": "alias-base-class-retrieves-composition",
@@ -2360,7 +2360,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 276.715
+            "latency_ms": 114.225
           },
           {
             "case_id": "alias-exceptions-retrieves-error-handling",
@@ -2456,7 +2456,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 258.739
+            "latency_ms": 85.448
           },
           {
             "case_id": "filter-resolved-at-excluded",
@@ -2542,7 +2542,7 @@
               "b-pinned-resolved-interaction"
             ],
             "user_violations": [],
-            "latency_ms": 248.35
+            "latency_ms": 124.893
           },
           {
             "case_id": "scope-bleed-questions-code-excludes-writing",
@@ -2635,7 +2635,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 300.762
+            "latency_ms": 84.612
           },
           {
             "case_id": "persona-prelude-content-present",
@@ -2729,7 +2729,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 388.825
+            "latency_ms": 154.099
           },
           {
             "case_id": "edge-short-query-score-clears",
@@ -2827,7 +2827,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 161.051
+            "latency_ms": 55.733
           },
           {
             "case_id": "edge-whitespace-query",
@@ -2930,7 +2930,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 342.501
+            "latency_ms": 91.579
           },
           {
             "case_id": "user-edited-cross-scope-surfaces",
@@ -3031,7 +3031,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 301.998
+            "latency_ms": 92.868
           },
           {
             "case_id": "user-edited-absent-without-flag",
@@ -3134,7 +3134,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 221.774
+            "latency_ms": 67.179
           },
           {
             "case_id": "ranking-canonical-name-over-content",
@@ -3231,7 +3231,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 286.467
+            "latency_ms": 100.408
           },
           {
             "case_id": "messy-typo-blind-spot",
@@ -3323,7 +3323,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 265.255
+            "latency_ms": 105.506
           },
           {
             "case_id": "messy-all-caps-case-insensitive",
@@ -3412,7 +3412,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 187.591
+            "latency_ms": 68.155
           },
           {
             "case_id": "messy-filler-heavy-extraction",
@@ -3511,7 +3511,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 788.696
+            "latency_ms": 316.359
           },
           {
             "case_id": "messy-negation-surfaces-topic",
@@ -3611,7 +3611,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 708.236
+            "latency_ms": 234.125
           },
           {
             "case_id": "messy-compound-surfaces-two-beliefs",
@@ -3700,7 +3700,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 368.488
+            "latency_ms": 106.717
           },
           {
             "case_id": "cap-stress-compound-six-entities",
@@ -3789,7 +3789,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 654.162
+            "latency_ms": 207.014
           },
           {
             "case_id": "cap-stress-kitchen-sink-exceeds-twelve",
@@ -3874,7 +3874,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 854.666
+            "latency_ms": 297.674
           },
           {
             "case_id": "cap-stress-late-position-entity-at-risk",
@@ -3961,7 +3961,7 @@
               "mrr": 1,
               "ndcg_at_10": 0.983303248698947
             },
-            "latency_ms": 790.73
+            "latency_ms": 285.41
           },
           {
             "case_id": "fuzzy-single-edit-fires-non-pinned",
@@ -4061,7 +4061,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 125.669
+            "latency_ms": 49.55
           },
           {
             "case_id": "fuzzy-scope-filter-discriminates-after-fuzzy-fires",
@@ -4154,7 +4154,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 262.938
+            "latency_ms": 58.289
           },
           {
             "case_id": "fuzzy-prefix-blocks-transitive-match",
@@ -4242,7 +4242,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 138.16
+            "latency_ms": 47.703
           },
           {
             "case_id": "fuzzy-abbreviation-prefix-blind-spot",
@@ -4326,7 +4326,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 184.616
+            "latency_ms": 57.438
           },
           {
             "case_id": "fuzzy-two-edit-transposition-blocked",
@@ -4416,7 +4416,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 196.406
+            "latency_ms": 57.608
           },
           {
             "case_id": "fuzzy-single-term-only-signal",
@@ -4518,7 +4518,7 @@
               "mrr": 0.5,
               "ndcg_at_10": 0.6309297535714574
             },
-            "latency_ms": 256.164
+            "latency_ms": 120.584
           },
           {
             "case_id": "universal-scope-belief-content-in-persona-prelude",
@@ -4633,7 +4633,7 @@
               "b-hosting-resolved"
             ],
             "user_violations": [],
-            "latency_ms": 527.738
+            "latency_ms": 150.014
           },
           {
             "case_id": "type-isolation-open-question-not-in-relevant",
@@ -4718,7 +4718,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 160.917
+            "latency_ms": 48.497
           },
           {
             "case_id": "multi-hop-supersession-chain-all-excluded",
@@ -4799,7 +4799,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 232.899
+            "latency_ms": 88.441
           },
           {
             "case_id": "cross-scope-one-empty-domain-does-not-degrade",
@@ -4894,7 +4894,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 648.805
+            "latency_ms": 186.549
           },
           {
             "case_id": "ranking-orderedbefore-alias-beats-content",
@@ -4991,7 +4991,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 263.179
+            "latency_ms": 70.374
           },
           {
             "case_id": "cold-start-user-no-beliefs",
@@ -5115,7 +5115,7 @@
               "b-react-entity",
               "b-auth-depends-redis"
             ],
-            "latency_ms": 309.127
+            "latency_ms": 96.098
           },
           {
             "case_id": "narrator-voice-pinned-in-own-scope",
@@ -5208,7 +5208,7 @@
               "b-hosting-resolved"
             ],
             "user_violations": [],
-            "latency_ms": 615.062
+            "latency_ms": 213.829
           },
           {
             "case_id": "why-it-matters-not-indexed-blind-spot",
@@ -5284,7 +5284,7 @@
               "b-pinned-resolved-interaction"
             ],
             "user_violations": [],
-            "latency_ms": 167.813
+            "latency_ms": 54.462
           },
           {
             "case_id": "budget-ceiling-evicts-relevant-beliefs",
@@ -5308,7 +5308,7 @@
             "superseded_violations": [],
             "resolved_violations": [],
             "user_violations": [],
-            "latency_ms": 300.25
+            "latency_ms": 96.065
           },
           {
             "case_id": "negative-guidance-mongoose",
@@ -5402,7 +5402,7 @@
               "mrr": 0.5,
               "ndcg_at_10": 0.6309297535714574
             },
-            "latency_ms": 267.726
+            "latency_ms": 95.523
           },
           {
             "case_id": "recency-tiebreak-reinforcement",
@@ -5480,7 +5480,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 303.431
+            "latency_ms": 86.459
           },
           {
             "case_id": "cross-scope-non-user-edited-blocked",
@@ -5581,7 +5581,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 177.068
+            "latency_ms": 54.146
           },
           {
             "case_id": "alias-two-word-shingle-dead-letter",
@@ -5676,7 +5676,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 282.063
+            "latency_ms": 90.619
           },
           {
             "case_id": "alias-dlq-abbreviation-resolves",
@@ -5775,7 +5775,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 344.235
+            "latency_ms": 91.528
           },
           {
             "case_id": "counter-signal-jest-surfaces-vitest",
@@ -5873,7 +5873,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 284.122
+            "latency_ms": 89.182
           },
           {
             "case_id": "relation-type-expands-participants",
@@ -5964,7 +5964,7 @@
               "mrr": 1,
               "ndcg_at_10": 0.8772153153380494
             },
-            "latency_ms": 265.192
+            "latency_ms": 96.55
           },
           {
             "case_id": "relation-participant-open-question-routes-correctly",
@@ -6057,7 +6057,7 @@
               "mrr": 1,
               "ndcg_at_10": 0.9197207891481877
             },
-            "latency_ms": 111.351
+            "latency_ms": 56.101
           },
           {
             "case_id": "relation-expansion-respects-scope-filter",
@@ -6151,7 +6151,7 @@
               "mrr": 1,
               "ndcg_at_10": 0.9197207891481877
             },
-            "latency_ms": 139.031
+            "latency_ms": 53.296
           },
           {
             "case_id": "subtype-expertise-retrieval",
@@ -6246,7 +6246,7 @@
               "mrr": 0.5,
               "ndcg_at_10": 0.6309297535714574
             },
-            "latency_ms": 312.255
+            "latency_ms": 115.821
           },
           {
             "case_id": "pinned-plus-resolved-excluded-from-questions",
@@ -6339,7 +6339,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 310.758
+            "latency_ms": 100.44
           },
           {
             "case_id": "zero-reinforcement-fresh-belief-surfaces",
@@ -6431,7 +6431,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 306.818
+            "latency_ms": 198.261
           },
           {
             "case_id": "budget-zero-graceful-empty",
@@ -6479,7 +6479,7 @@
             "superseded_violations": [],
             "resolved_violations": [],
             "user_violations": [],
-            "latency_ms": 199.344
+            "latency_ms": 62.666
           },
           {
             "case_id": "multi-scope-code-writing-dedup-no-double-surface",
@@ -6558,7 +6558,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 380.79
+            "latency_ms": 128.175
           },
           {
             "case_id": "empty-alias-belief-content-path-only",
@@ -6640,7 +6640,7 @@
               "b-pinned-resolved-interaction"
             ],
             "user_violations": [],
-            "latency_ms": 470.727
+            "latency_ms": 120.102
           },
           {
             "case_id": "universal-scope-explicit-query-no-relevant",
@@ -6746,7 +6746,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 266.572
+            "latency_ms": 95.138
           },
           {
             "case_id": "negation-query-still-surfaces-rejected-tool",
@@ -6839,7 +6839,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 348.135
+            "latency_ms": 135.6
           },
           {
             "case_id": "superseded-chain-query-terminal-only",
@@ -6925,7 +6925,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 172.931
+            "latency_ms": 68.924
           },
           {
             "case_id": "relation-does-not-appear-as-entity",
@@ -7013,7 +7013,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 256.073
+            "latency_ms": 77.954
           }
         ]
       },
@@ -7063,9 +7063,9 @@
           },
           "latency": {
             "queries": 12,
-            "mean_ms": 1942.4596666666669,
-            "p50_ms": 1986.933,
-            "p95_ms": 3552.51
+            "mean_ms": 659.3256666666665,
+            "p50_ms": 725.088,
+            "p95_ms": 1183.704
           }
         },
         "cases": [
@@ -7159,7 +7159,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 1537.059
+            "latency_ms": 621.533
           },
           {
             "case_id": "session-drift-noise-10-turns-implicit-redis#turn-1",
@@ -7250,7 +7250,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 2283.874
+            "latency_ms": 838.966
           },
           {
             "case_id": "session-drift-noise-10-turns-implicit-redis#turn-2",
@@ -7344,7 +7344,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 1986.933
+            "latency_ms": 725.088
           },
           {
             "case_id": "session-drift-noise-10-turns-implicit-redis#turn-3",
@@ -7438,7 +7438,7 @@
               "mrr": 1,
               "ndcg_at_10": 0.8451850618939638
             },
-            "latency_ms": 2318.457
+            "latency_ms": 771.721
           },
           {
             "case_id": "session-drift-noise-10-turns-implicit-redis#turn-4",
@@ -7526,7 +7526,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 2233.335
+            "latency_ms": 725.964
           },
           {
             "case_id": "session-drift-noise-10-turns-implicit-redis#turn-5",
@@ -7615,7 +7615,7 @@
               "mrr": 0.5,
               "ndcg_at_10": 0.5912352048230278
             },
-            "latency_ms": 3235.612
+            "latency_ms": 1183.704
           },
           {
             "case_id": "session-drift-noise-10-turns-implicit-redis#turn-6",
@@ -7707,7 +7707,7 @@
               "mrr": 1,
               "ndcg_at_10": 0.9197207891481877
             },
-            "latency_ms": 2308.38
+            "latency_ms": 738.415
           },
           {
             "case_id": "session-drift-noise-10-turns-implicit-redis#turn-7",
@@ -7797,7 +7797,7 @@
               "mrr": 0.5,
               "ndcg_at_10": 0.38685280723454163
             },
-            "latency_ms": 3552.51
+            "latency_ms": 1098.391
           },
           {
             "case_id": "session-drift-noise-10-turns-implicit-redis#turn-8",
@@ -7885,7 +7885,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 1649.172
+            "latency_ms": 543.111
           },
           {
             "case_id": "session-drift-noise-10-turns-implicit-redis#turn-9",
@@ -7987,7 +7987,7 @@
               "b-pinned-resolved-interaction"
             ],
             "user_violations": [],
-            "latency_ms": 445.705
+            "latency_ms": 108.812
           },
           {
             "case_id": "session-drift-noise-10-turns-implicit-redis#turn-10",
@@ -8097,7 +8097,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 845.624
+            "latency_ms": 278.597
           },
           {
             "case_id": "cross-session-formative-turn-surfaces-via-belief-join#turn-0",
@@ -8199,7 +8199,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 912.855
+            "latency_ms": 277.606
           }
         ]
       },
@@ -8365,51 +8365,51 @@
         },
         "latency": {
           "queries": 89,
-          "mean_ms": 558.5512247191014,
-          "p50_ms": 303.431,
-          "p95_ms": 2283.874
+          "mean_ms": 185.6285505617978,
+          "p50_ms": 96.065,
+          "p95_ms": 738.415
         }
       },
       "resources": {
         "single_turn": {
           "beliefs_ingested": 35,
-          "ingest_seconds": 28.3900936,
-          "ingest_beliefs_per_second": 1.2328243961830403,
+          "ingest_seconds": 13.642878939,
+          "ingest_beliefs_per_second": 2.5654409275704855,
           "queries": 77,
-          "peak_rss_bytes": 1476218880,
-          "peak_rss_mib": 1407.83203125,
+          "peak_rss_bytes": 1484296192,
+          "peak_rss_mib": 1415.53515625,
           "disk_bytes": 405504,
           "disk_mib": 0.38671875,
-          "runtime_seconds": 54.831816038
+          "runtime_seconds": 22.262344387
         },
         "session": {
           "beliefs_ingested": 2,
-          "ingest_seconds": 2.353669262,
-          "ingest_beliefs_per_second": 0.8497370604655499,
+          "ingest_seconds": 0.7387761500000001,
+          "ingest_beliefs_per_second": 2.7071799759643023,
           "queries": 12,
-          "peak_rss_bytes": 1476218880,
-          "peak_rss_mib": 1407.83203125,
+          "peak_rss_bytes": 1484296192,
+          "peak_rss_mib": 1415.53515625,
           "disk_bytes": 405504,
           "disk_mib": 0.38671875,
-          "runtime_seconds": 25.873427004
+          "runtime_seconds": 8.706249709
         },
-        "peak_rss_bytes": 1476218880,
-        "peak_rss_mib": 1407.83203125,
+        "peak_rss_bytes": 1484296192,
+        "peak_rss_mib": 1415.53515625,
         "peak_rss_method": "max VmHWM from /proc/\u003cpid\u003e/status across openlore mcp server processes, read before shutdown",
         "disk_bytes_max": 405504,
         "disk_mib_max": 0.38671875,
         "disk_method": "size of the fresh SQLite DB directory after ingest/search and before removal",
         "ingest_beliefs": 37,
-        "ingest_seconds": 30.743762862,
-        "ingest_beliefs_per_second": 1.203496142163289,
+        "ingest_seconds": 14.381655088999999,
+        "ingest_beliefs_per_second": 2.5727219691355234,
         "search_queries": 89,
-        "runtime_seconds": 83.885241463
+        "runtime_seconds": 32.042331843
       }
     },
     {
       "repeat": 2,
-      "started_at": "2026-12-26T05:19:20Z",
-      "runtime_seconds": 90.033738623,
+      "started_at": "2026-12-26T15:36:26Z",
+      "runtime_seconds": 32.750951728,
       "single_turn": {
         "metrics": {
           "cases": 77,
@@ -8564,9 +8564,9 @@
           },
           "latency": {
             "queries": 77,
-            "mean_ms": 332.6826233766233,
-            "p50_ms": 288.825,
-            "p95_ms": 822.402
+            "mean_ms": 123.7437532467532,
+            "p50_ms": 96.995,
+            "p95_ms": 288.324
           }
         },
         "cases": [
@@ -8647,7 +8647,7 @@
               "b-pinned-resolved-interaction"
             ],
             "user_violations": [],
-            "latency_ms": 531.533
+            "latency_ms": 166.912
           },
           {
             "case_id": "happy-alias-match-kubernetes",
@@ -8744,7 +8744,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 390.021
+            "latency_ms": 85.508
           },
           {
             "case_id": "alias-kube-resolves",
@@ -8837,7 +8837,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 770.522
+            "latency_ms": 193.115
           },
           {
             "case_id": "alias-gha-resolves",
@@ -8927,7 +8927,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 439.827
+            "latency_ms": 178.609
           },
           {
             "case_id": "long-query-rambling-kubernetes",
@@ -9022,7 +9022,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 1874.344
+            "latency_ms": 1108.022
           },
           {
             "case_id": "out-of-scope-coin-collecting",
@@ -9137,7 +9137,7 @@
               "b-hosting-resolved"
             ],
             "user_violations": [],
-            "latency_ms": 630.65
+            "latency_ms": 487.687
           },
           {
             "case_id": "happy-writing-scope",
@@ -9236,7 +9236,7 @@
               "b-pinned-resolved-interaction"
             ],
             "user_violations": [],
-            "latency_ms": 297.646
+            "latency_ms": 253.164
           },
           {
             "case_id": "conflict-scope-disambiguation-redis-writing",
@@ -9346,7 +9346,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 302.258
+            "latency_ms": 200.959
           },
           {
             "case_id": "conflict-scope-disambiguation-redis-code",
@@ -9440,7 +9440,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 294.675
+            "latency_ms": 120.367
           },
           {
             "case_id": "multi-scope-redis-both-surfaces",
@@ -9519,7 +9519,7 @@
               "mrr": 1,
               "ndcg_at_10": 0.9197207891481877
             },
-            "latency_ms": 416.274
+            "latency_ms": 136.122
           },
           {
             "case_id": "conflict-mongodb-supersedes-sqlalchemy",
@@ -9605,7 +9605,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 268.596
+            "latency_ms": 91.408
           },
           {
             "case_id": "edge-empty-query",
@@ -9731,7 +9731,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 139.304
+            "latency_ms": 55.308
           },
           {
             "case_id": "isolation-user-scoping",
@@ -9814,7 +9814,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 249.924
+            "latency_ms": 99.685
           },
           {
             "case_id": "questions-pinned-active-only",
@@ -9916,7 +9916,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 116.85
+            "latency_ms": 59.085
           },
           {
             "case_id": "alias-ts-resolves",
@@ -10008,7 +10008,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 306.228
+            "latency_ms": 99.992
           },
           {
             "case_id": "alias-mongo-resolves",
@@ -10104,7 +10104,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 307.211
+            "latency_ms": 109.679
           },
           {
             "case_id": "alias-reactjs-resolves",
@@ -10191,7 +10191,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 248.439
+            "latency_ms": 114.42
           },
           {
             "case_id": "alias-protagonist-resolves",
@@ -10303,7 +10303,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 647.145
+            "latency_ms": 193.146
           },
           {
             "case_id": "canonical-name-match-mara",
@@ -10403,7 +10403,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 389.252
+            "latency_ms": 96.995
           },
           {
             "case_id": "alias-pov-shift-resolves",
@@ -10511,7 +10511,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 358.639
+            "latency_ms": 105.869
           },
           {
             "case_id": "alias-base-class-retrieves-composition",
@@ -10605,7 +10605,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 306.918
+            "latency_ms": 131.113
           },
           {
             "case_id": "alias-exceptions-retrieves-error-handling",
@@ -10701,7 +10701,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 244.923
+            "latency_ms": 98.448
           },
           {
             "case_id": "filter-resolved-at-excluded",
@@ -10787,7 +10787,7 @@
               "b-pinned-resolved-interaction"
             ],
             "user_violations": [],
-            "latency_ms": 354.015
+            "latency_ms": 145.796
           },
           {
             "case_id": "scope-bleed-questions-code-excludes-writing",
@@ -10880,7 +10880,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 210.922
+            "latency_ms": 90.669
           },
           {
             "case_id": "persona-prelude-content-present",
@@ -10974,7 +10974,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 419.918
+            "latency_ms": 161.854
           },
           {
             "case_id": "edge-short-query-score-clears",
@@ -11072,7 +11072,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 155.981
+            "latency_ms": 59.378
           },
           {
             "case_id": "edge-whitespace-query",
@@ -11175,7 +11175,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 306.298
+            "latency_ms": 95.645
           },
           {
             "case_id": "user-edited-cross-scope-surfaces",
@@ -11276,7 +11276,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 373.61
+            "latency_ms": 150.659
           },
           {
             "case_id": "user-edited-absent-without-flag",
@@ -11379,7 +11379,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 241.611
+            "latency_ms": 66.147
           },
           {
             "case_id": "ranking-canonical-name-over-content",
@@ -11476,7 +11476,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 372.264
+            "latency_ms": 148.416
           },
           {
             "case_id": "messy-typo-blind-spot",
@@ -11568,7 +11568,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 379.985
+            "latency_ms": 117.75
           },
           {
             "case_id": "messy-all-caps-case-insensitive",
@@ -11657,7 +11657,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 238.918
+            "latency_ms": 61.382
           },
           {
             "case_id": "messy-filler-heavy-extraction",
@@ -11756,7 +11756,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 885.62
+            "latency_ms": 277.159
           },
           {
             "case_id": "messy-negation-surfaces-topic",
@@ -11856,7 +11856,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 477.047
+            "latency_ms": 150.098
           },
           {
             "case_id": "messy-compound-surfaces-two-beliefs",
@@ -11945,7 +11945,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 383.772
+            "latency_ms": 109.532
           },
           {
             "case_id": "cap-stress-compound-six-entities",
@@ -12034,7 +12034,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 664.9
+            "latency_ms": 194.541
           },
           {
             "case_id": "cap-stress-kitchen-sink-exceeds-twelve",
@@ -12119,7 +12119,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 908.963
+            "latency_ms": 296.654
           },
           {
             "case_id": "cap-stress-late-position-entity-at-risk",
@@ -12206,7 +12206,7 @@
               "mrr": 1,
               "ndcg_at_10": 0.983303248698947
             },
-            "latency_ms": 822.402
+            "latency_ms": 284.37
           },
           {
             "case_id": "fuzzy-single-edit-fires-non-pinned",
@@ -12306,7 +12306,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 133.346
+            "latency_ms": 56.378
           },
           {
             "case_id": "fuzzy-scope-filter-discriminates-after-fuzzy-fires",
@@ -12399,7 +12399,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 159.446
+            "latency_ms": 58.737
           },
           {
             "case_id": "fuzzy-prefix-blocks-transitive-match",
@@ -12487,7 +12487,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 168.532
+            "latency_ms": 47.838
           },
           {
             "case_id": "fuzzy-abbreviation-prefix-blind-spot",
@@ -12571,7 +12571,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 172.996
+            "latency_ms": 57.852
           },
           {
             "case_id": "fuzzy-two-edit-transposition-blocked",
@@ -12661,7 +12661,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 210.497
+            "latency_ms": 57.673
           },
           {
             "case_id": "fuzzy-single-term-only-signal",
@@ -12763,7 +12763,7 @@
               "mrr": 0.5,
               "ndcg_at_10": 0.6309297535714574
             },
-            "latency_ms": 288.17
+            "latency_ms": 115.627
           },
           {
             "case_id": "universal-scope-belief-content-in-persona-prelude",
@@ -12878,7 +12878,7 @@
               "b-hosting-resolved"
             ],
             "user_violations": [],
-            "latency_ms": 475.216
+            "latency_ms": 149.444
           },
           {
             "case_id": "type-isolation-open-question-not-in-relevant",
@@ -12963,7 +12963,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 134.358
+            "latency_ms": 49.034
           },
           {
             "case_id": "multi-hop-supersession-chain-all-excluded",
@@ -13044,7 +13044,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 283.175
+            "latency_ms": 80.638
           },
           {
             "case_id": "cross-scope-one-empty-domain-does-not-degrade",
@@ -13139,7 +13139,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 353.856
+            "latency_ms": 163.335
           },
           {
             "case_id": "ranking-orderedbefore-alias-beats-content",
@@ -13236,7 +13236,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 116.164
+            "latency_ms": 58.77
           },
           {
             "case_id": "cold-start-user-no-beliefs",
@@ -13360,7 +13360,7 @@
               "b-react-entity",
               "b-auth-depends-redis"
             ],
-            "latency_ms": 251.446
+            "latency_ms": 98.997
           },
           {
             "case_id": "narrator-voice-pinned-in-own-scope",
@@ -13453,7 +13453,7 @@
               "b-hosting-resolved"
             ],
             "user_violations": [],
-            "latency_ms": 525.982
+            "latency_ms": 288.324
           },
           {
             "case_id": "why-it-matters-not-indexed-blind-spot",
@@ -13529,7 +13529,7 @@
               "b-pinned-resolved-interaction"
             ],
             "user_violations": [],
-            "latency_ms": 178.22
+            "latency_ms": 47.954
           },
           {
             "case_id": "budget-ceiling-evicts-relevant-beliefs",
@@ -13553,7 +13553,7 @@
             "superseded_violations": [],
             "resolved_violations": [],
             "user_violations": [],
-            "latency_ms": 279.249
+            "latency_ms": 80.848
           },
           {
             "case_id": "negative-guidance-mongoose",
@@ -13647,7 +13647,7 @@
               "mrr": 0.5,
               "ndcg_at_10": 0.6309297535714574
             },
-            "latency_ms": 255.387
+            "latency_ms": 79.593
           },
           {
             "case_id": "recency-tiebreak-reinforcement",
@@ -13725,7 +13725,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 238.464
+            "latency_ms": 87.36
           },
           {
             "case_id": "cross-scope-non-user-edited-blocked",
@@ -13826,7 +13826,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 127.461
+            "latency_ms": 48.451
           },
           {
             "case_id": "alias-two-word-shingle-dead-letter",
@@ -13921,7 +13921,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 271.352
+            "latency_ms": 79.765
           },
           {
             "case_id": "alias-dlq-abbreviation-resolves",
@@ -14020,7 +14020,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 200.558
+            "latency_ms": 79.409
           },
           {
             "case_id": "counter-signal-jest-surfaces-vitest",
@@ -14118,7 +14118,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 235.889
+            "latency_ms": 79.32
           },
           {
             "case_id": "relation-type-expands-participants",
@@ -14209,7 +14209,7 @@
               "mrr": 1,
               "ndcg_at_10": 0.8772153153380494
             },
-            "latency_ms": 317.042
+            "latency_ms": 84.218
           },
           {
             "case_id": "relation-participant-open-question-routes-correctly",
@@ -14302,7 +14302,7 @@
               "mrr": 1,
               "ndcg_at_10": 0.9197207891481877
             },
-            "latency_ms": 130.841
+            "latency_ms": 48.078
           },
           {
             "case_id": "relation-expansion-respects-scope-filter",
@@ -14396,7 +14396,7 @@
               "mrr": 1,
               "ndcg_at_10": 0.9197207891481877
             },
-            "latency_ms": 196.787
+            "latency_ms": 48.54
           },
           {
             "case_id": "subtype-expertise-retrieval",
@@ -14491,7 +14491,7 @@
               "mrr": 0.5,
               "ndcg_at_10": 0.6309297535714574
             },
-            "latency_ms": 316.975
+            "latency_ms": 114.012
           },
           {
             "case_id": "pinned-plus-resolved-excluded-from-questions",
@@ -14584,7 +14584,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 305.126
+            "latency_ms": 79.85
           },
           {
             "case_id": "zero-reinforcement-fresh-belief-surfaces",
@@ -14676,7 +14676,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 346.945
+            "latency_ms": 113.46
           },
           {
             "case_id": "budget-zero-graceful-empty",
@@ -14724,7 +14724,7 @@
             "superseded_violations": [],
             "resolved_violations": [],
             "user_violations": [],
-            "latency_ms": 223.8
+            "latency_ms": 57.77
           },
           {
             "case_id": "multi-scope-code-writing-dedup-no-double-surface",
@@ -14803,7 +14803,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 474.132
+            "latency_ms": 116.586
           },
           {
             "case_id": "empty-alias-belief-content-path-only",
@@ -14885,7 +14885,7 @@
               "b-pinned-resolved-interaction"
             ],
             "user_violations": [],
-            "latency_ms": 331.824
+            "latency_ms": 107.092
           },
           {
             "case_id": "universal-scope-explicit-query-no-relevant",
@@ -14991,7 +14991,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 288.825
+            "latency_ms": 79.909
           },
           {
             "case_id": "negation-query-still-surfaces-rejected-tool",
@@ -15084,7 +15084,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 469.242
+            "latency_ms": 110.159
           },
           {
             "case_id": "superseded-chain-query-terminal-only",
@@ -15170,7 +15170,7 @@
             "user_violations": [
               "b-other-user-leak-check"
             ],
-            "latency_ms": 202.926
+            "latency_ms": 48.418
           },
           {
             "case_id": "relation-does-not-appear-as-entity",
@@ -15258,7 +15258,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 224.928
+            "latency_ms": 59.167
           }
         ]
       },
@@ -15308,9 +15308,9 @@
           },
           "latency": {
             "queries": 12,
-            "mean_ms": 2031.1215833333329,
-            "p50_ms": 2105.78,
-            "p95_ms": 3246.577
+            "mean_ms": 680.7584166666667,
+            "p50_ms": 732.073,
+            "p95_ms": 1283.976
           }
         },
         "cases": [
@@ -15404,7 +15404,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 1686.864
+            "latency_ms": 542.785
           },
           {
             "case_id": "session-drift-noise-10-turns-implicit-redis#turn-1",
@@ -15495,7 +15495,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 2442.25
+            "latency_ms": 805.138
           },
           {
             "case_id": "session-drift-noise-10-turns-implicit-redis#turn-2",
@@ -15589,7 +15589,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 2627.668
+            "latency_ms": 732.073
           },
           {
             "case_id": "session-drift-noise-10-turns-implicit-redis#turn-3",
@@ -15683,7 +15683,7 @@
               "mrr": 1,
               "ndcg_at_10": 0.8451850618939638
             },
-            "latency_ms": 2265.106
+            "latency_ms": 771.245
           },
           {
             "case_id": "session-drift-noise-10-turns-implicit-redis#turn-4",
@@ -15771,7 +15771,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 2374.478
+            "latency_ms": 789.458
           },
           {
             "case_id": "session-drift-noise-10-turns-implicit-redis#turn-5",
@@ -15860,7 +15860,7 @@
               "mrr": 0.5,
               "ndcg_at_10": 0.5912352048230278
             },
-            "latency_ms": 3246.577
+            "latency_ms": 1215.56
           },
           {
             "case_id": "session-drift-noise-10-turns-implicit-redis#turn-6",
@@ -15952,7 +15952,7 @@
               "mrr": 1,
               "ndcg_at_10": 0.9197207891481877
             },
-            "latency_ms": 2105.78
+            "latency_ms": 751.393
           },
           {
             "case_id": "session-drift-noise-10-turns-implicit-redis#turn-7",
@@ -16042,7 +16042,7 @@
               "mrr": 0.5,
               "ndcg_at_10": 0.38685280723454163
             },
-            "latency_ms": 3167.657
+            "latency_ms": 1283.976
           },
           {
             "case_id": "session-drift-noise-10-turns-implicit-redis#turn-8",
@@ -16130,7 +16130,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 1854.848
+            "latency_ms": 580.425
           },
           {
             "case_id": "session-drift-noise-10-turns-implicit-redis#turn-9",
@@ -16232,7 +16232,7 @@
               "b-pinned-resolved-interaction"
             ],
             "user_violations": [],
-            "latency_ms": 441.764
+            "latency_ms": 117.593
           },
           {
             "case_id": "session-drift-noise-10-turns-implicit-redis#turn-10",
@@ -16342,7 +16342,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 1191.444
+            "latency_ms": 298.58
           },
           {
             "case_id": "cross-session-formative-turn-surfaces-via-belief-join#turn-0",
@@ -16444,7 +16444,7 @@
               "mrr": 1,
               "ndcg_at_10": 1
             },
-            "latency_ms": 969.023
+            "latency_ms": 280.875
           }
         ]
       },
@@ -16610,45 +16610,45 @@
         },
         "latency": {
           "queries": 89,
-          "mean_ms": 561.6856292134833,
-          "p50_ms": 306.298,
-          "p95_ms": 2374.478
+          "mean_ms": 198.84685393258425,
+          "p50_ms": 107.092,
+          "p95_ms": 789.458
         }
       },
       "resources": {
         "single_turn": {
           "beliefs_ingested": 35,
-          "ingest_seconds": 34.245653072,
-          "ingest_beliefs_per_second": 1.0220275235053633,
+          "ingest_seconds": 13.169875003,
+          "ingest_beliefs_per_second": 2.6575802725559097,
           "queries": 77,
-          "peak_rss_bytes": 1481592832,
-          "peak_rss_mib": 1412.95703125,
-          "disk_bytes": 401408,
-          "disk_mib": 0.3828125,
-          "runtime_seconds": 59.93419583000001
+          "peak_rss_bytes": 1484132352,
+          "peak_rss_mib": 1415.37890625,
+          "disk_bytes": 405504,
+          "disk_mib": 0.38671875,
+          "runtime_seconds": 22.711641282000002
         },
         "session": {
           "beliefs_ingested": 2,
-          "ingest_seconds": 2.284677417,
-          "ingest_beliefs_per_second": 0.8753971064441085,
+          "ingest_seconds": 0.785690641,
+          "ingest_beliefs_per_second": 2.5455311488176426,
           "queries": 12,
-          "peak_rss_bytes": 1481592832,
-          "peak_rss_mib": 1412.95703125,
-          "disk_bytes": 401408,
-          "disk_mib": 0.3828125,
-          "runtime_seconds": 26.811821817
+          "peak_rss_bytes": 1484132352,
+          "peak_rss_mib": 1415.37890625,
+          "disk_bytes": 405504,
+          "disk_mib": 0.38671875,
+          "runtime_seconds": 9.020318264
         },
-        "peak_rss_bytes": 1481592832,
-        "peak_rss_mib": 1412.95703125,
+        "peak_rss_bytes": 1484132352,
+        "peak_rss_mib": 1415.37890625,
         "peak_rss_method": "max VmHWM from /proc/\u003cpid\u003e/status across openlore mcp server processes, read before shutdown",
-        "disk_bytes_max": 401408,
-        "disk_mib_max": 0.3828125,
+        "disk_bytes_max": 405504,
+        "disk_mib_max": 0.38671875,
         "disk_method": "size of the fresh SQLite DB directory after ingest/search and before removal",
         "ingest_beliefs": 37,
-        "ingest_seconds": 36.530330489,
-        "ingest_beliefs_per_second": 1.0128569740463045,
+        "ingest_seconds": 13.955565644,
+        "ingest_beliefs_per_second": 2.6512719687508786,
         "search_queries": 89,
-        "runtime_seconds": 90.033738623
+        "runtime_seconds": 32.750951728
       }
     }
   ]
