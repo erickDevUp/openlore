@@ -27,15 +27,24 @@ See the audition verdict and full evidence:
 
 The harness reads the three files from `--dataset-dir` and verifies all three
 SHA-256 hashes on load; mismatch fails loudly. The dataset, model weights, DBs
-and scratch files are never committed. Download to an ignored external cache:
+and scratch files are never committed. Per `docs/design/evals/contract.md`, the
+ignored external cache convention is
+`$XDG_CACHE_HOME/openlore-bench/<name>/` (`$HOME/.cache/...` when
+`XDG_CACHE_HOME` is unset). In this audition run the clone actually lived at
+`/tmp/opencode/precisionmembench/repo` (with `TMPDIR=/tmp/opencode`) as a local
+exception; the files were not moved. The commands below use the contract cache
+convention; to replay the recorded `/tmp` layout, set
+`CACHE_DIR=/tmp/opencode/precisionmembench`.
 
 ```sh
-mkdir -p /tmp/opencode/precisionmembench
-git clone https://github.com/tenurehq/precisionMemBench.git /tmp/opencode/precisionmembench/repo
-git -C /tmp/opencode/precisionmembench/repo checkout 61a712a1754e7d27b6dee42da32a2c214b003ece
-sha256sum /tmp/opencode/precisionmembench/repo/fixtures/beliefs.seed.json \
-          /tmp/opencode/precisionmembench/repo/fixtures/retrieval.cases.json \
-          /tmp/opencode/precisionmembench/repo/fixtures/session-retrieval.cases.json
+CACHE_DIR="${CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/openlore-bench/precisionmembench}"
+DATASET_DIR="$CACHE_DIR/repo/fixtures"
+mkdir -p "$CACHE_DIR"
+git clone https://github.com/tenurehq/precisionMemBench.git "$CACHE_DIR/repo"
+git -C "$CACHE_DIR/repo" checkout 61a712a1754e7d27b6dee42da32a2c214b003ece
+sha256sum "$DATASET_DIR/beliefs.seed.json" \
+          "$DATASET_DIR/retrieval.cases.json" \
+          "$DATASET_DIR/session-retrieval.cases.json"
 ```
 
 ## Retrieval-only adaptation mapping
@@ -57,10 +66,15 @@ sha256sum /tmp/opencode/precisionmembench/repo/fixtures/beliefs.seed.json \
   `mustExclude` IDs across `relevantBeliefs`, `pinnedFacts`, `openQuestions`
   (plus `noiseCheck.mustNotSurface` for session turns).
 - **Supersession / resolved sets**: all 35 beliefs are seeded including
-  superseded/resolved records; because OpenLore's MCP `memory_remember` has no
-  supersession/status input, superseded and resolved beliefs are not filtered
-  by the adapter and are measured as leakage when they surface. Their metadata
-  is carried in tags and the seed index.
+  superseded/resolved records; OpenLore's MCP black box does not expose
+  status/as_of/supersession (`memory_remember` has no supersession/status
+  input; `memory_search` has no status filter), although the internal engine
+  supports them via its store. Because the adapter is restricted to MCP,
+  superseded and resolved beliefs are not filtered and are measured as leakage
+  when they surface (tags/seed index carry their metadata). This adaptation
+  limitation of the MCP surface is why all three systems score 0/3 on the
+  supersession category; the `discard` verdict must not be read as "the engine
+  cannot do supersession", and retesting requires MCP to expose status/as_of.
 - **Pinned facts / open questions / persona tiers** are not scored as separate
   tiers in this retrieval-only adaptation; pinned-fact IDs are excluded from
   relevant results (vendor BaseAdapter behavior) and relation participants are
@@ -112,13 +126,19 @@ export PATH="$HOME/.local/go/bin:$PATH"   # this host's Go 1.27.5 is not on defa
 export OPENLORE_MODEL_CACHE=/tmp/opencode/openlore-models
 export TMPDIR=/tmp/opencode
 export CGO_ENABLED=0 GOMAXPROCS=2 GOPROXY=off
+CACHE_DIR="${CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/openlore-bench/precisionmembench}"
+DATASET_DIR="$CACHE_DIR/repo/fixtures"
+# Recorded run used CACHE_DIR=/tmp/opencode/precisionmembench as a local exception (see Dataset pin).
 
 go build -o /tmp/opencode/precisionmembench/bin/openlore ./cmd/openlore
 go build -o /tmp/opencode/precisionmembench/bin/precisionmembench ./internal/bench/precisionmembench/cmd
 
+# Binary hashes depend on the build commit's Go VCS stamp; exact hashes in the
+# audition doc correspond to 67c56ecffe2daa2b7cab9126d7e461cb08e7e184.
+
 # Single system:
 /tmp/opencode/precisionmembench/bin/precisionmembench run \
-  --dataset-dir /tmp/opencode/precisionmembench/repo/fixtures \
+  --dataset-dir "$DATASET_DIR" \
   --openlore /tmp/opencode/precisionmembench/bin/openlore \
   --system main-hybrid --repeats 2 \
   --work-dir /tmp/opencode/precisionmembench/work \
@@ -128,7 +148,7 @@ go build -o /tmp/opencode/precisionmembench/bin/precisionmembench ./internal/ben
 # Full audition (main hybrid + lexical-only + broken-scope-off; writes
 # per-system and combined reports):
 /tmp/opencode/precisionmembench/bin/precisionmembench audition \
-  --dataset-dir /tmp/opencode/precisionmembench/repo/fixtures \
+  --dataset-dir "$DATASET_DIR" \
   --openlore /tmp/opencode/precisionmembench/bin/openlore \
   --broken-openlore /tmp/opencode/precisionmembench/bin/openlore-broken \
   --out-dir internal/bench/precisionmembench/reports \

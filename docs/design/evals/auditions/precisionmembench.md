@@ -32,14 +32,21 @@ Pinned SHA-256 and byte sizes verified by the harness on every load:
 
 Counts: 35 beliefs, 77 single-turn cases, 2 sessions, 12 session turn
 assertions, 2 users. The dataset, model weights, tokenizers, SQLite DBs and
-scratch output are never committed; the clone lives under
-`/tmp/opencode/precisionmembench/repo`.
+scratch output are never committed. Per `docs/design/evals/contract.md`, the
+ignored external cache convention is
+`$XDG_CACHE_HOME/openlore-bench/<name>/` (here
+`$XDG_CACHE_HOME/openlore-bench/precisionmembench/`, defaulting to
+`$HOME/.cache/...` when `XDG_CACHE_HOME` is unset). In this audition run the
+clone actually lived at `/tmp/opencode/precisionmembench/repo` (with
+`TMPDIR=/tmp/opencode`) as a local exception; the files were not moved. The
+reproduce commands below use the contract cache convention and note how to
+replay the recorded `/tmp` layout.
 
 ## 2. Retrieval-only adaptation mapping
 
 The real OpenLore engine is driven as an **MCP stdio black box**. No engine,
 MCP, retrieval, embedding, tag or scoring code is changed to produce numbers
-(the only engine patch is the explicitly broken scratch build in section 7,
+(the only engine patch is the explicitly broken scratch build in section 5,
 which is never committed).
 
 - **Beliefs → memory seeds:** all 35 beliefs are seeded with `memory_remember`
@@ -62,9 +69,15 @@ which is never committed).
   `maxBeliefs - pinnedFactCount`; whitespace queries and `maxBeliefs=0` skip
   the search.
 - **Supersession/resolved beliefs:** seeded like every other belief. OpenLore's
-  MCP has no supersession/status input on `memory_remember` and no status
-  filter on `memory_search`, so the adapter cannot filter them; surfacing them
-  is measured as leakage. Pinned/open/persona tiers are not separately scored.
+  MCP black box does not expose status/as_of/supersession: `memory_remember`
+  has no supersession/status input and `memory_search` has no status filter,
+  although the internal engine does support status/as_of/supersession through
+  its store. Because the adapter is restricted to MCP, it cannot filter
+  superseded/resolved beliefs; surfacing them is measured as leakage. This
+  adaptation limitation of the MCP surface is why `supersession_chain_accuracy`
+  is 0/3 in all three systems: the `discard` verdict must not be read as "the
+  engine cannot do supersession". Retest only if the MCP surface exposes
+  status/as_of. Pinned/open/persona tiers are not separately scored.
 - **Session suite:** fresh seeded store per repeat after single-turn; each turn
   uses `userMessage` verbatim, a created belief is ingested after its turn, and
   the alias-enrichment update re-ingests the expanded belief with the same
@@ -96,7 +109,7 @@ per system.
 | --- | --- | --- | --- |
 | `main-hybrid` | Fresh bank default hybrid; engine commit `67c56ec` (engine code identical to base `eee41a5`) | `ca9e70af105892cfe94c5452982b69a1f0c1e46409f584f90085c1f358704af5` | granite fp32 `ibm-granite/granite-embedding-97m-multilingual-r2`, `onnx/model.onnx` 390004608 B, sha256 `68e592b160673d30250824c1116bc6ab33f70efb22b97c9e1d7ce1e69c1c9d70`, revision `d0638e6c9b1f30388df3fd3187951b547c422883` |
 | `lexical-only` | Same binary; fresh bank cleared with `openlore bank set-embedding --db <tmp> --bank default --clear` before ingest/search | `ca9e70af105892cfe94c5452982b69a1f0c1e46409f584f90085c1f358704af5` | none (no model loaded) |
-| `broken-scope-off` | Scratch copy of `eee41a5` + temporary tag-filter-off patch (section 7); hybrid | `00b16b99d7ed96894bf0809a8cee27ab21b1bef481e8ed696b77f2e9eb9302bb` | same granite fp32 |
+| `broken-scope-off` | Scratch copy of `eee41a5` + temporary tag-filter-off patch (section 5); hybrid | `00b16b99d7ed96894bf0809a8cee27ab21b1bef481e8ed696b77f2e9eb9302bb` | same granite fp32 |
 
 The main binary is labeled with commit `67c56ec` because that is the commit
 whose engine code it was built from; `67c56ec` only adds the harness package,
@@ -193,10 +206,13 @@ alias update). Cost is US$0 (local execution, no paid API, retrieval-only).
   mustExclude accuracy (0.5357), while losing a little recall (0.9630 vs 1.0).
 - **Supersession/resolved leakage:** all systems surface superseded/resolved
   beliefs (main 201/143, lexical 74/73, broken 143/129) because the MCP
-  black-box interface exposes no supersession/status filter and `memory_remember`
-  has no supersession input. This drives `supersession_chain_accuracy` to 0/3
-  for all systems; it is an adaptation limitation, not a hybrid-vs-lexical
-  differentiator.
+  black-box interface exposes no status/as_of/supersession inputs and
+  `memory_search` has no status filter. This drives
+  `supersession_chain_accuracy` to 0/3 for all systems; it is an adaptation
+  limitation of the MCP surface, not a hybrid-vs-lexical differentiator. The
+  internal engine supports status/as_of/supersession through its store, so the
+  `discard` verdict must not be read as "the engine cannot do supersession";
+  retest only if the MCP surface exposes status/as_of.
 - **Broken scope-off gate works:** disabling the user/scope tag filter in
   `Search`/`SearchLexical` causes 18 mustExclude violations, 567 scope-violation
   items across 82/89 cases, 66 other-user leaks, cross-user isolation drops
@@ -299,12 +315,17 @@ vendor-made/small-N caveat.
 Justification: `main` beats `lexical` on only 1/7 primary metrics above the
 0.0000 noise floor (`mean_recall` 1.0000 vs 0.9630, +0.0370), while losing
 precision (−0.1447), pass rate (−0.0899) and mustExclude accuracy (−0.1071) and
-tying scope/supersession/cross-user. The broken scope-off gate passes strongly
-(18 mustExclude violations, 567 scope violation items, max drop 1.0000 on
-cross-user isolation), and runtime/$/adapter constraints pass, but the
-primary comparison gate fails, so the pre-registered rule yields `discard`.
-Published baseline reproduction also failed, independently capping at
-`gate-only`; it is not the reason for the discard.
+tying scope/supersession/cross-user. The 0/3 `supersession_chain_accuracy` in
+all systems is an MCP-surface adaptation limitation (MCP does not expose
+status/as_of/supersession; the internal engine supports them via its store), not
+an engine capability finding, and the `discard` verdict must not be read as "the
+engine cannot do supersession"; retest only if MCP exposes status/as_of. The
+broken scope-off gate passes strongly (18 mustExclude violations, 567 scope
+violation items, max drop 1.0000 on cross-user isolation), and
+runtime/$/adapter constraints pass, but the primary comparison gate fails, so
+the pre-registered rule yields `discard`. Published baseline reproduction also
+failed, independently capping at `gate-only`; it is not the reason for the
+discard.
 
 ## 8. Reproduce
 
@@ -316,19 +337,25 @@ export PATH="$HOME/.local/go/bin:$PATH"
 export CGO_ENABLED=0 GOMAXPROCS=2 GOPROXY=off
 export TMPDIR=/tmp/opencode
 export OPENLORE_MODEL_CACHE=/tmp/opencode/openlore-models
-cd /home/erickdevup/orca/workspaces/openlore/openlore-audit-precisionmembench
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
 ```
 
-Dataset (ignored cache, never committed):
+Dataset (ignored cache, never committed; commands use the contract cache
+convention `$XDG_CACHE_HOME/openlore-bench/precisionmembench/`. To replay the
+recorded run's local exception, set
+`CACHE_DIR=/tmp/opencode/precisionmembench`; the files were not moved):
 
 ```sh
-mkdir -p /tmp/opencode/precisionmembench
-git clone https://github.com/tenurehq/precisionMemBench.git /tmp/opencode/precisionmembench/repo
-git -C /tmp/opencode/precisionmembench/repo checkout 61a712a1754e7d27b6dee42da32a2c214b003ece
-git -C /tmp/opencode/precisionmembench/repo rev-parse HEAD   # 61a712a1754e7d27b6dee42da32a2c214b003ece
-sha256sum /tmp/opencode/precisionmembench/repo/fixtures/beliefs.seed.json \
-          /tmp/opencode/precisionmembench/repo/fixtures/retrieval.cases.json \
-          /tmp/opencode/precisionmembench/repo/fixtures/session-retrieval.cases.json
+CACHE_DIR="${CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/openlore-bench/precisionmembench}"
+DATASET_DIR="$CACHE_DIR/repo/fixtures"
+mkdir -p "$CACHE_DIR"
+git clone https://github.com/tenurehq/precisionMemBench.git "$CACHE_DIR/repo"
+git -C "$CACHE_DIR/repo" checkout 61a712a1754e7d27b6dee42da32a2c214b003ece
+git -C "$CACHE_DIR/repo" rev-parse HEAD   # 61a712a1754e7d27b6dee42da32a2c214b003ece
+sha256sum "$DATASET_DIR/beliefs.seed.json" \
+          "$DATASET_DIR/retrieval.cases.json" \
+          "$DATASET_DIR/session-retrieval.cases.json"
 ```
 
 Model (already cached at `/tmp/opencode/openlore-models`; if missing on a
@@ -341,15 +368,18 @@ sha256sum /tmp/opencode/openlore-models/ibm-granite_granite-embedding-97m-multil
 # 68e592b160673d30250824c1116bc6ab33f70efb22b97c9e1d7ce1e69c1c9d70
 ```
 
-Build main openlore and the harness from the audited harness commit (use the
-current HEAD of this branch; observed hashes below are for
-`67c56ecffe2daa2b7cab9126d7e461cb08e7e184`):
+Build main openlore and the harness from the audited harness commit. Rebuilding
+at a different commit changes the Go VCS stamp embedded in each binary
+(`vcs.revision`/`vcs.modified`), so expect different hashes at another HEAD; the
+exact hashes shown below correspond to commit
+`67c56ecffe2daa2b7cab9126d7e461cb08e7e184` (clean tree):
 
 ```sh
 mkdir -p /tmp/opencode/precisionmembench/bin
 go build -o /tmp/opencode/precisionmembench/bin/openlore ./cmd/openlore
 go build -o /tmp/opencode/precisionmembench/bin/precisionmembench ./internal/bench/precisionmembench/cmd
 sha256sum /tmp/opencode/precisionmembench/bin/openlore /tmp/opencode/precisionmembench/bin/precisionmembench
+# exact hashes for 67c56ecffe2daa2b7cab9126d7e461cb08e7e184:
 # ca9e70af105892cfe94c5452982b69a1f0c1e46409f584f90085c1f358704af5  openlore
 # 3bf321cc07e97444ed151f104b95dde37d4b482657bbdab37741195dbb3896fb  precisionmembench
 ```
@@ -378,13 +408,15 @@ sha256sum /tmp/opencode/precisionmembench-broken/bin/openlore-broken
 # 00b16b99d7ed96894bf0809a8cee27ab21b1bef481e8ed696b77f2e9eb9302bb
 ```
 
-Run the full audition (observed command; writes the immutable reports; run
-when the machine is idle because latency is measured):
+Run the full audition (recorded flags; `--dataset-dir` points at the cache
+clone — set `CACHE_DIR=/tmp/opencode/precisionmembench` above to replay the
+recorded local layout; writes the immutable reports; run when the machine is
+idle because latency is measured):
 
 ```sh
 export OPENLORE_MODEL_CACHE=/tmp/opencode/openlore-models TMPDIR=/tmp/opencode GOMAXPROCS=2
 /tmp/opencode/precisionmembench/bin/precisionmembench audition \
-  --dataset-dir /tmp/opencode/precisionmembench/repo/fixtures \
+  --dataset-dir "$DATASET_DIR" \
   --openlore /tmp/opencode/precisionmembench/bin/openlore \
   --broken-openlore /tmp/opencode/precisionmembench-broken/bin/openlore-broken \
   --out-dir internal/bench/precisionmembench/reports \
@@ -426,11 +458,15 @@ go test -count=1 ./internal/bench/precisionmembench/...
   cross-user case), so single-case swings move metrics substantially. Statistical
   confidence is low and the benchmark is authored by a vendor with a competing
   product.
-- **Supersession/resolved not filterable via MCP:** the adapter seeds those
-  beliefs as metadata tags but cannot filter them in `memory_remember` or
-  `memory_search`; all systems leak them and score 0 on the supersession
-  category. A future MCP capability for epistemic status/supersession would be
-  needed to measure that dimension fairly.
+- **Supersession/resolved not exposed via MCP:** the adapter seeds those
+  beliefs as metadata tags, but MCP does not expose status/as_of/supersession
+  inputs or filters (`memory_remember` has no status input; `memory_search`
+  has no status filter), so all systems leak them and score 0/3 on the
+  supersession category. The internal engine does support status, as_of and
+  supersession through its store; this is an adaptation limitation of the MCP
+  black-box surface, not evidence that the engine cannot do supersession, and
+  the `discard` verdict must not be read that way. Retest only if the MCP
+  surface exposes status/as_of.
 - **Hybrid result budget:** the hybrid branch fills the vendor's
   `shouldOnlyInclude` exact-set expectations with many in-limit results; this is
   a real behavior of the current engine under the adapter's search/limit
