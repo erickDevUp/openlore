@@ -14,11 +14,12 @@ import (
 // LMEConfig configures one LME(S*) run.
 type LMEConfig struct {
 	CommonConfig
-	// SplitGroupsPerDialogue ingests and scores only the first N question
-	// groups per dialogue (0 = full 60 per dialogue). Set to a small value
-	// only when the pre-registered >30 min full-ingest threshold rules out the
-	// full run; the split is recorded in the report.
-	SplitGroupsPerDialogue int
+	// SplitSessionsPerDialogue ingests only the first N context sessions of
+	// each shared dialogue and scores questions whose gold sessions all fall
+	// inside that prefix (0 = full context). Set to a small value only when
+	// the pre-registered >30 min full-ingest threshold rules out the full run;
+	// the split is recorded in the report.
+	SplitSessionsPerDialogue int
 }
 
 // RunLME executes the LME(S*) retrieval-only audition.
@@ -59,28 +60,34 @@ func RunLME(cfg LMEConfig) (*LMEReport, error) {
 	fullQuestions := 0
 	for _, row := range rows {
 		fullQuestions += len(row.Questions)
-		for _, group := range row.HaystackSessions {
-			for _, session := range group {
-				fullTurns += len(session)
-			}
+		for _, session := range row.ContextSessions {
+			fullTurns += len(session.Turns)
 		}
+	}
+	goldMaps := make([]LMEGoldMap, len(rows))
+	for rowIdx, row := range rows {
+		m, err := BuildLMEGoldMap(rowIdx, row)
+		if err != nil {
+			return nil, fmt.Errorf("memoryagentbench: lme gold map: %w", err)
+		}
+		goldMaps[rowIdx] = m
 	}
 
 	notes := []string{
 		"LME(S*) = longmemeval_s* rows of ai-hyz/MemoryAgentBench Accurate_Retrieval (5 dialogues, ~355k tokens each, 300 questions).",
-		"Gold evidence mapping: MemoryAgentBench haystack_sessions[question_index] lists the question's gold sessions; gold turns are turns with has_answer=true (identity lme-r<row>-g<group>-s<session>-t<turn>).",
-		"Each dialogue is ingested once into its own fresh bank; every question queries its own dialogue bank.",
+		"Gold evidence mapping: MemoryAgentBench haystack_sessions[question_index] lists the question's gold sessions (subsets of the full dialogue); gold turns are turns with has_answer=true (identity lme-r<row>-s<context-session>-t<turn> after exact session matching).",
+		"Each dialogue's full shared context (all sessions, including distractors) is ingested once into its own fresh bank; every question queries its own dialogue bank. A split run ingests only the first N context sessions per dialogue and scores questions whose gold sessions all lie inside that prefix.",
 		"Query text is the exact dataset question string (including its Current Date prefix); no rewriting.",
 		"Recall@k uses evals.RankingScore semantics over gold turn identities; tokens/query uses chars/4.",
 		"No reader LLM or judge is used: retrieval-only adapted protocol (non-official).",
 	}
 	lmeStats := LMEStats{
-		FullDialogues:          len(rows),
-		FullQuestions:          fullQuestions,
-		FullTurns:              fullTurns,
-		SplitGroupsPerDialogue: cfg.SplitGroupsPerDialogue,
-		ThresholdMinutes:       30,
-		SplitRuleNote:          "Full-corpus granite fp32 ingest measured below the >30 min pre-registered threshold (see report table); SplitGroupsPerDialogue=0 means full run, >0 is the documented split recorded here.",
+		FullDialogues:            len(rows),
+		FullQuestions:            fullQuestions,
+		FullTurns:                fullTurns,
+		SplitSessionsPerDialogue: cfg.SplitSessionsPerDialogue,
+		ThresholdMinutes:         30,
+		SplitRuleNote:            "Full-corpus granite fp32 ingest exceeds the >30 min pre-registered threshold (see report projection); SplitSessionsPerDialogue=0 means full run, >0 is the documented context-prefix split recorded here.",
 	}
 
 	meta, err := campaignMetadata(&cfg.CommonConfig, mainBin, brokenBin, "MemoryAgentBench LME(S*) (longmemeval_s*)", rawLMEFiles(cfg.CacheDir), nil, notes)
@@ -96,7 +103,7 @@ func RunLME(cfg LMEConfig) (*LMEReport, error) {
 		}
 		sysResult := LMESystemResult{System: system}
 		for rep := 1; rep <= cfg.Repeats; rep++ {
-			repeatResult, err := runLMERepeat(cfg, rows, binary, system, rep, fullTurns)
+			repeatResult, err := runLMERepeat(cfg, rows, goldMaps, binary, system, rep, fullTurns)
 			if err != nil {
 				return nil, err
 			}
@@ -108,12 +115,21 @@ func RunLME(cfg LMEConfig) (*LMEReport, error) {
 	return report, nil
 }
 
-func runLMERepeat(cfg LMEConfig, rows []LMERow, binary, system string, repeat, fullTurns int) (LMERepeat, error) {
+func lmeGoldInsidePrefix(gold LMEGoldMap, group, ingestLimit int) bool {
+	for _, si := range gold.Sessions[group] {
+		if si >= ingestLimit {
+			return false
+		}
+	}
+	return true
+}
+
+func runLMERepeat(cfg LMEConfig, rows []LMERow, goldMaps []LMEGoldMap, binary, system string, repeat, fullTurns int) (LMERepeat, error) {
 	started := time.Now()
 	res := LMERepeat{
-		Repeat:                 repeat,
-		SplitGroupsPerDialogue: cfg.SplitGroupsPerDialogue,
-		FullDatasetTurns:       fullTurns,
+		Repeat:                   repeat,
+		SplitSessionsPerDialogue: cfg.SplitSessionsPerDialogue,
+		FullDatasetTurns:         fullTurns,
 	}
 	var (
 		latencies  []float64
@@ -131,11 +147,11 @@ func runLMERepeat(cfg LMEConfig, rows []LMERow, binary, system string, repeat, f
 		scored     int
 	)
 	for rowIdx, row := range rows {
-		groups := len(row.Questions)
-		if cfg.SplitGroupsPerDialogue > 0 && cfg.SplitGroupsPerDialogue < groups {
-			groups = cfg.SplitGroupsPerDialogue
+		res.QuestionsTotal += len(row.Questions)
+		ingestLimit := len(row.ContextSessions)
+		if cfg.SplitSessionsPerDialogue > 0 && cfg.SplitSessionsPerDialogue < ingestLimit {
+			ingestLimit = cfg.SplitSessionsPerDialogue
 		}
-		res.QuestionsTotal += groups
 		dir, err := newTempDir(cfg.WorkDir, "openlore-mab-lme-")
 		if err != nil {
 			return res, err
@@ -161,39 +177,42 @@ func runLMERepeat(cfg LMEConfig, rows []LMERow, binary, system string, repeat, f
 			_ = os.RemoveAll(dir)
 		}
 
-		// Ingest grouped sessions for the selected question groups.
+		// Ingest the shared dialogue context prefix (all turns) once.
 		ingestStart := time.Now()
-		for g := 0; g < groups; g++ {
-			for si, session := range row.HaystackSessions[g] {
-				for ti, turn := range session {
-					tags := map[string]string{
-						"turn_id": LMETurnID(rowIdx, g, si, ti),
-						"session": strconv.Itoa(si),
-						"role":    turn.Role,
-					}
-					args := map[string]any{"content": turn.Content, "kind": "turn", "tags": tags}
-					var out struct {
-						EventIDs []string `json:"event_ids"`
-					}
-					if err := client.callTool("memory_remember", args, &out); err != nil {
-						cleanup()
-						return res, fmt.Errorf("lme row %d group %d session %d turn %d: %w", rowIdx, g, si, ti, err)
-					}
-					if len(out.EventIDs) == 0 {
-						cleanup()
-						return res, fmt.Errorf("lme row %d group %d: memory_remember returned no event_ids", rowIdx, g)
-					}
-					turnsTotal++
+		for si := 0; si < ingestLimit; si++ {
+			session := row.ContextSessions[si]
+			for ti, turn := range session.Turns {
+				tags := map[string]string{
+					"turn_id": LMETurnID(rowIdx, si, ti),
+					"session": strconv.Itoa(si),
+					"role":    turn.Role,
 				}
+				args := map[string]any{"content": turn.Content, "kind": "turn", "tags": tags}
+				var out struct {
+					EventIDs []string `json:"event_ids"`
+				}
+				if err := client.callTool("memory_remember", args, &out); err != nil {
+					cleanup()
+					return res, fmt.Errorf("lme row %d session %d turn %d: %w", rowIdx, si, ti, err)
+				}
+				if len(out.EventIDs) == 0 {
+					cleanup()
+					return res, fmt.Errorf("lme row %d session %d: memory_remember returned no event_ids", rowIdx, si)
+				}
+				turnsTotal++
 			}
 		}
 		ingestSecs += time.Since(ingestStart).Seconds()
 
 		readCache := make(map[string]string)
-		for g := 0; g < groups; g++ {
-			goldTurns := LMEGoldTurnIDs(rowIdx, row, g)
+		for g := 0; g < len(row.Questions); g++ {
+			goldTurns := goldMaps[rowIdx].Turns[g]
 			if len(goldTurns) == 0 {
 				res.QuestionsNoGold++
+				continue
+			}
+			if !lmeGoldInsidePrefix(goldMaps[rowIdx], g, ingestLimit) {
+				res.QuestionsOutsideSplit++
 				continue
 			}
 			question := row.Questions[g]

@@ -40,17 +40,34 @@ func TestLMEGoldTurnIDs(t *testing.T) {
 			{{{Content: "a", HasAnswer: true}, {Content: "b", HasAnswer: false}}, {{Content: "c", HasAnswer: true}}},
 			{{{Content: "d", HasAnswer: false}}},
 		},
+		ContextSessions: []LMESession{
+			{Turns: []LMETurn{{Content: "a"}, {Content: "b"}}},
+			{Turns: []LMETurn{{Content: "c"}}},
+			{Turns: []LMETurn{{Content: "d"}}},
+		},
 	}
 	if err := validateLMERow(row); err != nil {
 		t.Fatalf("validateLMERow: %v", err)
 	}
-	got := LMEGoldTurnIDs(0, row, 0)
-	want := []string{"lme-r0-g0-s0-t0", "lme-r0-g0-s1-t0"}
+	gold, err := BuildLMEGoldMap(0, row)
+	if err != nil {
+		t.Fatalf("BuildLMEGoldMap: %v", err)
+	}
+	got := gold.Turns[0]
+	want := []string{"lme-r0-s0-t0", "lme-r0-s1-t0"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("gold turns = %v, want %v", got, want)
 	}
-	if ids := LMEGoldTurnIDs(0, row, 1); len(ids) != 0 {
+	if ids := gold.Turns[1]; len(ids) != 0 {
 		t.Fatalf("gold turns group1 = %v, want empty", ids)
+	}
+	if lmeGoldInsidePrefix(gold, 0, 1) || !lmeGoldInsidePrefix(gold, 0, 2) {
+		t.Fatal("prefix eligibility wrong for group 0")
+	}
+	// Missing answer-bearing gold session must fail loudly.
+	row.HaystackSessions[0][0][0].Content = "missing"
+	if _, err := BuildLMEGoldMap(0, row); err == nil {
+		t.Fatal("expected error for unmapped answer-bearing gold session")
 	}
 }
 

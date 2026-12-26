@@ -173,19 +173,20 @@ type LMEOutcome struct {
 
 // LMERepeat is one repeat for one LME(S*) system.
 type LMERepeat struct {
-	Repeat                 int            `json:"repeat"`
-	Ranking                RankingMetrics `json:"ranking"`
-	Latency                LatencyStats   `json:"latency"`
-	Tokens                 TokenStats     `json:"tokens"`
-	Resources              ResourcesMeta  `json:"resources"`
-	TurnsIngested          int            `json:"turns_ingested"`
-	FullDatasetTurns       int            `json:"full_dataset_turns"`
-	ProjectedFullIngestS   float64        `json:"projected_full_ingest_seconds"`
-	SplitGroupsPerDialogue int            `json:"split_groups_per_dialogue"`
-	QuestionsTotal         int            `json:"questions_total"`
-	QuestionsScored        int            `json:"questions_scored"`
-	QuestionsNoGold        int            `json:"questions_no_gold_turns"`
-	Outcomes               []LMEOutcome   `json:"outcomes,omitempty"`
+	Repeat                   int            `json:"repeat"`
+	Ranking                  RankingMetrics `json:"ranking"`
+	Latency                  LatencyStats   `json:"latency"`
+	Tokens                   TokenStats     `json:"tokens"`
+	Resources                ResourcesMeta  `json:"resources"`
+	TurnsIngested            int            `json:"turns_ingested"`
+	FullDatasetTurns         int            `json:"full_dataset_turns"`
+	ProjectedFullIngestS     float64        `json:"projected_full_ingest_seconds"`
+	SplitSessionsPerDialogue int            `json:"split_sessions_per_dialogue"`
+	QuestionsTotal           int            `json:"questions_total"`
+	QuestionsScored          int            `json:"questions_scored"`
+	QuestionsNoGold          int            `json:"questions_no_gold_turns"`
+	QuestionsOutsideSplit    int            `json:"questions_outside_split"`
+	Outcomes                 []LMEOutcome   `json:"outcomes,omitempty"`
 }
 
 // LMESystemResult holds all repeats for one system.
@@ -196,12 +197,12 @@ type LMESystemResult struct {
 
 // LMEStats holds observed ingest measurement and split documentation.
 type LMEStats struct {
-	FullDialogues          int    `json:"full_dialogues"`
-	FullQuestions          int    `json:"full_questions"`
-	FullTurns              int    `json:"full_turns"`
-	SplitGroupsPerDialogue int    `json:"split_groups_per_dialogue"`
-	SplitRuleNote          string `json:"split_rule_note"`
-	ThresholdMinutes       int    `json:"threshold_minutes"`
+	FullDialogues            int    `json:"full_dialogues"`
+	FullQuestions            int    `json:"full_questions"`
+	FullTurns                int    `json:"full_turns"`
+	SplitSessionsPerDialogue int    `json:"split_sessions_per_dialogue"`
+	SplitRuleNote            string `json:"split_rule_note"`
+	ThresholdMinutes         int    `json:"threshold_minutes"`
 }
 
 // LMEReport is the complete LME(S*) audition report.
@@ -424,13 +425,14 @@ func RenderLMEMarkdown(r *LMEReport) string {
 	fmt.Fprintf(&b, "- Generated: %s\n", r.Metadata.GeneratedAt)
 	fmt.Fprintf(&b, "- Dataset: %s @ %s\n", r.Metadata.DatasetSource, r.Metadata.DatasetRevision)
 	fmt.Fprintf(&b, "- OpenLore: %s (binary %s)\n", r.Metadata.OpenLoreVersion, r.Metadata.OpenLoreBinarySHA256)
-	fmt.Fprintf(&b, "- Split: %d groups per dialogue, %d questions scored\n", r.LME.SplitGroupsPerDialogue, r.LME.FullQuestions)
+	fmt.Fprintf(&b, "- Split: first %d context sessions per dialogue (0 = full); full dataset: %d dialogues, %d questions, %d turns\n", r.LME.SplitSessionsPerDialogue, r.LME.FullDialogues, r.LME.FullQuestions, r.LME.FullTurns)
 	fmt.Fprintf(&b, "- Cost: US$%.2f (retrieval-only)\n\n", r.Metadata.CostUSD)
 	for _, sys := range r.Systems {
 		fmt.Fprintf(&b, "## System: %s\n\n", sys.System)
 		for _, rep := range sys.Repeats {
-			fmt.Fprintf(&b, "- repeat %d: R@5 %.3f | R@10 %.3f | MRR %.3f | n=%d | ingest %.1f t/s | p50 %.1f ms | p95 %.1f ms\n",
-				rep.Repeat, rep.Ranking.RecallAt5, rep.Ranking.RecallAt10, rep.Ranking.MRR, rep.QuestionsScored,
+			fmt.Fprintf(&b, "- repeat %d: R@5 %.3f | R@10 %.3f | MRR %.3f | n=%d/%d (no-gold %d, outside-split %d) | turns=%d | ingest %.3f t/s | p50 %.1f ms | p95 %.1f ms\n",
+				rep.Repeat, rep.Ranking.RecallAt5, rep.Ranking.RecallAt10, rep.Ranking.MRR, rep.QuestionsScored, rep.QuestionsTotal,
+				rep.QuestionsNoGold, rep.QuestionsOutsideSplit, rep.TurnsIngested,
 				rep.Resources.IngestItemsPerSecond, rep.Latency.P50Ms, rep.Latency.P95Ms)
 		}
 		b.WriteString("\n")

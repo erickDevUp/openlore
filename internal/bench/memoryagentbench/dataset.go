@@ -43,7 +43,7 @@ const (
 	// the Accurate_Retrieval parquet (longmemeval_s* rows).
 	ExtractedLMEFile = "extracted/lme_s_star.jsonl"
 	// ExtractedLMESHA256 is the pinned SHA-256 of the extracted LME cache.
-	ExtractedLMESHA256 = "3f8216182490f7974705c324ce42e5240baa3b9e8cfdb193991fd9f0ccc7b89f"
+	ExtractedLMESHA256 = "dfc4448f305edf941d36dd7e40739dbfa8691fa06ff6620423618fdb00093f7b"
 
 	// ExtractedFCFile is the deterministic stdlib-readable cache extracted from
 	// the Conflict_Resolution parquet (6k/32k SH/MH rows).
@@ -82,9 +82,16 @@ type LMETurn struct {
 	Role      string `json:"role"`
 }
 
-// LMERow is one longmemeval_s* dialogue row. HaystackSessions is indexed by
-// question index; each group lists the question's gold sessions, each a list
-// of turns.
+// LMESession is one shared dialogue session from the row's full context.
+type LMESession struct {
+	Date  string    `json:"date"`
+	Turns []LMETurn `json:"turns"`
+}
+
+// LMERow is one longmemeval_s* dialogue row. ContextSessions is the full
+// shared dialogue (including distractors) ingested once per dialogue;
+// HaystackSessions is indexed by question and lists the question's gold
+// sessions (subsets of the full context).
 type LMERow struct {
 	Source           string        `json:"source"`
 	QAPairIDs        []string      `json:"qa_pair_ids"`
@@ -93,25 +100,79 @@ type LMERow struct {
 	Questions        []string      `json:"questions"`
 	Answers          [][]string    `json:"answers"`
 	HaystackSessions [][][]LMETurn `json:"haystack_sessions"`
+	ContextSessions  []LMESession  `json:"context_sessions"`
 }
 
-// LMEGoldTurnIDs returns the unique gold turn ids (has_answer=true turns) for
-// one question group of row rowIdx.
-func LMEGoldTurnIDs(rowIdx int, row LMERow, groupIdx int) []string {
-	ids := make([]string, 0)
-	for si, session := range row.HaystackSessions[groupIdx] {
-		for ti, turn := range session {
-			if turn.HasAnswer {
-				ids = append(ids, LMETurnID(rowIdx, groupIdx, si, ti))
+// LMEGoldMap maps each question's gold sessions to indices in the shared
+// ContextSessions and lists the gold turn identities (has_answer=true).
+type LMEGoldMap struct {
+	Sessions [][]int
+	Turns    [][]string
+}
+
+func lmeSessionKey(turns []LMETurn) string {
+	var b strings.Builder
+	for _, t := range turns {
+		b.WriteString(strconv.Itoa(len(t.Role)))
+		b.WriteByte(':')
+		b.WriteString(t.Role)
+		b.WriteString(strconv.Itoa(len(t.Content)))
+		b.WriteByte(':')
+		b.WriteString(t.Content)
+	}
+	return b.String()
+}
+
+// BuildLMEGoldMap maps every answer-bearing gold session to its unique shared
+// context session and emits stable lme-r<row>-s<session>-t<turn> identities.
+func BuildLMEGoldMap(rowIdx int, row LMERow) (LMEGoldMap, error) {
+	ctxIndex := make(map[string][]int, len(row.ContextSessions))
+	for si, sess := range row.ContextSessions {
+		key := lmeSessionKey(sess.Turns)
+		ctxIndex[key] = append(ctxIndex[key], si)
+	}
+	out := LMEGoldMap{
+		Sessions: make([][]int, len(row.Questions)),
+		Turns:    make([][]string, len(row.Questions)),
+	}
+	for g := range row.Questions {
+		if g >= len(row.HaystackSessions) {
+			return LMEGoldMap{}, fmt.Errorf("row %d group %d missing haystack sessions", rowIdx, g)
+		}
+		for _, gs := range row.HaystackSessions[g] {
+			hasAnswer := false
+			for _, t := range gs {
+				if t.HasAnswer {
+					hasAnswer = true
+					break
+				}
+			}
+			if !hasAnswer {
+				continue
+			}
+			hits := ctxIndex[lmeSessionKey(gs)]
+			if len(hits) != 1 {
+				return LMEGoldMap{}, fmt.Errorf("row %d group %d gold session maps to %d context sessions", rowIdx, g, len(hits))
+			}
+			si := hits[0]
+			out.Sessions[g] = append(out.Sessions[g], si)
+			for ti, t := range gs {
+				if !t.HasAnswer {
+					continue
+				}
+				if ti >= len(row.ContextSessions[si].Turns) || row.ContextSessions[si].Turns[ti].Content != t.Content || row.ContextSessions[si].Turns[ti].Role != t.Role {
+					return LMEGoldMap{}, fmt.Errorf("row %d group %d gold turn %d does not match context session %d", rowIdx, g, ti, si)
+				}
+				out.Turns[g] = append(out.Turns[g], LMETurnID(rowIdx, si, ti))
 			}
 		}
 	}
-	return ids
+	return out, nil
 }
 
-// LMETurnID is the stable identity assigned to one ingested turn.
-func LMETurnID(rowIdx, groupIdx, sessionIdx, turnIdx int) string {
-	return fmt.Sprintf("lme-r%d-g%d-s%d-t%d", rowIdx, groupIdx, sessionIdx, turnIdx)
+// LMETurnID is the stable identity assigned to one ingested context turn.
+func LMETurnID(rowIdx, sessionIdx, turnIdx int) string {
+	return fmt.Sprintf("lme-r%d-s%d-t%d", rowIdx, sessionIdx, turnIdx)
 }
 
 // FCQuestion is one question from a FactConsolidation row.
@@ -240,6 +301,9 @@ func validateLMERow(row LMERow) error {
 	if len(row.HaystackSessions) != n {
 		return fmt.Errorf("haystack_sessions groups %d, want %d (one per question)", len(row.HaystackSessions), n)
 	}
+	if len(row.ContextSessions) == 0 {
+		return errors.New("context_sessions is empty")
+	}
 	return nil
 }
 
@@ -315,10 +379,14 @@ with open(out+'lme_s_star.jsonl','w',encoding='utf-8') as f:
     for r in t.to_pylist():
         md=r['metadata'] or {}
         if md.get('source')!='longmemeval_s*': continue
+        import ast
+        ctx=ast.literal_eval(r['context'])
+        context_sessions=[{'date':ctx[i],'turns':[{'role':t['role'],'content':t['content']} for t in ctx[i+1]]} for i in range(0,len(ctx),2)]
         f.write(json.dumps({'source':md['source'],'qa_pair_ids':md['qa_pair_ids'],
             'question_ids':md['question_ids'],'question_types':md['question_types'],
             'questions':r['questions'],'answers':r['answers'],
-            'haystack_sessions':md['haystack_sessions']}, ensure_ascii=False)+'\n')
+            'haystack_sessions':md['haystack_sessions'],
+            'context_sessions':context_sessions}, ensure_ascii=False)+'\n')
 t=pq.read_table(raw+'Conflict_Resolution.parquet')
 with open(out+'factconsolidation.jsonl','w',encoding='utf-8') as f:
     for r in t.to_pylist():

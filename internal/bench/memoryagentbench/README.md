@@ -25,7 +25,7 @@ Raw files and the stdlib-readable extracted caches live outside the repo in
   - `data/Conflict_Resolution-00000-of-00001.parquet`
     SHA-256 `24d5c3f09ce0ce15625cb9f8a98f44f0d864ca6c94d7b4ad04eb697ca3a5ff45`
 - Extracted JSONL caches (`extracted/lme_s_star.jsonl` SHA-256
-  `3f8216182490f7974705c324ce42e5240baa3b9e8cfdb193991fd9f0ccc7b89f`,
+  `dfc4448f305edf941d36dd7e40739dbfa8691fa06ff6620423618fdb00093f7b`,
   `extracted/factconsolidation.jsonl` SHA-256
   `2dd6abe188e48e63439da1d60471f969189d511132dbac2f37272531cf9bc89e`)
   produced from the parquet files by the documented one-time command in
@@ -58,6 +58,9 @@ cannot express `supersedes_id`/`status`; retrieval and the negative control
 run through the installed binary over MCP stdio. LME(S\*) ingest and search
 both run through the binary over MCP stdio.
 
+- Report: `internal/bench/memoryagentbench/reports/memoryagentbench-fc.json/.md`
+- Report: `internal/bench/memoryagentbench/reports/memoryagentbench-lme.json/.md`
+
 ## Commands
 
 ```sh
@@ -75,13 +78,14 @@ OPENLORE_MODEL_CACHE=/tmp/opencode/openlore-models GOMAXPROCS=4 \
   --out-json internal/bench/memoryagentbench/reports/fc.json \
   --out-md internal/bench/memoryagentbench/reports/fc.md
 
-# LME(S*) (full run is --lme-split-groups 0; the pre-registered >30 min
-# ingest threshold triggers the documented split with --lme-split-groups 2).
+# LME(S*) (full run is --lme-split-sessions 0; the pre-registered >30 min
+# ingest threshold triggers the documented split with --lme-split-sessions 5:
+# first 5 context sessions per dialogue, 7 questions whose gold sessions lie in prefix).
 OPENLORE_MODEL_CACHE=/tmp/opencode/openlore-models GOMAXPROCS=4 \
   /tmp/opencode/memoryagentbench/bin/memoryagentbench lme \
   --openlore /tmp/opencode/memoryagentbench/bin/openlore \
   --broken-openlore /tmp/opencode/memoryagentbench-broken/lme-recency-bin/openlore \
-  --systems main-hybrid,lexical-only,broken --repeats 2 --lme-split-groups 2 \
+  --systems main-hybrid,lexical-only,broken --repeats 2 --lme-split-sessions 5 \
   --work-dir /tmp/opencode/memoryagentbench/work-lme \
   --out-json internal/bench/memoryagentbench/reports/lme.json \
   --out-md internal/bench/memoryagentbench/reports/lme.md

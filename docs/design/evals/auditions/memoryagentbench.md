@@ -21,7 +21,7 @@ Owner decisions: Missy | AI Evals D1–D7 (2026-12-26); see
     6k/32k/64k/262k; this audition uses 6k and 32k).
   - Extracted JSONL caches (one-time pyarrow extraction command in
     `dataset.go:ExtractCommand`): `extracted/lme_s_star.jsonl`
-    `3f8216182490f7974705c324ce42e5240baa3b9e8cfdb193991fd9f0ccc7b89f`,
+    `dfc4448f305edf941d36dd7e40739dbfa8691fa06ff6620423618fdb00093f7b`,
     `extracted/factconsolidation.jsonl`
     `2dd6abe188e48e63439da1d60471f969189d511132dbac2f37272531cf9bc89e`.
   - FactConsolidation ground-truth triple map: `princeton-nlp/MQuAKE`
@@ -44,18 +44,25 @@ Owner decisions: Missy | AI Evals D1–D7 (2026-12-26); see
     `lme-r<row>-g<group>-s<session>-t<turn>` carried in MCP record tags
     (`turn_id`), mapped back from `memory_search` item ids via `memory_read`
     tags.
-  - Each dialogue is ingested once into a fresh bank via MCP
-    `memory_remember` (`kind=turn`, tags `turn_id`/`session`/`role`), then all
-    60 questions query that bank with `memory_search limit=10` using the
-    exact dataset question string (including its `Current Date` prefix).
+  - Each dialogue's full shared `context` (all sessions, including
+    distractors) is ingested once into a fresh bank via MCP
+    `memory_remember` (`kind=turn`, tags `turn_id`/`session`/`role`);
+    `haystack_sessions[question_index]` gold sessions are matched by exact
+    role/content to the shared context sessions (gold turn id
+    `lme-r<row>-s<session>-t<turn>`). Then all eligible questions query that
+    bank with `memory_search limit=10` using the exact dataset question string
+    (including its `Current Date` prefix).
   - Metrics: Recall@5, Recall@10, MRR over gold turns (plus R@1/R@3/nDCG@10).
   - Split rule: the approved spec marks full 5-dialogue ingest as the long
     pole (>30 min → `gate-only/split`). Granite fp32 measured on this host
     ingests ~0.2 turns/s on these long turns (observed probe), so the full
     6,484-turn corpus is projected at hours (>30 min threshold). The final
-    LME table uses the documented split: the first 2 question groups per
-    dialogue (10 questions, 172 turns) ingested once per dialogue; the
-    projection from observed t/s to the full corpus is recorded. LME(S*)
+    LME table uses the documented split: the first 5 context sessions per
+    dialogue (7 eligible questions whose gold sessions lie inside the
+    prefix; 282 turns across 5 dialogues) ingested once per dialogue; the
+    projection from observed t/s to the full corpus is recorded. (A
+    pre-run check corrected an initial harness draft that ingested only gold
+    sessions; the split now always includes full-prefix distractors.) LME(S*)
     verdict is capped at `gate-only` (non-official adaptation and no
     published baseline reproduced).
 - **FactConsolidation SH/MH × 6k/32k**:
@@ -116,4 +123,62 @@ Owner decisions: Missy | AI Evals D1–D7 (2026-12-26); see
 
 ## Broken-build patches (scratch copies, never committed)
 
-(to be filled with exact diff after final runs)
+Scratch engine trees at `/tmp/opencode/memoryagentbench-broken/{lme-recency,fc-supersession}`
+were created with `git archive HEAD` and built with
+`CGO_ENABLED=0 GOMAXPROCS=2 GOPROXY=off go build -o /tmp/opencode/memoryagentbench-broken/<name>-bin/openlore ./cmd/openlore`.
+No broken-build code is committed.
+
+### FactConsolidation broken build — `as_of`/supersession/lifecycle filters off
+
+`internal/infra/sqlite/memory_service.go`:
+
+```diff
+--- a/internal/infra/sqlite/memory_service.go
++++ b/internal/infra/sqlite/memory_service.go
+@@ -226,6 +226,8 @@
+ }
+ 
+ func (f *memoryTimeFilter) allows(id, status string, validFromNS, validUntilNS sql.NullString) (bool, error) {
++	// memoryagentbench broken-build negative control: as_of/supersession/lifecycle filters disabled.
++	return true, nil
+ 	validFrom, err := timeFromNull(validFromNS)
+ 	if err != nil {
+ 		return false, err
+```
+
+Built binary SHA-256:
+`c3d1f0d14261c9ef2c8e039f8a2643c323b135a565260dfdac8228bfaccca737`.
+
+### LME(S*) broken build — retrieval disabled (D5)
+
+`internal/infra/sqlite/memory_service.go` + `internal/infra/sqlite/embeddings_sqlite.go`:
+
+```diff
+--- a/internal/infra/sqlite/memory_service.go
++++ b/internal/infra/sqlite/memory_service.go
+@@ -451,7 +451,9 @@
+ // first floor(limit/2) slots are reserved for lexical full-query (AND) matches;
+ // the rest preserves this ranking order.
+ func (s *Store) Search(ctx context.Context, bankID string, input memory.SearchInput) (memory.SearchResult, error) {
++	// memoryagentbench broken-build negative control (D5): retrieval disabled.
+ 	empty := memory.SearchResult{Items: []memory.SearchItem{}}
++	return empty, nil
+ 	bank, err := s.GetBank(ctx, bankID)
+ 	if err != nil {
+ 		return empty, err
+--- a/internal/infra/sqlite/embeddings_sqlite.go
++++ b/internal/infra/sqlite/embeddings_sqlite.go
+@@ -111,6 +111,8 @@
+ // embedMemoryTx embeds an active memory when its bank has an active embedding
+ // model. Without an active model it is a no-op.
+ func (s *Store) embedMemoryTx(ctx context.Context, q dbtx, bankID, memoryID, content string) error {
++	// memoryagentbench broken-build negative control (D5): embeddings disabled.
++	return nil
+ 	cfg, err := getBankConfig(ctx, q, bankID)
+ 	if err != nil {
+ 		return err
+```
+
+Built binary SHA-256:
+`d5e4b9d364898bfd662e592aa9b386358f8127e18cb01be2f62aaefd7558a16e`.
+
