@@ -70,6 +70,27 @@ type LocalBM25Report struct {
 	Note      string            `json:"note,omitempty"`
 }
 
+// BlockedSet records a set whose B/C measurement is blocked by an engine
+// limitation (not executed in this audition) while the broken build still runs.
+type BlockedSet struct {
+	Set      string   `json:"set"`
+	Systems  []string `json:"systems"`
+	Status   string   `json:"status"`
+	Messages int      `json:"messages,omitempty"`
+	Reason   string   `json:"reason"`
+	Evidence string   `json:"evidence,omitempty"`
+}
+
+// PerMessageLatencyStats summarizes the ingest latency of one Remember call.
+type PerMessageLatencyStats struct {
+	MeanMs      float64 `json:"mean_ms"`
+	P50Ms       float64 `json:"p50_ms"`
+	P95Ms       float64 `json:"p95_ms"`
+	WorstMs     float64 `json:"worst_ms"`
+	WorstChars  int     `json:"worst_chars,omitempty"`
+	WorstSample int     `json:"worst_sample_index,omitempty"`
+}
+
 // Phase1Report is the immutable Phase 1 audition report.
 type Phase1Report struct {
 	SchemaVersion         int                 `json:"schema_version"`
@@ -88,39 +109,47 @@ type Phase1Report struct {
 	PublishedBM25AllMatch bool                `json:"published_bm25_all_match"`
 	LocalBM25             *LocalBM25Report    `json:"local_bm25,omitempty"`
 	Runs                  []SystemRunResult   `json:"runs"`
+	BlockedSets           []BlockedSet        `json:"blocked_sets,omitempty"`
 	Determinism           []DeterminismResult `json:"determinism"`
 	Mapping               MappingRules        `json:"mapping"`
 	Notes                 []string            `json:"notes,omitempty"`
 }
 
-// ProbeReport is the immutable C-hybrid 200-message ingest budget probe.
+// ProbeReport is the immutable C-hybrid ingest budget probe.
 type ProbeReport struct {
-	SchemaVersion            int        `json:"schema_version"`
-	Kind                     string     `json:"kind"`
-	GeneratedAt              string     `json:"generated_at"`
-	Branch                   string     `json:"branch,omitempty"`
-	EngineCommit             string     `json:"engine_commit,omitempty"`
-	HarnessBinarySHA256      string     `json:"harness_binary_sha256"`
-	System                   string     `json:"system"`
-	Model                    ModelInfo  `json:"model"`
-	Set                      string     `json:"set"`
-	ProbeMessages            int        `json:"probe_messages"`
-	TotalSetMessages         int        `json:"total_set_messages"`
-	ModelLoadSeconds         float64    `json:"model_load_seconds"`
-	SetupSeconds             float64    `json:"setup_seconds"`
-	IngestSeconds            float64    `json:"ingest_seconds"`
-	IngestPerSecond          float64    `json:"ingest_per_second"`
-	ProjectedFullSetSeconds  float64    `json:"projected_full_set_seconds"`
-	ProjectedFullSetMinutes  float64    `json:"projected_full_set_minutes"`
-	CapMinutesPerRepeat      float64    `json:"cap_minutes_per_repeat"`
-	ExceedsCap               bool       `json:"exceeds_cap"`
-	ProjectedSharegptEnSec   float64    `json:"projected_sharegpt_en_seconds"`
-	ProjectedSharegptEnMin   float64    `json:"projected_sharegpt_en_minutes"`
-	PeakRSSBytes             int64      `json:"peak_rss_bytes"`
-	DBSizeBytes              int64      `json:"db_size_bytes"`
-	Pins                     *PinReport `json:"pins"`
-	Mapping                  MappingRules `json:"mapping"`
-	Notes                    []string   `json:"notes,omitempty"`
+	SchemaVersion           int                    `json:"schema_version"`
+	Kind                    string                 `json:"kind"`
+	GeneratedAt             string                 `json:"generated_at"`
+	Branch                  string                 `json:"branch,omitempty"`
+	EngineCommit            string                 `json:"engine_commit,omitempty"`
+	HarnessBinarySHA256     string                 `json:"harness_binary_sha256"`
+	System                  string                 `json:"system"`
+	Model                   ModelInfo              `json:"model"`
+	Set                     string                 `json:"set"`
+	SamplingMethod          string                 `json:"sampling_method"`
+	ProbeMessages           int                    `json:"probe_messages"`
+	TotalSetMessages        int                    `json:"total_set_messages"`
+	ModelLoadSeconds        float64                `json:"model_load_seconds"`
+	SetupSeconds            float64                `json:"setup_seconds"`
+	IngestSeconds           float64                `json:"ingest_seconds"`
+	IngestPerSecond         float64                `json:"ingest_per_second"`
+	CompletedMessages       int                    `json:"completed_messages"`
+	Completed               bool                   `json:"completed"`
+	MaxWallSeconds          float64                `json:"max_wall_seconds,omitempty"`
+	MessageLatency          PerMessageLatencyStats `json:"message_latency_ms"`
+	ProjectedFullSetSeconds float64                `json:"projected_full_set_seconds"`
+	ProjectedFullSetMinutes float64                `json:"projected_full_set_minutes"`
+	CapMinutesPerRepeat     float64                `json:"cap_minutes_per_repeat"`
+	ExceedsCap              bool                   `json:"exceeds_cap"`
+	ProjectedSharegptEnSec  float64                `json:"projected_sharegpt_en_seconds"`
+	ProjectedSharegptEnMin  float64                `json:"projected_sharegpt_en_minutes"`
+	ProjectedFunesMemSec    float64                `json:"projected_funes_memory_seconds"`
+	ProjectedFunesMemMin    float64                `json:"projected_funes_memory_minutes"`
+	PeakRSSBytes            int64                  `json:"peak_rss_bytes"`
+	DBSizeBytes             int64                  `json:"db_size_bytes"`
+	Pins                    *PinReport             `json:"pins"`
+	Mapping                 MappingRules           `json:"mapping"`
+	Notes                   []string               `json:"notes,omitempty"`
 }
 
 // WritePhase1Report writes the JSON and Markdown reports. Committed reports
@@ -258,6 +287,15 @@ func phase1Markdown(r *Phase1Report) string {
 			run.LatencyP50Ms, run.LatencyP95Ms, float64(run.PeakRSSBytes)/(1024*1024), float64(run.DBSizeBytes)/(1024*1024),
 			hit1, hit5, found8, mrr, run.CharStats.P50, run.CharStats.P95, run.ScorePyOK)
 	}
+	if len(r.BlockedSets) > 0 {
+		fmt.Fprintf(&b, "\n## Blocked sets (B/C)\n\n")
+		fmt.Fprintf(&b, "| set | systems | status | messages | reason | evidence |\n")
+		fmt.Fprintf(&b, "| --- | --- | --- | ---: | --- | --- |\n")
+		for _, bs := range r.BlockedSets {
+			fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s |\n",
+				bs.Set, strings.Join(bs.Systems, ", "), bs.Status, fmtInt(bs.Messages), bs.Reason, bs.Evidence)
+		}
+	}
 	fmt.Fprintf(&b, "\n## Determinism and noise floor (hits/ranks only)\n\n")
 	fmt.Fprintf(&b, "| system | set | repeats | hits/ranks identical | found@8 range | MRR range | hit@1 range | hit@5 range |\n")
 	fmt.Fprintf(&b, "| --- | --- | ---: | :---: | ---: | ---: | ---: | ---: |\n")
@@ -302,12 +340,16 @@ func probeMarkdown(r *ProbeReport) string {
 	if r.Pins != nil {
 		fmt.Fprintf(&b, "- Dataset: `%s` @ `%s` (%d pinned files verified)\n", r.Pins.DatasetRepo, r.Pins.DatasetCommit, len(r.Pins.Verified))
 	}
-	fmt.Fprintf(&b, "- Set: `%s` (first %d messages of %d)\n", r.Set, r.ProbeMessages, r.TotalSetMessages)
+	fmt.Fprintf(&b, "- Set: `%s` (sample %d of %d; completed %d: %v)\n", r.Set, r.ProbeMessages, r.TotalSetMessages, r.CompletedMessages, r.Completed)
+	fmt.Fprintf(&b, "- Sampling: %s\n", r.SamplingMethod)
 	fmt.Fprintf(&b, "- Model load: %.2f s; setup: %.2f s\n", r.ModelLoadSeconds, r.SetupSeconds)
-	fmt.Fprintf(&b, "- Ingest: %.2f s for %d messages = **%.2f msg/s**\n", r.IngestSeconds, r.ProbeMessages, r.IngestPerSecond)
-	fmt.Fprintf(&b, "- Projected full `funes-memory` ingest per repeat: %.1f s = **%.2f min** (cap %.0f min/repeat)\n", r.ProjectedFullSetSeconds, r.ProjectedFullSetMinutes, r.CapMinutesPerRepeat)
+	fmt.Fprintf(&b, "- Ingest: %.2f s for %d messages = **%.2f msg/s**\n", r.IngestSeconds, r.CompletedMessages, r.IngestPerSecond)
+	fmt.Fprintf(&b, "- Per-message latency: mean %.2f ms, p50 %.2f ms, p95 %.2f ms, worst %.2f ms (worst message %d chars, sample index %d)\n",
+		r.MessageLatency.MeanMs, r.MessageLatency.P50Ms, r.MessageLatency.P95Ms, r.MessageLatency.WorstMs, r.MessageLatency.WorstChars, r.MessageLatency.WorstSample)
+	fmt.Fprintf(&b, "- Projected full `%s` ingest per repeat from observed rate: %.1f s = **%.2f min** (cap %.0f min/repeat)\n", r.Set, r.ProjectedFullSetSeconds, r.ProjectedFullSetMinutes, r.CapMinutesPerRepeat)
 	fmt.Fprintf(&b, "- Exceeds cap: **%v**\n", r.ExceedsCap)
 	fmt.Fprintf(&b, "- Projected `sharegpt-en` (6,738 messages) ingest per repeat: %.1f s = %.2f min\n", r.ProjectedSharegptEnSec, r.ProjectedSharegptEnMin)
+	fmt.Fprintf(&b, "- Projected `funes-memory` (38,703 messages) ingest per repeat: %.1f s = %.2f min\n", r.ProjectedFunesMemSec, r.ProjectedFunesMemMin)
 	fmt.Fprintf(&b, "- Peak RSS: %.1f MiB; DB size: %.2f MiB\n", float64(r.PeakRSSBytes)/(1024*1024), float64(r.DBSizeBytes)/(1024*1024))
 	if len(r.Notes) > 0 {
 		fmt.Fprintf(&b, "\n## Notes\n\n")

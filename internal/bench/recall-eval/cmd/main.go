@@ -61,8 +61,8 @@ Usage:
                                                      run one system on one set and emit score.py-format hits
   recall-eval phase1  [paths] [--repeats 2] [--broken-binary P] ...
                                                      Phase 1: published BM25 repro + B lexical + broken build
-  recall-eval probe   [paths] [--model ID] [--probe-messages 200] ...
-                                                     C-hybrid 200-message funes-memory ingest probe
+  recall-eval probe   [paths] [--set S] [--model ID] [--probe-messages 200] ...
+                                                     C-hybrid ingest probe (fixed uniform sample, budget projection)
 
 Paths default to $XDG_CACHE_HOME/openlore-bench/recall-eval (or ~/.cache/...).
 `)
@@ -352,6 +352,9 @@ func runPhase1(args []string, stdout, stderr io.Writer) int {
 	baselinePython := ""
 	baselineSetsRaw := ""
 	localBaselineOut := ""
+	blockedBSetsRaw := ""
+	blockedReason := ""
+	blockedEvidence := ""
 	fs.IntVar(&repeats, "repeats", repeats, "repeats per system/set")
 	fs.StringVar(&setsRaw, "sets", setsRaw, "comma-separated sets (default all)")
 	fs.StringVar(&python, "python", python, "python interpreter for score.py")
@@ -369,6 +372,9 @@ func runPhase1(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&baselinePython, "baseline-python", baselinePython, "python with pyarrow+huggingface_hub to run local baseline.py BM25 (empty skips)")
 	fs.StringVar(&baselineSetsRaw, "baseline-sets", baselineSetsRaw, "comma-separated sets for local baseline.py BM25 (default deciding sets)")
 	fs.StringVar(&localBaselineOut, "local-baseline-out", localBaselineOut, "output dir for local baseline.py BM25 hits")
+	fs.StringVar(&blockedBSetsRaw, "blocked-b-sets", blockedBSetsRaw, "comma-separated sets whose B run is skipped and recorded blocked for B/C (broken build still runs)")
+	fs.StringVar(&blockedReason, "blocked-reason", blockedReason, "reason recorded for blocked B/C sets")
+	fs.StringVar(&blockedEvidence, "blocked-evidence", blockedEvidence, "evidence recorded for blocked B/C sets")
 	if err := fs.Parse(args); err != nil {
 		return flagExit(err)
 	}
@@ -392,6 +398,17 @@ func runPhase1(args []string, stdout, stderr io.Writer) int {
 		if err != nil {
 			fmt.Fprintf(stderr, "recall-eval phase1: %v\n", err)
 			return 2
+		}
+	}
+	var blockedBSets []string
+	if strings.TrimSpace(blockedBSetsRaw) != "" {
+		specs, err := parseSets(blockedBSetsRaw)
+		if err != nil {
+			fmt.Fprintf(stderr, "recall-eval phase1: --blocked-b-sets: %v\n", err)
+			return 2
+		}
+		for _, s := range specs {
+			blockedBSets = append(blockedBSets, s.Name)
 		}
 	}
 	if strings.TrimSpace(hitsDir) == "" {
@@ -429,6 +446,9 @@ func runPhase1(args []string, stdout, stderr io.Writer) int {
 		BaselinePython:    baselinePython,
 		LocalBaselineSets: baselineSets,
 		LocalBaselineOut:  localBaselineOut,
+		BlockedBSets:      blockedBSets,
+		BlockedReason:     blockedReason,
+		BlockedEvidence:   blockedEvidence,
 		Logf:              logf,
 	}
 	report, jsonPath, mdPath, err := recalleval.RunPhase1(context.Background(), cfg)
@@ -455,6 +475,8 @@ func runProbe(args []string, stdout, stderr io.Writer) int {
 	engineCommit := ""
 	probeMessages := 200
 	capMinutes := 45.0
+	maxWallMinutes := 15.0
+	setName := ""
 	fs.StringVar(&modelID, "model", modelID, "embedding model id")
 	fs.StringVar(&modelCache, "model-cache", modelCache, "embedding model cache dir")
 	fs.StringVar(&outDir, "out-dir", outDir, "report output directory")
@@ -462,8 +484,10 @@ func runProbe(args []string, stdout, stderr io.Writer) int {
 	fs.BoolVar(&force, "force", force, "overwrite existing report files")
 	fs.StringVar(&branch, "branch", branch, "git branch recorded in report")
 	fs.StringVar(&engineCommit, "engine-commit", engineCommit, "engine commit recorded in report")
-	fs.IntVar(&probeMessages, "probe-messages", probeMessages, "number of funes-memory messages to ingest")
+	fs.StringVar(&setName, "set", "funes-memory", "set to probe")
+	fs.IntVar(&probeMessages, "probe-messages", probeMessages, "number of sampled messages to ingest")
 	fs.Float64Var(&capMinutes, "cap-minutes", capMinutes, "pre-registered ingest cap per repeat per set (minutes)")
+	fs.Float64Var(&maxWallMinutes, "max-wall-minutes", maxWallMinutes, "wall cap for probe ingest (minutes; 0 disables)")
 	if err := fs.Parse(args); err != nil {
 		return flagExit(err)
 	}
@@ -486,18 +510,20 @@ func runProbe(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, format+"\n", a...)
 	}
 	report, jsonPath, mdPath, err := recalleval.RunProbe(context.Background(), recalleval.ProbeConfig{
-		Paths:         paths,
-		ModelID:       modelID,
-		ModelCacheDir: modelCache,
-		WorkDir:       filepath.Join(paths.WorkDir, "probe"),
-		OutDir:        outDir,
-		Name:          name,
-		Force:         force,
-		Branch:        branch,
-		EngineCommit:  engineCommit,
-		ProbeMessages: probeMessages,
-		CapMinutes:    capMinutes,
-		Logf:          logf,
+		Paths:          paths,
+		ModelID:        modelID,
+		ModelCacheDir:  modelCache,
+		WorkDir:        filepath.Join(paths.WorkDir, "probe"),
+		OutDir:         outDir,
+		Name:           name,
+		Force:          force,
+		Branch:         branch,
+		EngineCommit:   engineCommit,
+		SetName:        setName,
+		ProbeMessages:  probeMessages,
+		CapMinutes:     capMinutes,
+		MaxWallMinutes: maxWallMinutes,
+		Logf:           logf,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "recall-eval probe: %v\n", err)

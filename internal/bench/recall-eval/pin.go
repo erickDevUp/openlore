@@ -55,12 +55,12 @@ func SetByName(name string) (SetSpec, bool) {
 
 // PublishedBM25 is one row of the dataset README's published BM25 table.
 type PublishedBM25 struct {
-	Questions         int     `json:"questions"`
-	Hit1              int     `json:"hit1"`
-	Hit5              int     `json:"hit5"`
-	Found8            int     `json:"found8"`
-	MRR               float64 `json:"mrr"`
-	ReplyMedianChars  int     `json:"reply_median_chars"`
+	Questions        int     `json:"questions"`
+	Hit1             int     `json:"hit1"`
+	Hit5             int     `json:"hit5"`
+	Found8           int     `json:"found8"`
+	MRR              float64 `json:"mrr"`
+	ReplyMedianChars int     `json:"reply_median_chars"`
 }
 
 // ExtractedCount is the expected number of sessions and indexed (non-empty
@@ -72,16 +72,16 @@ type ExtractedCount struct {
 
 // Pins is the committed dataset/published-baseline pin manifest.
 type Pins struct {
-	DatasetRepo           string                       `json:"dataset_repo"`
-	DatasetCommit         string                       `json:"dataset_commit"`
-	PublishedHitsRepo     string                       `json:"published_hits_repo"`
-	PublishedHitsRevision string                       `json:"published_hits_revision"`
-	RepoFiles             map[string]string            `json:"repo_files"`
-	ParquetFiles          map[string]string            `json:"parquet_files"`
-	ExternalParquetFiles  map[string]string            `json:"external_parquet_files"`
-	PublishedHitsFiles    map[string]string            `json:"published_hits_files"`
-	PublishedBM25         map[string]PublishedBM25     `json:"published_bm25"`
-	ExtractedCounts       map[string]ExtractedCount    `json:"extracted_counts"`
+	DatasetRepo           string                    `json:"dataset_repo"`
+	DatasetCommit         string                    `json:"dataset_commit"`
+	PublishedHitsRepo     string                    `json:"published_hits_repo"`
+	PublishedHitsRevision string                    `json:"published_hits_revision"`
+	RepoFiles             map[string]string         `json:"repo_files"`
+	ParquetFiles          map[string]string         `json:"parquet_files"`
+	ExternalParquetFiles  map[string]string         `json:"external_parquet_files"`
+	PublishedHitsFiles    map[string]string         `json:"published_hits_files"`
+	PublishedBM25         map[string]PublishedBM25  `json:"published_bm25"`
+	ExtractedCounts       map[string]ExtractedCount `json:"extracted_counts"`
 }
 
 // LoadPins parses the embedded pin manifest.

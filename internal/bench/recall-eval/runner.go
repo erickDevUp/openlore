@@ -8,9 +8,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"openlore/internal/features/banks"
 	infraembeddings "openlore/internal/infra/embeddings"
@@ -21,27 +23,30 @@ import (
 // Phase1Config controls the Phase 1 audition run (published BM25 reproduction
 // + system B lexical-only + broken retrieval-off build over all sets).
 type Phase1Config struct {
-	Paths              Paths
-	Pins               *Pins
-	Sets               []SetSpec
-	Repeats            int
-	Python             string
-	ScorePy            string
-	HitsDir            string
-	WorkDir            string
-	OutDir             string
-	Name               string
-	Force              bool
-	Branch             string
-	BaseCommit         string
-	EngineCommit       string
-	BrokenBinary       string
-	BrokenCommit       string
-	BrokenPatchNote    string
-	BaselinePython     string
-	LocalBaselineSets  []SetSpec
-	LocalBaselineOut   string
-	Logf               func(format string, args ...any)
+	Paths             Paths
+	Pins              *Pins
+	Sets              []SetSpec
+	Repeats           int
+	Python            string
+	ScorePy           string
+	HitsDir           string
+	WorkDir           string
+	OutDir            string
+	Name              string
+	Force             bool
+	Branch            string
+	BaseCommit        string
+	EngineCommit      string
+	BrokenBinary      string
+	BrokenCommit      string
+	BrokenPatchNote   string
+	BaselinePython    string
+	LocalBaselineSets []SetSpec
+	LocalBaselineOut  string
+	BlockedBSets      []string
+	BlockedReason     string
+	BlockedEvidence   string
+	Logf              func(format string, args ...any)
 }
 
 func (c *Phase1Config) logf(format string, args ...any) {
@@ -129,9 +134,29 @@ func RunPhase1(ctx context.Context, cfg Phase1Config) (*Phase1Report, string, st
 		Mapping:               MappingRulesV1,
 	}
 
+	blockedB := make(map[string]bool, len(cfg.BlockedBSets))
+	for _, name := range cfg.BlockedBSets {
+		blockedB[strings.TrimSpace(name)] = true
+	}
 	systems := []string{SystemB, SystemBroken}
 	for _, system := range systems {
 		for _, set := range cfg.Sets {
+			if system == SystemB && blockedB[set.Name] {
+				msgCount := 0
+				if cfg.Pins != nil {
+					msgCount = cfg.Pins.ExtractedCounts[set.Name].Messages
+				}
+				report.BlockedSets = append(report.BlockedSets, BlockedSet{
+					Set:      set.Name,
+					Systems:  []string{SystemB, SystemC},
+					Status:   "blocked",
+					Messages: msgCount,
+					Reason:   cfg.BlockedReason,
+					Evidence: cfg.BlockedEvidence,
+				})
+				cfg.logf("system %s set %s: blocked for B/C (skipped; broken build still runs)", system, set.Name)
+				continue
+			}
 			questionsPath := cfg.Paths.QuestionsPath(set)
 			sessionsPath := cfg.Paths.SessionsPath(set)
 			questions, err := LoadQuestions(questionsPath)
@@ -445,24 +470,33 @@ func phase1Notes(cfg Phase1Config, report *Phase1Report) []string {
 	if report.LocalBM25 == nil {
 		notes = append(notes, "Local baseline.py BM25 reproduction was not requested (--baseline-python empty); published-hits re-scoring is the recorded reproduction.")
 	}
+	if len(report.BlockedSets) > 0 {
+		names := make([]string, 0, len(report.BlockedSets))
+		for _, bs := range report.BlockedSets {
+			names = append(names, bs.Set)
+		}
+		notes = append(notes, "Blocked B/C sets (recorded, not executed for B/C; broken build still ran): "+strings.Join(names, ", ")+". Engine bug evidence is in blocked_sets; this is not a benchmark verdict.")
+	}
 	return notes
 }
 
-// ProbeConfig controls the 200-message C-hybrid ingest probe.
+// ProbeConfig controls the C-hybrid ingest budget probe.
 type ProbeConfig struct {
-	Paths           Paths
-	Pins            *Pins
-	ModelID         string
-	ModelCacheDir   string
-	WorkDir         string
-	OutDir          string
-	Name            string
-	Force           bool
-	Branch          string
-	EngineCommit    string
-	ProbeMessages   int
-	CapMinutes      float64
-	Logf            func(format string, args ...any)
+	Paths          Paths
+	Pins           *Pins
+	ModelID        string
+	ModelCacheDir  string
+	WorkDir        string
+	OutDir         string
+	Name           string
+	Force          bool
+	Branch         string
+	EngineCommit   string
+	SetName        string
+	ProbeMessages  int
+	CapMinutes     float64
+	MaxWallMinutes float64
+	Logf           func(format string, args ...any)
 }
 
 func (c *ProbeConfig) logf(format string, args ...any) {
@@ -471,8 +505,25 @@ func (c *ProbeConfig) logf(format string, args ...any) {
 	}
 }
 
-// RunProbe measures the C-hybrid ingest throughput on the first ProbeMessages
-// messages of funes-memory and projects the full-set ingest time.
+// ProbeSampleMethod is the fixed deterministic sampling method used by the
+// ingest probe: uniformly spaced indices over the set's non-empty messages.
+const ProbeSampleMethod = "deterministic uniform stride over the set's non-empty extracted messages in session-list/message-index order: index_i = floor(i*N/k), i=0..k-1"
+
+// sampleMessagesUniform returns k records spaced uniformly across messages.
+func sampleMessagesUniform(messages []MessageRecord, k int) []MessageRecord {
+	if k <= 0 || k >= len(messages) {
+		return append([]MessageRecord(nil), messages...)
+	}
+	out := make([]MessageRecord, 0, k)
+	for i := 0; i < k; i++ {
+		idx := int(int64(i) * int64(len(messages)) / int64(k))
+		out = append(out, messages[idx])
+	}
+	return out
+}
+
+// RunProbe measures the C-hybrid ingest throughput on a fixed uniform sample
+// of ProbeMessages messages of cfg.SetName and projects the full-set ingest.
 func RunProbe(ctx context.Context, cfg ProbeConfig) (*ProbeReport, string, string, error) {
 	if cfg.ProbeMessages <= 0 {
 		cfg.ProbeMessages = 200
@@ -485,6 +536,9 @@ func RunProbe(ctx context.Context, cfg ProbeConfig) (*ProbeReport, string, strin
 	}
 	if strings.TrimSpace(cfg.Name) == "" {
 		cfg.Name = "recall-eval-probe"
+	}
+	if strings.TrimSpace(cfg.SetName) == "" {
+		cfg.SetName = "funes-memory"
 	}
 	if cfg.Pins == nil {
 		pins, err := LoadPins()
@@ -500,21 +554,22 @@ func RunProbe(ctx context.Context, cfg ProbeConfig) (*ProbeReport, string, strin
 	if err != nil {
 		return nil, "", "", err
 	}
-	funes, ok := SetByName("funes-memory")
+	set, ok := SetByName(cfg.SetName)
 	if !ok {
-		return nil, "", "", fmt.Errorf("recall-eval: funes-memory set missing")
+		return nil, "", "", fmt.Errorf("recall-eval: unknown probe set %q", cfg.SetName)
 	}
-	messages, _, err := LoadExtractedMessages(cfg.Paths.ExtractedPath(funes), funes.Name, cfg.Pins)
+	messages, _, err := LoadExtractedMessages(cfg.Paths.ExtractedPath(set), set.Name, cfg.Pins)
 	if err != nil {
 		return nil, "", "", err
 	}
 	if len(messages) == 0 {
-		return nil, "", "", fmt.Errorf("recall-eval: funes-memory has no messages")
+		return nil, "", "", fmt.Errorf("recall-eval: %s has no messages", set.Name)
 	}
 	probeN := cfg.ProbeMessages
 	if probeN > len(messages) {
 		probeN = len(messages)
 	}
+	sample := sampleMessagesUniform(messages, probeN)
 
 	cacheDir := strings.TrimSpace(cfg.ModelCacheDir)
 	if cacheDir == "" {
@@ -566,22 +621,69 @@ func RunProbe(ctx context.Context, cfg ProbeConfig) (*ProbeReport, string, strin
 	}
 	setupSeconds := time.Since(setupStart).Seconds()
 
+	maxWallSeconds := 0.0
+	ingestCtx := ctx
+	if cfg.MaxWallMinutes > 0 {
+		maxWallSeconds = cfg.MaxWallMinutes * 60
+		var cancel context.CancelFunc
+		ingestCtx, cancel = context.WithTimeout(ctx, time.Duration(maxWallSeconds*float64(time.Second)))
+		defer cancel()
+	}
 	ingestStart := time.Now()
-	if err := ingestMessages(ctx, store, bankID, funes.Name, messages[:probeN], cfg.logf); err != nil {
+	latenciesMs, err := ingestMessagesTimed(ingestCtx, store, bankID, set.Name, sample, time.Duration(maxWallSeconds*float64(time.Second)), cfg.logf)
+	if err != nil {
 		return nil, "", "", err
 	}
 	ingestSeconds := time.Since(ingestStart).Seconds()
 	if ingestSeconds <= 0 {
 		ingestSeconds = 1e-9
 	}
-	msgPerSec := float64(probeN) / ingestSeconds
-	projectedSeconds := float64(len(messages)) / msgPerSec
+	completed := len(latenciesMs)
+	completedAll := completed == len(sample)
+	msgPerSec := 0.0
+	if completed > 0 {
+		msgPerSec = float64(completed) / ingestSeconds
+	}
+	projectedSeconds := 0.0
+	if msgPerSec > 0 {
+		projectedSeconds = float64(len(messages)) / msgPerSec
+	}
 	projectedMinutes := projectedSeconds / 60
 	sharegptMessages := 6738
 	if want, ok := cfg.Pins.ExtractedCounts["sharegpt-en"]; ok && want.Messages > 0 {
 		sharegptMessages = want.Messages
 	}
-	sharegptSeconds := float64(sharegptMessages) / msgPerSec
+	funesMessages := 38703
+	if want, ok := cfg.Pins.ExtractedCounts["funes-memory"]; ok && want.Messages > 0 {
+		funesMessages = want.Messages
+	}
+	sharegptSeconds := 0.0
+	funesSeconds := 0.0
+	if msgPerSec > 0 {
+		sharegptSeconds = float64(sharegptMessages) / msgPerSec
+		funesSeconds = float64(funesMessages) / msgPerSec
+	}
+	// Per-message latency stats use nearest-rank percentiles; worst case is
+	// the slowest successful Remember with its message size.
+	var latStats PerMessageLatencyStats
+	if completed > 0 {
+		sorted := append([]float64(nil), latenciesMs...)
+		sort.Float64s(sorted)
+		latStats.MeanMs = meanFloat(latenciesMs)
+		latStats.P50Ms = nearestRank(sorted, 50)
+		latStats.P95Ms = nearestRank(sorted, 95)
+		worstIdx := 0
+		for i, v := range latenciesMs {
+			if v > latenciesMs[worstIdx] {
+				worstIdx = i
+			}
+		}
+		latStats.WorstMs = latenciesMs[worstIdx]
+		latStats.WorstSample = worstIdx
+		if worstIdx < len(sample) {
+			latStats.WorstChars = utf8.RuneCountInString(sample[worstIdx].Text)
+		}
+	}
 
 	harnessSHA, err := ProcessSHA256()
 	if err != nil {
@@ -596,29 +698,40 @@ func RunProbe(ctx context.Context, cfg ProbeConfig) (*ProbeReport, string, strin
 		HarnessBinarySHA256:     harnessSHA,
 		System:                  SystemC,
 		Model:                   modelInfo,
-		Set:                     funes.Name,
+		Set:                     set.Name,
+		SamplingMethod:          ProbeSampleMethod,
 		ProbeMessages:           probeN,
 		TotalSetMessages:        len(messages),
 		ModelLoadSeconds:        modelLoadSeconds,
 		SetupSeconds:            setupSeconds,
 		IngestSeconds:           ingestSeconds,
 		IngestPerSecond:         msgPerSec,
+		CompletedMessages:       completed,
+		Completed:               completedAll,
+		MaxWallSeconds:          maxWallSeconds,
+		MessageLatency:          latStats,
 		ProjectedFullSetSeconds: projectedSeconds,
 		ProjectedFullSetMinutes: projectedMinutes,
 		CapMinutesPerRepeat:     cfg.CapMinutes,
-		ExceedsCap:              projectedMinutes > cfg.CapMinutes,
+		ExceedsCap:              completed == 0 || projectedMinutes > cfg.CapMinutes,
 		ProjectedSharegptEnSec:  sharegptSeconds,
 		ProjectedSharegptEnMin:  sharegptSeconds / 60,
+		ProjectedFunesMemSec:    funesSeconds,
+		ProjectedFunesMemMin:    funesSeconds / 60,
 		PeakRSSBytes:            readVmHWM(),
 		DBSizeBytes:             dbSizeBytes(dbPath),
 		Pins:                    pinReport,
 		Mapping:                 MappingRulesV1,
 		Notes: []string{
-			"Probe ingests the first 200 non-empty messages of funes-memory (session-list order, message-index order) through the exact adapter ingest path: one store.Remember per message on a fresh hybrid bank with granite fp32, per-record embedding.",
-			"Projection = total non-empty funes-memory messages / observed msg/s; cap is 45 minutes per repeat per set (<=90 min/set for 2 repeats).",
+			"Probe samples " + fmt.Sprintf("%d", probeN) + " messages of " + set.Name + " with a fixed deterministic method: " + ProbeSampleMethod + ".",
+			"Each sampled message is ingested through the exact adapter ingest path: one store.Remember per message on a fresh hybrid bank with granite fp32, per-record embedding; per-message latency is Remember wall time in ms (nearest-rank p50/p95).",
+			"Projection = total non-empty messages of the set / observed msg/s (completed messages / ingest seconds); cap is 45 minutes per repeat per set (<=90 min/set for 2 repeats).",
 			"Scratch SQLite DB uses the engine Open pragmas plus synchronous=OFF (scratch durability disabled; retrieval behavior unchanged).",
 			"Measured on a shared host; CPU contention from other jobs affects msg/s.",
 		},
+	}
+	if !completedAll {
+		report.Notes = append(report.Notes, fmt.Sprintf("Probe wall cap hit: completed %d/%d sampled messages in %.2f s (max wall %.2f s); projection is an observed lower bound.", completed, len(sample), ingestSeconds, maxWallSeconds))
 	}
 	if load, err := os.ReadFile("/proc/loadavg"); err == nil {
 		report.Notes = append(report.Notes, "Host load average at probe time: "+strings.TrimSpace(string(load))+".")

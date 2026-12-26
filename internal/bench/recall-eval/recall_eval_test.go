@@ -195,6 +195,32 @@ func TestComparePublished(t *testing.T) {
 	}
 }
 
+func TestSampleMessagesUniform(t *testing.T) {
+	messages := make([]MessageRecord, 6738)
+	for i := range messages {
+		messages[i] = MessageRecord{SessionID: "s", Message: i, Text: strings.Repeat("x", i)}
+	}
+	sample := sampleMessagesUniform(messages, 200)
+	if len(sample) != 200 {
+		t.Fatalf("sample len = %d, want 200", len(sample))
+	}
+	for i, m := range sample {
+		if want := i * len(messages) / 200; m.Message != want {
+			t.Fatalf("sample index %d = %d, want %d", i, m.Message, want)
+		}
+	}
+	seen := map[int]bool{}
+	for _, m := range sample {
+		if seen[m.Message] {
+			t.Fatalf("duplicate sample index %d", m.Message)
+		}
+		seen[m.Message] = true
+	}
+	if got := sampleMessagesUniform(messages[:3], 10); len(got) != 3 {
+		t.Fatalf("clamped sample len = %d, want 3", len(got))
+	}
+}
+
 func TestCheckScoreMatch(t *testing.T) {
 	py := ScoreMetrics{Questions: 2, Hit1: 1, Hit5: 2, Found8: 2, MRR: 0.75, ReplyMedian: 10}
 	goScore := &GoScore{Questions: 2, Hit1: 1, Hit5: 2, Found8: 2, MRR: 0.75, CharStats: CharStats{P50: 10}}

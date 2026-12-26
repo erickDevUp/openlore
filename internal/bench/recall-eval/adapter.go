@@ -43,44 +43,44 @@ type HitLine struct {
 
 // SystemRunConfig configures one measured run of one system over one set.
 type SystemRunConfig struct {
-	System       string
-	Hybrid       bool
-	Embedder     featureembeddings.Embedder
-	Set          SetSpec
-	Questions    []Question
-	Messages     []MessageRecord
-	Repeat       int
-	WorkDir      string
-	HitsPath     string
-	KeepDB       bool
-	Logf         func(format string, args ...any)
+	System    string
+	Hybrid    bool
+	Embedder  featureembeddings.Embedder
+	Set       SetSpec
+	Questions []Question
+	Messages  []MessageRecord
+	Repeat    int
+	WorkDir   string
+	HitsPath  string
+	KeepDB    bool
+	Logf      func(format string, args ...any)
 }
 
 // SystemRunResult holds the observed metrics and resources of one repeat.
 type SystemRunResult struct {
-	System          string  `json:"system"`
-	Set             string  `json:"set"`
-	Repeat          int     `json:"repeat"`
-	Questions       int     `json:"questions"`
-	MessagesIngested int    `json:"messages_ingested"`
-	SetupSeconds    float64 `json:"setup_seconds"`
-	IngestSeconds   float64 `json:"ingest_seconds"`
-	IngestPerSecond float64 `json:"ingest_per_second"`
-	QuerySeconds    float64 `json:"query_seconds"`
-	RuntimeSeconds  float64 `json:"runtime_seconds"`
-	LatencyMeanMs   float64 `json:"search_latency_mean_ms"`
-	LatencyP50Ms    float64 `json:"search_latency_p50_ms"`
-	LatencyP95Ms    float64 `json:"search_latency_p95_ms"`
-	PeakRSSBytes    int64   `json:"peak_rss_bytes"`
-	DBSizeBytes     int64   `json:"db_size_bytes"`
-	HitsPath        string  `json:"hits_path"`
-	HitsSHA256      string  `json:"hits_sha256"`
-	ScorePyOK       bool    `json:"score_py_ok"`
-	ScorePyError    string  `json:"score_py_error,omitempty"`
-	ScorePyTextPath string  `json:"score_py_text_path,omitempty"`
-	Score           *ScoreMetrics `json:"score,omitempty"`
-	GoScore         *GoScore      `json:"go_score,omitempty"`
-	CharStats       CharStats     `json:"char_stats"`
+	System           string        `json:"system"`
+	Set              string        `json:"set"`
+	Repeat           int           `json:"repeat"`
+	Questions        int           `json:"questions"`
+	MessagesIngested int           `json:"messages_ingested"`
+	SetupSeconds     float64       `json:"setup_seconds"`
+	IngestSeconds    float64       `json:"ingest_seconds"`
+	IngestPerSecond  float64       `json:"ingest_per_second"`
+	QuerySeconds     float64       `json:"query_seconds"`
+	RuntimeSeconds   float64       `json:"runtime_seconds"`
+	LatencyMeanMs    float64       `json:"search_latency_mean_ms"`
+	LatencyP50Ms     float64       `json:"search_latency_p50_ms"`
+	LatencyP95Ms     float64       `json:"search_latency_p95_ms"`
+	PeakRSSBytes     int64         `json:"peak_rss_bytes"`
+	DBSizeBytes      int64         `json:"db_size_bytes"`
+	HitsPath         string        `json:"hits_path"`
+	HitsSHA256       string        `json:"hits_sha256"`
+	ScorePyOK        bool          `json:"score_py_ok"`
+	ScorePyError     string        `json:"score_py_error,omitempty"`
+	ScorePyTextPath  string        `json:"score_py_text_path,omitempty"`
+	Score            *ScoreMetrics `json:"score,omitempty"`
+	GoScore          *GoScore      `json:"go_score,omitempty"`
+	CharStats        CharStats     `json:"char_stats"`
 }
 
 func (c *SystemRunConfig) logf(format string, args ...any) {
@@ -264,15 +264,35 @@ func openScratchDB(ctx context.Context, dbPath string) (*sql.DB, error) {
 
 // ingestMessages writes one memory record per message in the shared bank,
 // with metadata in tags (session_id, message index, set, harness). It is the
-// exact ingest path used by the measured systems and the C budget probe.
+// exact ingest path used by the measured systems.
 func ingestMessages(ctx context.Context, store *sqlite.Store, bankID, setName string, messages []MessageRecord, logf func(string, ...any)) error {
+	_, err := ingestMessagesTimed(ctx, store, bankID, setName, messages, 0, logf)
+	return err
+}
+
+// ingestMessagesTimed is the same ingest path and also returns the wall time
+// in milliseconds of each successful Remember call. When maxWall > 0 it stops
+// starting new messages once elapsed time reaches maxWall and returns the
+// completed count and latencies; a context timeout during a message stops the
+// probe the same way instead of returning an error.
+func ingestMessagesTimed(ctx context.Context, store *sqlite.Store, bankID, setName string, messages []MessageRecord, maxWall time.Duration, logf func(string, ...any)) ([]float64, error) {
 	start := time.Now()
+	latenciesMs := make([]float64, 0, len(messages))
 	for i, rec := range messages {
+		if maxWall > 0 && time.Since(start) >= maxWall {
+			return latenciesMs, nil
+		}
+		if maxWall > 0 {
+			if err := ctx.Err(); err != nil {
+				return latenciesMs, nil
+			}
+		}
+		t0 := time.Now()
 		harness := strings.TrimSpace(rec.Harness)
 		if harness == "" {
 			harness = "unknown"
 		}
-		if _, err := store.Remember(ctx, bankID, memory.RememberInput{
+		_, err := store.Remember(ctx, bankID, memory.RememberInput{
 			Content: rec.Text,
 			Kind:    "message",
 			Tags: map[string]string{
@@ -281,14 +301,19 @@ func ingestMessages(ctx context.Context, store *sqlite.Store, bankID, setName st
 				"set":        setName,
 				"harness":    harness,
 			},
-		}); err != nil {
-			return fmt.Errorf("recall-eval: ingest message %d (%s:%d): %w", i, rec.SessionID, rec.Message, err)
+		})
+		if err != nil {
+			if maxWall > 0 && (ctx.Err() != nil || time.Since(start) >= maxWall) {
+				return latenciesMs, nil
+			}
+			return latenciesMs, fmt.Errorf("recall-eval: ingest message %d (%s:%d): %w", i, rec.SessionID, rec.Message, err)
 		}
+		latenciesMs = append(latenciesMs, time.Since(t0).Seconds()*1000)
 		if logf != nil && (i+1)%10000 == 0 {
 			logf("  ingested %d/%d messages in %.1fs", i+1, len(messages), time.Since(start).Seconds())
 		}
 	}
-	return nil
+	return latenciesMs, nil
 }
 
 func writeHits(path string, hits []HitLine) error {

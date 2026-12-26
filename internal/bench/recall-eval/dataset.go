@@ -44,8 +44,8 @@ type MessageRecord struct {
 
 // ExtractedSummary is the loaded message set for one set.
 type ExtractedSummary struct {
-	Sessions int
-	Messages int
+	Sessions  int
+	Messages  int
 	Harnesses map[string]int
 }
 

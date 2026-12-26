@@ -13,13 +13,13 @@ import (
 
 // ScoreMetrics are the headline metrics printed by score.py for one hits file.
 type ScoreMetrics struct {
-	Questions    int     `json:"questions"`
-	Hit1         int     `json:"hit1"`
-	Hit5         int     `json:"hit5"`
-	Found8       int     `json:"found8"`
-	MRR          float64 `json:"mrr"`
-	ReplyMedian  float64 `json:"reply_median_chars"`
-	NoHits       int     `json:"no_hits_questions"`
+	Questions   int     `json:"questions"`
+	Hit1        int     `json:"hit1"`
+	Hit5        int     `json:"hit5"`
+	Found8      int     `json:"found8"`
+	MRR         float64 `json:"mrr"`
+	ReplyMedian float64 `json:"reply_median_chars"`
+	NoHits      int     `json:"no_hits_questions"`
 }
 
 // ScorePyOutput is the parsed output of running score.py.
@@ -101,11 +101,11 @@ func parseScorePyOutput(out string) (ScoreMetrics, error) {
 // GoScore is an independent Go computation of the score.py metrics, used to
 // cross-check the official scorer and to compute percentiles it does not print.
 type GoScore struct {
-	Questions int     `json:"questions"`
-	Hit1      int     `json:"hit1"`
-	Hit5      int     `json:"hit5"`
-	Found8    int     `json:"found8"`
-	MRR       float64 `json:"mrr"`
+	Questions int       `json:"questions"`
+	Hit1      int       `json:"hit1"`
+	Hit5      int       `json:"hit5"`
+	Found8    int       `json:"found8"`
+	MRR       float64   `json:"mrr"`
 	CharStats CharStats `json:"char_stats"`
 }
 
@@ -202,13 +202,13 @@ func CheckScoreMatch(py ScoreMetrics, goScore *GoScore) error {
 // ReproduceResult compares one set's score.py output on the published BM25
 // hits against the README's published table row.
 type ReproduceResult struct {
-	Set        string          `json:"set"`
-	HitsFile   string          `json:"hits_file"`
-	HitsSHA256 string          `json:"hits_sha256"`
-	Expected   PublishedBM25   `json:"expected"`
-	Observed   ScoreMetrics    `json:"observed"`
-	Match      bool            `json:"match"`
-	Mismatches []string        `json:"mismatches,omitempty"`
+	Set        string        `json:"set"`
+	HitsFile   string        `json:"hits_file"`
+	HitsSHA256 string        `json:"hits_sha256"`
+	Expected   PublishedBM25 `json:"expected"`
+	Observed   ScoreMetrics  `json:"observed"`
+	Match      bool          `json:"match"`
+	Mismatches []string      `json:"mismatches,omitempty"`
 }
 
 func round1(x float64) float64 {
