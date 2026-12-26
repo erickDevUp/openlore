@@ -910,34 +910,44 @@ func (s *Store) sourcesByMemoryIDs(ctx context.Context, bankID string, ids []str
 	if len(ids) == 0 {
 		return out, nil
 	}
-	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
-	args := make([]any, 0, len(ids)+1)
-	args = append(args, bankID)
-	for _, id := range ids {
-		args = append(args, id)
-	}
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT ms.memory_id, ms.event_id, ms.role, ms.quote
-		FROM memory_sources ms
-		JOIN memories m ON m.id = ms.memory_id AND m.bank_id = ?
-		WHERE ms.memory_id IN (`+placeholders+`)
-		ORDER BY ms.memory_id, ms.event_id`, args...)
-	if err != nil {
-		return nil, fmt.Errorf("sqlite: get sources for memories: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var memoryID string
-		var src memory.Source
-		var quote sql.NullString
-		if err := rows.Scan(&memoryID, &src.EventID, &src.Role, &quote); err != nil {
-			return nil, fmt.Errorf("sqlite: scan memory source: %w", err)
+	const batchSize = 500
+	for start := 0; start < len(ids); start += batchSize {
+		end := start + batchSize
+		if end > len(ids) {
+			end = len(ids)
 		}
-		src.Quote = stringFromNull(quote)
-		out[memoryID] = append(out[memoryID], src)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("sqlite: iterate memory sources: %w", err)
+		batch := ids[start:end]
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(batch)), ",")
+		args := make([]any, 0, len(batch)+1)
+		args = append(args, bankID)
+		for _, id := range batch {
+			args = append(args, id)
+		}
+		rows, err := s.db.QueryContext(ctx, `
+			SELECT ms.memory_id, ms.event_id, ms.role, ms.quote
+			FROM memory_sources ms
+			JOIN memories m ON m.id = ms.memory_id AND m.bank_id = ?
+			WHERE ms.memory_id IN (`+placeholders+`)
+			ORDER BY ms.memory_id, ms.event_id`, args...)
+		if err != nil {
+			return nil, fmt.Errorf("sqlite: get sources for memories: %w", err)
+		}
+		for rows.Next() {
+			var memoryID string
+			var src memory.Source
+			var quote sql.NullString
+			if err := rows.Scan(&memoryID, &src.EventID, &src.Role, &quote); err != nil {
+				rows.Close()
+				return nil, fmt.Errorf("sqlite: scan memory source: %w", err)
+			}
+			src.Quote = stringFromNull(quote)
+			out[memoryID] = append(out[memoryID], src)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("sqlite: iterate memory sources: %w", err)
+		}
+		rows.Close()
 	}
 	return out, nil
 }
