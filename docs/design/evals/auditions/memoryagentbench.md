@@ -122,6 +122,21 @@ Owner decisions: Missy | AI Evals D1–D7 (2026-12-26); see
 - Noise floor: two repeats on same commit/dataset; deterministic quality
   metrics expected identical (0 pp); any observed difference is reported.
 
+## Measurement surface and declared caps
+
+- **FactConsolidation (Go API write path, MCP query path).** Supersession
+  fixtures (`supersedes_id`, active/superseded status, validity) are written
+  through the Go engine store API (`Store.InsertEvent`/`Store.InsertMemory`)
+  because the MCP `memory_remember` tool cannot express supersession/status.
+  Retrieval queries and the broken negative control run through the
+  installed binary over MCP stdio (`memory_search limit=10`); no query-side
+  `as_of` flag is needed because active/supersession filtering is implicit
+  in the search path. Declared cap: fixture seeding is not MCP black-box;
+  query scoring and the negative control are.
+- **LME(S*) (MCP ingest and query).** Every turn is ingested with MCP
+  `memory_remember` and queried with MCP `memory_search`/`memory_read`; no
+  Go API shortcut is used for retrieval. The split is disclosed above.
+
 ## D3 published-baseline reproduction attempt and cost
 
 The optional D3 reader-LLM reproduction was evaluated before final runs and
