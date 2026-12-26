@@ -69,16 +69,18 @@ which is never committed).
   `maxBeliefs - pinnedFactCount`; whitespace queries and `maxBeliefs=0` skip
   the search.
 - **Supersession/resolved beliefs:** seeded like every other belief. OpenLore's
-  MCP exposes `as_of` on `memory_search` and `memory_get_context`, but not
-  status/supersession inputs or filters: `memory_remember` has no
-  status/supersession input and `memory_search` has no status filter. The
-  internal engine does support status/as_of/supersession through its store.
-  Because the adapter is restricted to MCP, it cannot filter superseded/resolved
-  beliefs; surfacing them is measured as leakage. This adaptation limitation of
-  the MCP surface is why `supersession_chain_accuracy` is 0/3 in all three
-  systems: the `discard` verdict must not be read as "the engine cannot do
-  supersession". Retest only if the MCP surface exposes a status/supersession
-  filter. Pinned/open/persona tiers are not separately scored.
+  MCP exposes `as_of` on `memory_search` and `memory_get_context`, and
+  `memory_read` returns `supersedes_chain`, but `memory_remember` accepts only
+  `content`/`kind`/`tags` and cannot set `status`/`valid_from`/`valid_until`/
+  `supersedes_id`, while `memory_search` has no status filter. The internal
+  engine does support status/as_of/supersession through its store. Because the
+  adapter is restricted to MCP, seeded superseded/resolved beliefs cannot be
+  filtered; surfacing them is measured as leakage. This write/filter-side MCP
+  limitation is why `supersession_chain_accuracy` is 0/3 in all three systems:
+  the `discard` verdict must not be read as "the engine cannot do supersession".
+  Retest requires MCP write-side status/validity/supersession support (or an
+  adapter allowed to seed it). Pinned/open/persona tiers are not separately
+  scored.
 - **Session suite:** fresh seeded store per repeat after single-turn; each turn
   uses `userMessage` verbatim, a created belief is ingested after its turn, and
   the alias-enrichment update re-ingests the expanded belief with the same
@@ -133,9 +135,10 @@ from a clean scratch copy of `eee41a5` plus the temporary patch.
 
 Leakage counts (combined): superseded items main 201 / lexical 74 / broken 143;
 resolved items 143 / 73 / 129; cross-user items 0 / 0 / 66. The all-system
-superseded+resolved leakage is an adaptation limitation (MCP has no
-status/supersession input or filter); it blocks the supersession metric in all
-three systems rather than favoring one. Broken scope-off leaks 64 other-user items in
+superseded+resolved leakage is an adaptation limitation (MCP exposes read-side
+`as_of`/`supersedes_chain`, but `memory_remember` cannot set status/validity/
+supersession and `memory_search` has no status filter); it blocks the
+supersession metric in all three systems rather than favoring one. Broken scope-off leaks 64 other-user items in
 single-turn and 2 in session.
 
 **Main vs lexical deltas (pre-registered comparison):**
@@ -207,14 +210,16 @@ alias update). Cost is US$0 (local execution, no paid API, retrieval-only).
   mustExclude accuracy (0.5357), while losing a little recall (0.9630 vs 1.0).
 - **Supersession/resolved leakage:** all systems surface superseded/resolved
   beliefs (main 201/143, lexical 74/73, broken 143/129) because the MCP
-  black-box interface exposes `as_of` on `memory_search` and
-  `memory_get_context`, but not status/supersession inputs or filters (and
-  `memory_search` has no status filter). This drives
-  `supersession_chain_accuracy` to 0/3 for all systems; it is an adaptation
-  limitation of the MCP surface, not a hybrid-vs-lexical differentiator. The
-  internal engine supports status/as_of/supersession through its store, so the
-  `discard` verdict must not be read as "the engine cannot do supersession";
-  retest only if the MCP surface exposes a status/supersession filter.
+  black-box interface exposes read-side `as_of` on `memory_search` and
+  `memory_get_context` and `supersedes_chain` on `memory_read`, but
+  `memory_remember` cannot set `status`/`valid_from`/`valid_until`/
+  `supersedes_id` and `memory_search` has no status filter. This drives
+  `supersession_chain_accuracy` to 0/3 for all systems; it is a write/filter-side
+  adaptation limitation of the MCP surface, not a hybrid-vs-lexical
+  differentiator. The internal engine supports status/as_of/supersession
+  through its store, so the `discard` verdict must not be read as "the engine
+  cannot do supersession"; retest requires MCP write-side status/validity/
+  supersession support (or an adapter allowed to seed it).
 - **Broken scope-off gate works:** disabling the user/scope tag filter in
   `Search`/`SearchLexical` causes 18 mustExclude violations, 567 scope-violation
   items across 82/89 cases, 66 other-user leaks, cross-user isolation drops
@@ -318,14 +323,16 @@ Justification: `main` beats `lexical` on only 1/7 primary metrics above the
 0.0000 noise floor (`mean_recall` 1.0000 vs 0.9630, +0.0370), while losing
 precision (−0.1447), pass rate (−0.0899) and mustExclude accuracy (−0.1071) and
 tying scope/supersession/cross-user. The 0/3 `supersession_chain_accuracy` in
-all systems is an MCP-surface adaptation limitation (MCP exposes `as_of` on
-`memory_search` and `memory_get_context`, but not status/supersession inputs or
-filters; the internal engine supports status/as_of/supersession via its store),
-not an engine capability finding, and the `discard` verdict must not be read as
-"the engine cannot do supersession"; retest only if MCP exposes a
-status/supersession filter. The broken scope-off gate passes strongly
-(18 mustExclude violations, 567 scope violation items, max drop 1.0000 on
-cross-user isolation), and
+all systems is a write/filter-side MCP adaptation limitation (MCP exposes
+`as_of` on `memory_search`/`memory_get_context` and `supersedes_chain` on
+`memory_read`, but `memory_remember` cannot set `status`/`valid_from`/
+`valid_until`/`supersedes_id` and `memory_search` has no status filter; the
+internal engine supports status/as_of/supersession via its store), not an
+engine capability finding, and the `discard` verdict must not be read as "the
+engine cannot do supersession"; retest requires MCP write-side
+status/validity/supersession support (or an adapter allowed to seed it). The
+broken scope-off gate passes strongly (18 mustExclude violations, 567 scope
+violation items, max drop 1.0000 on cross-user isolation), and
 runtime/$/adapter constraints pass, but the primary comparison gate fails, so
 the pre-registered rule yields `discard`. Published baseline reproduction also
 failed, independently capping at `gate-only`; it is not the reason for the
@@ -462,16 +469,19 @@ go test -count=1 ./internal/bench/precisionmembench/...
   cross-user case), so single-case swings move metrics substantially. Statistical
   confidence is low and the benchmark is authored by a vendor with a competing
   product.
-- **Supersession/resolved not filtered via MCP:** the adapter seeds those
-  beliefs as metadata tags, but MCP exposes `as_of` on `memory_search` and
-  `memory_get_context` and does not expose status/supersession inputs or
-  filters (`memory_remember` has no status/supersession input; `memory_search`
-  has no status filter), so all systems leak them and score 0/3 on the
-  supersession category. The internal engine does support status, as_of and
-  supersession through its store; this is an adaptation limitation of the MCP
+- **Supersession/resolved not filterable via MCP:** the adapter seeds those
+  beliefs as metadata tags, but MCP exposes read-side `as_of` on
+  `memory_search`/`memory_get_context` and `supersedes_chain` on `memory_read`
+  while `memory_remember` accepts only `content`/`kind`/`tags` and cannot set
+  `status`/`valid_from`/`valid_until`/`supersedes_id`, and `memory_search` has
+  no status filter. Seeded superseded/resolved beliefs therefore cannot be
+  filtered and all systems leak them and score 0/3 on the supersession
+  category. The internal engine does support status/as_of/supersession through
+  its store; this is a write/filter-side adaptation limitation of the MCP
   black-box surface, not evidence that the engine cannot do supersession, and
-  the `discard` verdict must not be read that way. Retest only if the MCP
-  surface exposes a status/supersession filter.
+  the `discard` verdict must not be read that way. Retest requires MCP
+  write-side status/validity/supersession support (or an adapter allowed to
+  seed it).
 - **Hybrid result budget:** the hybrid branch fills the vendor's
   `shouldOnlyInclude` exact-set expectations with many in-limit results; this is
   a real behavior of the current engine under the adapter's search/limit

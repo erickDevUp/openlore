@@ -66,17 +66,18 @@ sha256sum "$DATASET_DIR/beliefs.seed.json" \
   `mustExclude` IDs across `relevantBeliefs`, `pinnedFacts`, `openQuestions`
   (plus `noiseCheck.mustNotSurface` for session turns).
 - **Supersession / resolved sets**: all 35 beliefs are seeded including
-  superseded/resolved records; OpenLore's MCP exposes `as_of` on
-  `memory_search` and `memory_get_context`, but not status/supersession inputs
-  or filters (`memory_remember` has no supersession/status input;
-  `memory_search` has no status filter), although the internal engine supports
-  status/as_of/supersession via its store. Because the adapter is restricted to
-  MCP, superseded and resolved beliefs are not filtered and are measured as
-  leakage when they surface (tags/seed index carry their metadata). This
-  adaptation limitation of the MCP surface is why all three systems score 0/3
-  on the supersession category; the `discard` verdict must not be read as "the
-  engine cannot do supersession", and retesting requires MCP to expose a
-  status/supersession filter.
+  superseded/resolved records; OpenLore's MCP exposes read-side `as_of` on
+  `memory_search`/`memory_get_context` and `supersedes_chain` on `memory_read`,
+  but `memory_remember` accepts only `content`/`kind`/`tags` and cannot set
+  `status`/`valid_from`/`valid_until`/`supersedes_id`, and `memory_search` has
+  no status filter (the internal engine supports status/as_of/supersession via
+  its store). Because the adapter is restricted to MCP, seeded superseded and
+  resolved beliefs cannot be filtered and are measured as leakage when they
+  surface (tags/seed index carry their metadata). This write/filter-side MCP
+  limitation is why all three systems score 0/3 on the supersession category;
+  the `discard` verdict must not be read as "the engine cannot do supersession",
+  and retesting requires MCP write-side status/validity/supersession support (or
+  an adapter allowed to seed it).
 - **Pinned facts / open questions / persona tiers** are not scored as separate
   tiers in this retrieval-only adaptation; pinned-fact IDs are excluded from
   relevant results (vendor BaseAdapter behavior) and relation participants are
