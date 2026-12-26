@@ -120,6 +120,12 @@ Owner decisions: Missy | AI Evals D1–D7 (2026-12-26); see
   while main satisfies zero-leak@10 = 0; `gate-only` if one condition holds
   or the contract's no-baseline cap applies; `discard` if main does not
   separate and cannot gate.
+- **Erratum (added post-run, 2026-12-26)**: the condition (b) clause above
+  "while main satisfies zero-leak@10 = 0" contains a pre-registration typo;
+  per the metric definition and the explicit gate line `Gate: leak@10 = 0`,
+  it means "while main satisfies zero-leak@10 = 1.000 (leak@10 = 0)". This
+  erratum fixes the wording only and does not change the rule's intent or
+  any result (main leak@10 = 0 on all four tables).
 - Noise floor: two repeats on same commit/dataset; deterministic quality
   metrics expected identical (0 pp); any observed difference is reported.
 
@@ -319,29 +325,51 @@ active facts via `bank set-embedding`). Broken reuses a byte copy of the
 repeat's hybrid fixture (no re-seed/reindex). Timing spread between repeats
 reflects host contention from concurrent jobs, not run differences.
 
-### FactConsolidation verdict: **enter**
+### FactConsolidation verdict: **gate-only** (no-baseline cap; observed conditions recorded only)
 
-- Condition (a) — main hybrid > lexical-only above the 0 pp noise floor:
-  **met** on the multi-hop bottleneck, `mh_32k` hit@5 0.074 vs 0.021
+- **Contract no-baseline cap applies**: no published MemoryAgentBench
+  baseline was reproduced (D3 spend US$0; remaining OpenRouter key budget
+  US$0.969625 is below the official lower bounds ~US$18.32 LME and ~US$1.22
+  FC input-only). Under contract.md:64-65 and D3 (contract.md:256-258), and
+  the pre-registered rule's own "or the contract's no-baseline cap applies"
+  clause, the verdict is capped at **`gate-only`** at most; no canonical
+  table row. The observed evidence below is recorded under that cap.
+- Observed condition (a) — main hybrid > lexical-only above the 0 pp noise
+  floor: **met** on the multi-hop bottleneck, `mh_32k` hit@5 0.074 vs 0.021
   (+5.3 pp), hit@10 0.096 vs 0.032 (+6.4 pp), R@5 0.476 vs 0.428
   (+4.8 pp), R@10 0.506 vs 0.442 (+6.4 pp); `mh_6k` hit@5 0.160 vs 0.070
   (+9.0 pp), hit@10 0.290 vs 0.180 (+11.0 pp), R@5 0.544 vs 0.478
   (+6.6 pp), R@10 0.632 vs 0.568 (+6.4 pp). Single-hop rows are saturated at
   1.000 hit/R@5/R@10 for both systems (MRR main 0.990/1.000 vs lexical
   0.980/0.995), as expected with cheap target matching.
-- Condition (b) — broken supersession-off control leaks while main holds the
-  zero-leak gate: **met**. Broken leak@10 = 0.021 (`mh_32k`, 2/94 questions),
-  0.030 (`sh_6k`, 3/100), 0.030 (`sh_32k`, 3/100), 0.000 (`mh_6k`, 0/100) —
-  leaks on 3 of 4 tables (`leak@10 > 0`). Main has leak@10 = 0.000 and
-  zero-leak@10 = 1.000 on all four tables. The pre-registered rule line
-  reading "main satisfies zero-leak@10 = 0" is read with the metric
-  definition and the earlier gate line "leak@10 = 0": main's leak@10 is 0
-  (zero-leak@10 = 1.0).
-- Caveat: the broken control's leak magnitude is modest (and zero on
-  `mh_6k`); static query ranking rarely pulls older serials into top-10, but
-  the leaks are non-zero and violate the zero-leak gate. Leak@10 is the
-  fraction of questions with at least one forbidden superseded fact in the
-  top 10.
+- Observed condition (b) — broken supersession-off control leaks while main
+  holds the zero-leak gate: **met**. Broken leak@10 = 0.021 (`mh_32k`, 2/94
+  questions), 0.030 (`sh_6k`, 3/100), 0.030 (`sh_32k`, 3/100), 0.000
+  (`mh_6k`, 0/100) — leaks on 3 of 4 tables (`leak@10 > 0`). Main has
+  leak@10 = 0.000 and zero-leak@10 = 1.000 on all four tables (see the
+  Erratum under pre-registered rules).
+- Caveats and power limits (recorded next to the verdict):
+  - SH 6k/32k are saturated at 1.000 hit/R@5/R@10 for all three systems →
+    no signal/headroom there; the observed separation lives only in MH.
+  - Modest effect size: `mh_32k` hit@5 7 vs 2 questions, `mh_6k` 16 vs 7
+    (n=100 per row); broken leak@10 0.021–0.030 (2–3 questions) and 0 on
+    `mh_6k`, where broken ties/wins hit@10 (0.300 vs main 0.290). The
+    negative control fires, but narrowly: power limit.
+  - Non-official adaptation (current-fact hit + superseded leak;
+    gold-mismatch and missing_edge handling as documented above). Any
+    future canonical row must be labeled `retrieval-only (adapted)`.
+  - Leak@10 is the fraction of questions with at least one forbidden
+    superseded fact in the top 10; static query ranking rarely pulls older
+    serials into top-10, hence the modest leak magnitude.
+- **Path to enter (future, no rule change)**: D3 already approves up to
+  US$2 one-time for reproducing a published baseline; the official FC
+  protocol lower bound is ~US$1.22 input-only (no prompts/judge) while the
+  current key has ~US$0.97. If the owner reloads or supplies another key
+  (≤US$2) and the official FC baseline is reproduced, the contract cap
+  lifts and FC can move to `enter` with a new report (conditions (a)/(b)
+  are already observed). The alternative is an explicit owner-approved
+  D3/contract amendment, which is not recommended and not approved by
+  Missy.
 
 ## Observed results — LME(S*) (declared split)
 
@@ -393,5 +421,5 @@ includes the granite query embedding.
 | part | verdict | basis |
 | --- | --- | --- |
 | LME(S*) | **gate-only** | Published MemoryAgentBench baseline not reproduced (D3 unavailable at US$0 spend; lower bounds exceed key budget) and non-official retrieval-only split; main > lexical > broken separation recorded as supporting evidence only. |
-| FactConsolidation SH/MH 6k/32k | **enter** | Main hybrid > lexical-only above 0 pp noise floor on multi-hop current-fact metrics; broken supersession-off control leaks superseded facts (leak@10 > 0 on 3/4 tables) while main has leak@10 = 0 on all four. |
+| FactConsolidation SH/MH 6k/32k | **gate-only** | Contract no-baseline cap (published baseline not reproduced; D3 spend US$0, key budget below ~US$1.22 FC lower bound). Observed under the cap and recorded only: main > lexical above 0 pp noise floor on MH (SH saturated, no headroom; small effect size), broken supersession-off leaks on 3/4 tables while main leak@10 = 0; non-official `retrieval-only (adapted)`. Path to enter: reproduce official FC baseline under D3 with a reloaded/supplied key (≤US$2). |
 
