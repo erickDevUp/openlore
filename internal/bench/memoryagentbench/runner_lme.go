@@ -14,11 +14,13 @@ import (
 // LMEConfig configures one LME(S*) run.
 type LMEConfig struct {
 	CommonConfig
-	// SplitSessionsPerDialogue ingests only the first N context sessions of
-	// each shared dialogue and scores questions whose gold sessions all fall
-	// inside that prefix (0 = full context). Set to a small value only when
-	// the pre-registered >30 min full-ingest threshold rules out the full run;
-	// the split is recorded in the report.
+	// SplitGroupsPerDialogue limits scoring to the first N question groups
+	// per dialogue and always ingests their gold sessions (0 = all 60).
+	SplitGroupsPerDialogue int
+	// SplitSessionsPerDialogue adds the first N context sessions per dialogue
+	// as non-gold distractor context (0 = none). With SplitGroupsPerDialogue
+	// set, both values define the documented split; with both zero the full
+	// shared context and all questions are used.
 	SplitSessionsPerDialogue int
 }
 
@@ -85,9 +87,10 @@ func RunLME(cfg LMEConfig) (*LMEReport, error) {
 		FullDialogues:            len(rows),
 		FullQuestions:            fullQuestions,
 		FullTurns:                fullTurns,
+		SplitGroupsPerDialogue:   cfg.SplitGroupsPerDialogue,
 		SplitSessionsPerDialogue: cfg.SplitSessionsPerDialogue,
 		ThresholdMinutes:         30,
-		SplitRuleNote:            "Full-corpus granite fp32 ingest exceeds the >30 min pre-registered threshold (see report projection); SplitSessionsPerDialogue=0 means full run, >0 is the documented context-prefix split recorded here.",
+		SplitRuleNote:            "Full-corpus granite fp32 ingest exceeds the >30 min pre-registered threshold (see report projection); SplitGroupsPerDialogue=0 and SplitSessionsPerDialogue=0 means full run; otherwise the report records the split (first N question groups per dialogue plus first M context sessions as distractors).",
 	}
 
 	meta, err := campaignMetadata(&cfg.CommonConfig, mainBin, brokenBin, "MemoryAgentBench LME(S*) (longmemeval_s*)", rawLMEFiles(cfg.CacheDir), nil, notes)
@@ -115,9 +118,36 @@ func RunLME(cfg LMEConfig) (*LMEReport, error) {
 	return report, nil
 }
 
-func lmeGoldInsidePrefix(gold LMEGoldMap, group, ingestLimit int) bool {
+// lmeIngestedSessions selects which shared context sessions a run ingests.
+// Both split knobs zero ingests all sessions; otherwise selected gold sessions
+// (when limiting to the first groups) plus the first distractor-session prefix
+// are ingested.
+func lmeIngestedSessions(row LMERow, gold LMEGoldMap, candidateGroups, splitGroups, distractorSessions int) []bool {
+	ingested := make([]bool, len(row.ContextSessions))
+	if splitGroups == 0 && distractorSessions == 0 {
+		for i := range ingested {
+			ingested[i] = true
+		}
+		return ingested
+	}
+	for si := 0; si < distractorSessions && si < len(ingested); si++ {
+		ingested[si] = true
+	}
+	if splitGroups > 0 {
+		for g := 0; g < candidateGroups && g < len(gold.Sessions); g++ {
+			for _, si := range gold.Sessions[g] {
+				if si >= 0 && si < len(ingested) {
+					ingested[si] = true
+				}
+			}
+		}
+	}
+	return ingested
+}
+
+func lmeGoldIngested(gold LMEGoldMap, group int, ingested []bool) bool {
 	for _, si := range gold.Sessions[group] {
-		if si >= ingestLimit {
+		if si < 0 || si >= len(ingested) || !ingested[si] {
 			return false
 		}
 	}
@@ -128,6 +158,7 @@ func runLMERepeat(cfg LMEConfig, rows []LMERow, goldMaps []LMEGoldMap, binary, s
 	started := time.Now()
 	res := LMERepeat{
 		Repeat:                   repeat,
+		SplitGroupsPerDialogue:   cfg.SplitGroupsPerDialogue,
 		SplitSessionsPerDialogue: cfg.SplitSessionsPerDialogue,
 		FullDatasetTurns:         fullTurns,
 	}
@@ -148,10 +179,11 @@ func runLMERepeat(cfg LMEConfig, rows []LMERow, goldMaps []LMEGoldMap, binary, s
 	)
 	for rowIdx, row := range rows {
 		res.QuestionsTotal += len(row.Questions)
-		ingestLimit := len(row.ContextSessions)
-		if cfg.SplitSessionsPerDialogue > 0 && cfg.SplitSessionsPerDialogue < ingestLimit {
-			ingestLimit = cfg.SplitSessionsPerDialogue
+		candidateGroups := len(row.Questions)
+		if cfg.SplitGroupsPerDialogue > 0 && cfg.SplitGroupsPerDialogue < candidateGroups {
+			candidateGroups = cfg.SplitGroupsPerDialogue
 		}
+		ingested := lmeIngestedSessions(row, goldMaps[rowIdx], candidateGroups, cfg.SplitGroupsPerDialogue, cfg.SplitSessionsPerDialogue)
 		dir, err := newTempDir(cfg.WorkDir, "openlore-mab-lme-")
 		if err != nil {
 			return res, err
@@ -177,10 +209,12 @@ func runLMERepeat(cfg LMEConfig, rows []LMERow, goldMaps []LMEGoldMap, binary, s
 			_ = os.RemoveAll(dir)
 		}
 
-		// Ingest the shared dialogue context prefix (all turns) once.
+		// Ingest the selected shared-dialogue context sessions once.
 		ingestStart := time.Now()
-		for si := 0; si < ingestLimit; si++ {
-			session := row.ContextSessions[si]
+		for si, session := range row.ContextSessions {
+			if !ingested[si] {
+				continue
+			}
 			for ti, turn := range session.Turns {
 				tags := map[string]string{
 					"turn_id": LMETurnID(rowIdx, si, ti),
@@ -211,7 +245,7 @@ func runLMERepeat(cfg LMEConfig, rows []LMERow, goldMaps []LMEGoldMap, binary, s
 				res.QuestionsNoGold++
 				continue
 			}
-			if !lmeGoldInsidePrefix(goldMaps[rowIdx], g, ingestLimit) {
+			if g >= candidateGroups || !lmeGoldIngested(goldMaps[rowIdx], g, ingested) {
 				res.QuestionsOutsideSplit++
 				continue
 			}

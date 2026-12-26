@@ -61,8 +61,22 @@ func TestLMEGoldTurnIDs(t *testing.T) {
 	if ids := gold.Turns[1]; len(ids) != 0 {
 		t.Fatalf("gold turns group1 = %v, want empty", ids)
 	}
-	if lmeGoldInsidePrefix(gold, 0, 1) || !lmeGoldInsidePrefix(gold, 0, 2) {
-		t.Fatal("prefix eligibility wrong for group 0")
+	full := lmeIngestedSessions(row, gold, 2, 0, 0)
+	for i, ok := range full {
+		if !ok {
+			t.Fatalf("full run should ingest session %d", i)
+		}
+	}
+	goldOnly := lmeIngestedSessions(row, gold, 1, 1, 0)
+	if !goldOnly[0] || !goldOnly[1] || goldOnly[2] {
+		t.Fatalf("gold-only ingest selection = %v, want sessions 0 and 1", goldOnly)
+	}
+	prefixOnly := lmeIngestedSessions(row, gold, 3, 0, 1)
+	if !prefixOnly[0] || prefixOnly[1] || prefixOnly[2] {
+		t.Fatalf("prefix-only ingest selection = %v, want session 0", prefixOnly)
+	}
+	if !lmeGoldIngested(gold, 0, goldOnly) || lmeGoldIngested(gold, 0, prefixOnly) {
+		t.Fatal("gold ingestion check wrong")
 	}
 	// Missing answer-bearing gold session must fail loudly.
 	row.HaystackSessions[0][0][0].Content = "missing"

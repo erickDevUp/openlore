@@ -62,7 +62,8 @@ Common flags:
   --out-md <path>           immutable Markdown report path (refuses overwrite)
 
 LME flag:
-  --lme-split-sessions <n>  ingest only first n context sessions per dialogue and score questions whose gold sessions lie inside that prefix (0 = full; default 0)
+  --lme-split-groups <n>    limit scoring to the first n question groups per dialogue; their gold sessions are ingested (0 = all)
+  --lme-split-sessions <n>  also ingest the first n context sessions per dialogue as non-gold distractors (0 = none)
 
 The report metadata records all pinned dataset/MQuAKE file SHA-256 values and
 the extraction command; the raw datasets and extracted caches live outside the
@@ -160,11 +161,12 @@ func runLME(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	var cf commonFlags
 	addCommon(fs, &cf)
-	split := fs.Int("lme-split-sessions", 0, "ingest only first n context sessions per dialogue; score questions with gold inside prefix (0 = full)")
+	splitGroups := fs.Int("lme-split-groups", 0, "limit scoring to first n question groups per dialogue (0 = all)")
+	splitSessions := fs.Int("lme-split-sessions", 0, "ingest first n context sessions per dialogue as non-gold distractors (0 = none)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	cfg := memoryagentbench.LMEConfig{CommonConfig: cf.common(), SplitSessionsPerDialogue: *split}
+	cfg := memoryagentbench.LMEConfig{CommonConfig: cf.common(), SplitGroupsPerDialogue: *splitGroups, SplitSessionsPerDialogue: *splitSessions}
 	report, err := memoryagentbench.RunLME(cfg)
 	if err != nil {
 		fmt.Fprintf(stderr, "memoryagentbench lme: %v\n", err)

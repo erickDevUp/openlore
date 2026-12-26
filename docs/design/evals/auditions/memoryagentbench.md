@@ -32,7 +32,7 @@ Owner decisions: Missy | AI Evals D1–D7 (2026-12-26); see
 
 ## Retrieval-only adaptation (non-official; caveats)
 
-- **Protocolo: retrieval-only adapted, non-official.** Official
+- **Protocol: retrieval-only adapted, non-official.** Official
   MemoryAgentBench protocols are QA with a reader LLM (LME(S*) judged by
   GPT-4o; FactConsolidation substring-exact-match accuracy with a reader
   LLM). None of the table numbers here is an official MemoryAgentBench score.
@@ -40,8 +40,8 @@ Owner decisions: Missy | AI Evals D1–D7 (2026-12-26); see
   - Each `longmemeval_s*` row is one dialogue; its
     `metadata.haystack_sessions[question_index]` contains the question's gold
     sessions (verified against original LongMemEval answer sessions). Gold
-    evidence = turns with `has_answer=true`; turn identity is
-    `lme-r<row>-g<group>-s<session>-t<turn>` carried in MCP record tags
+    evidence = turns with `has_answer=true`; gold turn identity is
+    `lme-r<row>-s<context-session>-t<turn>` carried in MCP record tags
     (`turn_id`), mapped back from `memory_search` item ids via `memory_read`
     tags.
   - Each dialogue's full shared `context` (all sessions, including
@@ -56,15 +56,16 @@ Owner decisions: Missy | AI Evals D1–D7 (2026-12-26); see
   - Split rule: the approved spec marks full 5-dialogue ingest as the long
     pole (>30 min → `gate-only/split`). Granite fp32 measured on this host
     ingests ~0.2 turns/s on these long turns (observed probe), so the full
-    6,484-turn corpus is projected at hours (>30 min threshold). The final
-    LME table uses the documented split: the first 5 context sessions per
-    dialogue (7 eligible questions whose gold sessions lie inside the
-    prefix; 282 turns across 5 dialogues) ingested once per dialogue; the
-    projection from observed t/s to the full corpus is recorded. (A
-    pre-run check corrected an initial harness draft that ingested only gold
-    sessions; the split now always includes full-prefix distractors.) LME(S*)
-    verdict is capped at `gate-only` (non-official adaptation and no
-    published baseline reproduced).
+    6,440-turn corpus is projected at hours (>30 min threshold). The final
+    LME table uses the documented split: the first 2 question groups per
+    dialogue (10 questions) ingested with their gold sessions plus the first
+    context session of each dialogue as a non-gold distractor (230 turns
+    across 5 dialogues), once per dialogue; the projection from observed
+    t/s to the full corpus is recorded. (A pre-run check corrected an initial
+    harness draft that ingested only the 172 gold-session turns with no
+    non-gold distractor context; the split now always includes the prefix
+    distractor session.) LME(S*) verdict is capped at `gate-only`
+    (non-official adaptation and no published baseline reproduced).
 - **FactConsolidation SH/MH × 6k/32k**:
   - Ground truth ported from MemoryAgentBench
     `utils/audit_factconsolidation.py` over the pinned MQuAKE triple map:

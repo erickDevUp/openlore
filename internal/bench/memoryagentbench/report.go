@@ -181,6 +181,7 @@ type LMERepeat struct {
 	TurnsIngested            int            `json:"turns_ingested"`
 	FullDatasetTurns         int            `json:"full_dataset_turns"`
 	ProjectedFullIngestS     float64        `json:"projected_full_ingest_seconds"`
+	SplitGroupsPerDialogue   int            `json:"split_groups_per_dialogue"`
 	SplitSessionsPerDialogue int            `json:"split_sessions_per_dialogue"`
 	QuestionsTotal           int            `json:"questions_total"`
 	QuestionsScored          int            `json:"questions_scored"`
@@ -200,6 +201,7 @@ type LMEStats struct {
 	FullDialogues            int    `json:"full_dialogues"`
 	FullQuestions            int    `json:"full_questions"`
 	FullTurns                int    `json:"full_turns"`
+	SplitGroupsPerDialogue   int    `json:"split_groups_per_dialogue"`
 	SplitSessionsPerDialogue int    `json:"split_sessions_per_dialogue"`
 	SplitRuleNote            string `json:"split_rule_note"`
 	ThresholdMinutes         int    `json:"threshold_minutes"`
@@ -425,7 +427,7 @@ func RenderLMEMarkdown(r *LMEReport) string {
 	fmt.Fprintf(&b, "- Generated: %s\n", r.Metadata.GeneratedAt)
 	fmt.Fprintf(&b, "- Dataset: %s @ %s\n", r.Metadata.DatasetSource, r.Metadata.DatasetRevision)
 	fmt.Fprintf(&b, "- OpenLore: %s (binary %s)\n", r.Metadata.OpenLoreVersion, r.Metadata.OpenLoreBinarySHA256)
-	fmt.Fprintf(&b, "- Split: first %d context sessions per dialogue (0 = full); full dataset: %d dialogues, %d questions, %d turns\n", r.LME.SplitSessionsPerDialogue, r.LME.FullDialogues, r.LME.FullQuestions, r.LME.FullTurns)
+	fmt.Fprintf(&b, "- Split: first %d question groups + first %d context sessions (distractors) per dialogue (0/0 = full); full dataset: %d dialogues, %d questions, %d turns\n", r.LME.SplitGroupsPerDialogue, r.LME.SplitSessionsPerDialogue, r.LME.FullDialogues, r.LME.FullQuestions, r.LME.FullTurns)
 	fmt.Fprintf(&b, "- Cost: US$%.2f (retrieval-only)\n\n", r.Metadata.CostUSD)
 	for _, sys := range r.Systems {
 		fmt.Fprintf(&b, "## System: %s\n\n", sys.System)

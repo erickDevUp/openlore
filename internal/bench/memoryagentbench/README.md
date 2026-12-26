@@ -78,14 +78,14 @@ OPENLORE_MODEL_CACHE=/tmp/opencode/openlore-models GOMAXPROCS=4 \
   --out-json internal/bench/memoryagentbench/reports/fc.json \
   --out-md internal/bench/memoryagentbench/reports/fc.md
 
-# LME(S*) (full run is --lme-split-sessions 0; the pre-registered >30 min
-# ingest threshold triggers the documented split with --lme-split-sessions 5:
-# first 5 context sessions per dialogue, 7 questions whose gold sessions lie in prefix).
+# LME(S*) (full run is --lme-split-groups 0 --lme-split-sessions 0; the pre-registered >30 min
+# ingest threshold triggers the documented split with --lme-split-groups 2 --lme-split-sessions 1:
+# first 2 question groups per dialogue (10 questions) plus the first context session as distractor).
 OPENLORE_MODEL_CACHE=/tmp/opencode/openlore-models GOMAXPROCS=4 \
   /tmp/opencode/memoryagentbench/bin/memoryagentbench lme \
   --openlore /tmp/opencode/memoryagentbench/bin/openlore \
   --broken-openlore /tmp/opencode/memoryagentbench-broken/lme-recency-bin/openlore \
-  --systems main-hybrid,lexical-only,broken --repeats 2 --lme-split-sessions 5 \
+  --systems main-hybrid,lexical-only,broken --repeats 2 --lme-split-groups 2 --lme-split-sessions 1 \
   --work-dir /tmp/opencode/memoryagentbench/work-lme \
   --out-json internal/bench/memoryagentbench/reports/lme.json \
   --out-md internal/bench/memoryagentbench/reports/lme.md
