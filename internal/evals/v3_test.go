@@ -324,9 +324,18 @@ func TestRunnerV3ManifestMetadataAndMetrics(t *testing.T) {
 		"memory_get_context keeps packed context tokens <= retrieval.context_tokens",
 		"expected_fail is not used to hang a case off gate",
 		"as_of_accuracy counts only cases with non-empty expected_ids",
+		"expect_empty cases with as_of are covered by abstention",
 	} {
 		if !strings.Contains(md, want) {
 			t.Errorf("v3 markdown missing %q\n%s", want, md)
+		}
+	}
+	for _, unwanted := range []string{
+		"expect_empty as_of cases count only when no item returned",
+		"- as_of_accuracy = fraction of as_of cases",
+	} {
+		if strings.Contains(md, unwanted) {
+			t.Errorf("v3 markdown contains conflicting v2 legend %q\n%s", unwanted, md)
 		}
 	}
 }

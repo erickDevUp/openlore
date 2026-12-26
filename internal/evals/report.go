@@ -481,7 +481,9 @@ func RenderMarkdown(report *Report) string {
 	b.WriteString("- Out-of-corpus rule: ranking metrics ignore these cases; no pass/fail score is invented for them.\n")
 	if v2 {
 		b.WriteString("- V2 gates: expired_or_future_leaks counts forbid_refs from seed.main whose validity window excludes the query instant (or retracted/expired status); superseded_leaks counts superseded forbid_refs; isolation_violations counts cases with forbidden-bank identities or scope-excluded main refs; abstention_leaks counts expect_empty cases with any returned item.\n")
-		b.WriteString("- as_of_accuracy = fraction of as_of cases where every expected ref matched within top-k with no forbidden-bank or forbid_ref leak (expect_empty as_of cases count only when no item returned).\n")
+		if !v3 {
+			b.WriteString("- as_of_accuracy = fraction of as_of cases where every expected ref matched within top-k with no forbidden-bank or forbid_ref leak (expect_empty as_of cases count only when no item returned).\n")
+		}
 		b.WriteString("- lineage_chain_correct asserts memory_read supersedes_chain order (oldest-to-newest) with each ancestor source event; expect_context_lineage also verifies memory_get_context lineage and source roles.\n")
 		b.WriteString("- expected_fail cases document known engine gaps (overlapping active validity windows without supersedes_ref); expected_fail_observed reports how often the documented mismatch occurred and is not a gate.\n")
 		b.WriteString("- V2 memory seeds using validity/status/supersedes fields are created through the repository InsertMemory contract with a distinct non-matching source event (seed provenance <ref>); raw events are not filtered by memory validity windows.\n")

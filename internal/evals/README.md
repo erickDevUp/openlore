@@ -246,15 +246,20 @@ V2 additive metrics (present in every metrics object; zero on v1/v1.1):
 - `isolation_violations` — cases with forbidden-bank identities or
   scope-excluded `forbid_refs` returned (gate: 0).
 - `abstention_leaks` — `expect_empty` cases that returned any item (gate: 0).
+  `out_of_corpus` cases are excluded from ranking and are not abstention-gated
+  (they remain included in leaks, latency and context).
 - `as_of_cases` / `as_of_hits` / `as_of_accuracy` — scored over `as_of` cases
   with expected refs: all expected refs matched within top-k with no forbidden
-  or forbid-ref leak.
+  or forbid-ref leak. For evals@v3, `as_of_accuracy` counts only cases with
+  non-empty `expected_ids`; `expect_empty` cases with `as_of` are covered by
+  abstention (v3 legend notes below).
 - `lineage_cases` / `lineage_chain_correct` — cases with `expect_chain` where
   `memory_read` returned exactly the ordered ancestors with source events
   (plus context lineage when `expect_context_lineage` is true).
 - `expected_fail_cases` / `expected_fail_observed` — documented known gap
   counters (informational, not a gate).
-- `by_set` aggregation in every system report and metadata `by_set` counts.
+- `by_set` aggregation — `systems.<X>.by_set` is a sibling map of per-set
+  metrics; metadata `by_set` holds dataset case counts per set.
 
 Run V2 baseline (single real model load, cached model, no download):
 
@@ -547,7 +552,8 @@ sets.
   run end (after all repeats/model load), reported in bytes and MiB
   (`peak_rss_bytes`, `peak_rss_mib`; 0 where `/proc/self/status` is
   unavailable). Both ingest t/s and peak RSS are recorded in the report and
-  must be copied into the committed `HISTORY.md` baseline rows.
+  must be copied into the committed suite `HISTORY.md` baseline rows (for
+  evals@v3: `internal/evals/reports/evals-v3/HISTORY.md`).
 - **Cost** — always `cost_usd: 0` (retrieval-only; no paid API or LLM judge).
 
 Aggregation is `overall`, `by_category` (fixed eight categories),
@@ -601,7 +607,10 @@ JSON (`schema_version: 1`):
   `recall_at_3`, `recall_at_10`, `mrr`, `ndcg_at_10`, `leaks`,
   `latency_ms_p50`, `latency_ms_p95`, `context_tokens_mean`,
   `context_tokens_p50`, `context_tokens_p95`, `noise_at_10_sum`,
-  `noise_at_10_mean` (plus v2 gate/counter fields and `by_set`).
+  `noise_at_10_mean` (plus v2/v3 gate/counter fields). `by_set` is a sibling
+  map under `systems.<X>.by_set` (set name -> metrics), not a field inside each
+  metrics object; metadata `by_set` separately holds dataset case counts per
+  set.
 
 Markdown renders metadata (including the shared retrieval config, ingest,
 peak RSS, cost and determinism), an overall A/B/C table with Recall@1/3/10,
@@ -661,11 +670,17 @@ The runner accepts the additive v3 suite without changing v1/v1.1/v2 loading:
   `retrieval.context_tokens`; `context_budget_violations` must be 0). Latency
   is measured/reported but is not a gate. No new per-case mode field is
   needed.
+- **Reports** — committed evals@v3 reports live under
+  `internal/evals/reports/evals-v3/` as immutable `<run-id>.{json,md}`, with an
+  append-only `HISTORY.md` (newest row at the bottom). Each reported number
+  must come from a committed report produced by a committed runner.
 - **v3 legend notes** — `expected_fail` is not used in evals@v3 to hang a case
   off gate (if one ever appears it is a documented non-gate gap and does not
   count as a negative); `as_of_accuracy` counts only cases with non-empty
   `expected_ids`, while `expect_empty` cases with `as_of` are covered by
-  abstention.
+  abstention. `abstention_leaks` counts only `expect_empty` cases;
+  `out_of_corpus` cases are excluded from ranking and are not
+  abstention-gated (they remain included in leaks, latency and context).
 
 ## Baseline results (v1.1)
 

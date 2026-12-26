@@ -28,7 +28,10 @@ Manifest per-file `sha256` covers the exact bytes of each JSONL file.
 | **Total** | **180** | **47** | **43** | **4** | **91** | **89** | **15** | **28** | **0** | **104** | **76** |
 
 Negatives are 47/180 = 26.1% (`expect_empty` alone is 43/180 = 23.9%, above the
-15% minimum enforced by `v3_dataset_test.go`).
+15% minimum enforced by `v3_dataset_test.go`). `abstention_leaks` counts only
+the 43 `expect_empty` cases; the 4 `out_of_corpus` cases are excluded from
+ranking and are not abstention-gated (they remain included in leaks, latency
+and context).
 
 ### Structural feature counts by set
 
@@ -70,46 +73,58 @@ Negatives are 47/180 = 26.1% (`expect_empty` alone is 43/180 = 23.9%, above the
 - **Q4 (isolation & scope):** does it keep forbidden banks and tag-scoped
   memories out of results (`isolation_violations` = 0, `leaks` = 0)
   (`isolation-scope`)?
-- **Q5 (abstention):** on `expect_empty` and `out_of_corpus` cases, does it
-  return nothing rather than a negative leak (`abstention_leaks` = 0)?
+- **Q5 (abstention):** on `expect_empty` cases, does it return no items rather
+  than a negative leak (`abstention_leaks` = 0)? The 4 `out_of_corpus` cases
+  are excluded from ranking and are not abstention-gated; they remain
+  included in leaks, latency and context.
 - **Q6 (efficiency & context):** does hybrid retrieval (system C) improve on
   lexical-only (system B) without exceeding the `memory_get_context` context
   budget (`context_budget_violations` = 0), with measured tokens/query,
   latency, noise@10 and zero-cost retrieval (`efficiency-context` and every
   set)?
 
-## Hard gates (must be 0 for B and C)
+## Hard gates
 
-- `leaks` (forbidden-bank identities returned)
-- `expired_or_future_leaks`
-- `superseded_leaks`
-- `isolation_violations`
-- `abstention_leaks`
-- `context_budget_violations` (`memory_get_context` packed tokens <=
-  `retrieval.context_tokens`, chars/4)
+Hard gates are evaluated for B and C; the baseline gate is RED if any fails:
 
-`-validate` must also pass schema/manifest checks (180 cases, 5 files, per-file
+- `leaks` = 0 (forbidden-bank identities returned).
+- `as_of_accuracy` >= 0.95 (scored over the 32 `as_of` cases with non-empty
+  `expected_ids`).
+- `lineage_chain_correct / lineage_cases` >= 0.95 (11/11 in v3).
+- Abstention: `abstention_leaks` = 0 (`expect_empty` cases only; 43 in v3).
+- Scope isolation: `isolation_violations` = 0.
+- Zero gate counters: `expired_or_future_leaks` = 0, `superseded_leaks` = 0,
+  `isolation_violations` = 0, `abstention_leaks` = 0,
+  `context_budget_violations` = 0 (`memory_get_context` packed tokens <=
+  `retrieval.context_tokens` = 800, chars/4).
+
+The 4 `out_of_corpus` cases are excluded from ranking and are not
+abstention-gated; they remain included in leaks, latency and context.
+
+`-validate` must pass schema/manifest checks (180 cases, 5 files, per-file
 counts and sha256) with the reference oracle 180/180 and zero leaks. The
 mandatory evals@v3 baseline/gate run uses `-repeat 2` and requires
-`determinism.identical = true` with no per-case diffs (latency is never
-compared).
+`determinism.identical = true` with no per-case diffs (noise floor 0; latency
+is never compared).
 
 ## Pre-registered decision rules
 
 These are fixed before observing the dry-run and are not tuned after freezing:
 
 - **Sample size / resolution:** n = 180 cases; 1 case = 0.56 pp (1/180).
-- **Improvement rule:** ΔMRR / ΔRecall@10 overall >= +2 percentage points.
+- **Acceptance rule:** ΔMRR or ΔRecall@10 overall >= +2 pp (n=180; 1 case =
+  0.56 pp; deterministic noise floor 0, verified with 2 identical runs), or
+  +2 cases in a category without regression elsewhere.
 - **Noise floor:** 0, established with 2 identical runs (`-repeat 2`, identical
   quality/gate metrics and zero per-case diffs).
-- **Rejection rule:** reject on any hard-gate failure or any category
-  regression >= 2 percentage points.
-- **Headroom target (pre-freeze only):** system C overall in 0.70–0.90; no
-  category of B or C >= 0.97; if C overall < 0.65 or any set < 0.50, audit
-  ambiguous/broken cases (two experts agree on pass/fail) before freezing;
-  hard gates 0 for B and C; >= 15% negatives; deterministic noise floor 0
-  across 2 repeats. If headroom is missed, adjust/add hard cases and re-run
-  before freezing; after freezing, never tune.
+- **Rejection rule:** reject if any hard gate fails or any category regresses
+  >= 2 percentage points.
+- **Headroom target (pre-freeze only):** at freeze, system C overall between
+  0.70 and 0.90 and no B/C category >= 0.97; if C overall < 0.65 or any set
+  < 0.50, audit ambiguous/broken cases (two experts agree on pass/fail) before
+  freezing; hard gates hold for B and C; >= 15% negatives; deterministic noise
+  floor 0 across 2 repeats. If headroom is missed, adjust/add hard cases and
+  re-run before freezing; after freezing, never tune.
 - **Embedder (D2):** system C uses the default granite fp32 model
   `ibm-granite/granite-embedding-97m-multilingual-r2` (dim 384,
   `onnx/model.onnx`). `intfloat/multilingual-e5-small` is rejected for
@@ -135,8 +150,11 @@ These are fixed before observing the dry-run and are not tuned after freezing:
   RSS 1025.7 MiB; `cost_usd: 0`
 - Determinism: 2 repeats, `identical: true`, zero diffs; both repeat metric
   digests `942810e8900aa50f41b5c00e68b2626993dd6553d3c9743e6c9b82e022fab997`
-- Scratch output (not committed):
-  `/tmp/opencode/evals-v3-dataset/dryrun/dry-run.{json,md}`
+- Committed report (source of the numbers below):
+  `internal/evals/reports/evals-v3/evals@v3-20261226T161519Z-b5a3402.{json,md}`
+  (run-id `evals@v3-20261226T161519Z-b5a3402`; measured JSON kept as-is with
+  honest metadata, Markdown re-rendered with the corrected v3 legend; HISTORY
+  row in `internal/evals/reports/evals-v3/HISTORY.md`).
 
 ### Overall
 
@@ -180,27 +198,82 @@ These are fixed before observing the dry-run and are not tuned after freezing:
 | B | 0 | 0 | 0 | 0 | 0 | 0/20 | 32/32 | 1.000 | 11/11 | 0/0 |
 | C | 0 | 0 | 0 | 0 | 0 | 0/20 | 20/32 | 0.625 | 11/11 | 0/0 |
 
-Headroom checks against the pre-registered targets (pre-freeze):
+### Baseline gate status: RED on `as_of` (C)
 
-- C overall is inside 0.70–0.90 on every overall quality metric (R@1 0.729,
-  R@3 0.767, R@10 0.797, MRR 0.752, nDCG@10 0.763); B overall R@10 0.865.
+- **C fails the `as_of` hard gate:** `1.000` (32/32) for B passes the >= 0.95
+  threshold, while C's `as_of_accuracy` is `0.625` (20/32 < 0.95). C's
+  `temporal` `as_of` is 20/20, but all 12 `updates-lineage` `as_of` cases
+  miss for C; B gets 12/12. A manual audit of those 12 cases found each
+  unambiguous (one valid memory at `as_of`, older refs and future successor
+  excluded); the miss is hybrid-ranking behavior, not ambiguous/broken
+  dataset cases.
+- **Lineage passes for both:** 11/11 = 1.000 >= 0.95 for B and C.
+- **Counters are 0 for both:** leaks, expired/future, superseded, isolation
+  violations, abstention leaks and context-budget violations.
+- **Therefore the v3 baseline gate is RED on `as_of` for C** and candidate
+  acceptance cannot be claimed while a hard gate fails. The dataset remains
+  frozen with no tuning; the 12 `updates-lineage` `as_of` misses are tracked
+  as an engine follow-up separately (not fixed here).
+
+### Headroom checks (pre-freeze)
+
+- C overall is inside 0.70–0.90 on every reported overall retrieval metric
+  (R@1 0.729, R@3 0.767, R@10 0.797, MRR 0.752, nDCG@10 0.763); B overall R@10
+  is 0.865.
 - No category of B or C reaches 0.97 on any reported quality metric (maximum:
   B `procedencia` R@10 0.946; C `temporal_contradiccion` R@10 0.933).
-- C overall >= 0.65 and no C set is below 0.50 (lowest: `updates-lineage`
-  R@10 0.533 / MRR 0.517 / nDCG@10 0.521), so the ambiguity/broken-case audit
-  was not triggered; no cases were audited under that rule.
-- Hard gates are all 0 for B and C; negatives are 47/180 = 26.1% (>= 15%);
-  determinism noise floor is 0 with 2 identical runs.
-- Observed caveat (recorded, not tuned): C's `as_of_accuracy` is 0.625
-  (20/32) vs B 1.000 (32/32): `temporal` is 20/20 for C, but all 12
-  `updates-lineage` `as_of` cases miss for C while B gets 12/12; C's
-  `updates-lineage` retrieval quality is correspondingly the lowest C set.
-  A manual audit of those 12 cases found each unambiguous (one valid memory at
-  `as_of`, older refs and future successor excluded); the miss is
-  hybrid-ranking behavior, not ambiguous/broken dataset cases. This is not a
-  hard gate and does not violate the headroom rules above; it is visible to
-  later candidate decisions.
-- Scratch outputs and raw dataset/model caches are not committed.
+- C's overall retrieval metrics are >= 0.65 and no C set is below 0.50; the
+  lowest C set `updates-lineage` reports R@1 0.500 (exactly at the 0.50
+  threshold), R@3 0.533, R@10 0.533, MRR 0.517, nDCG@10 0.521. The
+  ambiguity/broken-case audit threshold was not triggered by a set below 0.50.
+- Negatives are 47/180 = 26.1% (>= 15%); determinism noise floor is 0 with 2
+  identical runs.
+
+### Rejection-rule evaluation from the dry-run (C vs B)
+
+The acceptance/rejection rule applies to candidate acceptance against the
+frozen baseline; this pre-freeze dry-run is baseline evidence (B lexical
+reference vs C hybrid), not a candidate acceptance. Even so, the full
+rejection rule is evaluated here from the observed numbers so no regression
+is hidden, and no acceptance can be claimed while the `as_of` hard gate
+fails.
+
+Overall C minus B deltas (pp): R@1 +34.6, R@3 -1.5, R@10 **-6.8**, MRR +18.6,
+nDCG@10 +12.2. Overall R@10 regresses by 6.8 pp (>= 2 pp); overall R@3 is
+-1.5 pp (below 2 pp).
+
+Every category × metric delta (C - B, percentage points; `**` marks a
+regression >= 2 pp):
+
+| Category | R@1 | R@3 | R@10 | MRR | nDCG@10 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `hechos_directos` | +28.6 | 0.0 | +28.6 | +18.7 | +20.4 |
+| `detalles_exactos` | +20.0 | 0.0 | 0.0 | +10.0 | +7.4 |
+| `decisiones` | +75.0 | 0.0 | 0.0 | +43.8 | +32.6 |
+| `temporal_contradiccion` | +50.0 | +20.0 | +3.3 | +32.6 | +25.2 |
+| `continuidad` | +42.9 | 0.0 | 0.0 | +28.6 | +21.4 |
+| `procedencia` | +18.9 | **-27.0** | **-32.4** | +0.5 | **-7.8** |
+| `aislamiento` | +50.0 | 0.0 | 0.0 | +28.5 | +21.2 |
+| `kb` | 0.0 | +13.3 | 0.0 | +4.3 | +3.7 |
+
+Explicit >= 2 pp regressions (C vs B):
+
+- Overall: R@10 0.797 vs 0.865 (-6.8 pp).
+- `procedencia`: R@3 0.622 vs 0.892 (-27.0 pp); R@10 0.622 vs 0.946
+  (-32.4 pp); nDCG@10 0.612 vs 0.690 (-7.8 pp). Its R@1 (+18.9 pp) and MRR
+  (+0.5 pp) do not regress.
+- No other category has a >= 2 pp regression on any of the five metrics
+  (all other deltas are >= 0.0 in the table above).
+- Language-level check for completeness: `en` R@3 0.738 vs 0.815 (-7.7 pp)
+  and R@10 0.785 vs 0.846 (-6.2 pp); `es` R@10 0.809 vs 0.882 (-7.4 pp);
+  cross-lingual has no >= 2 pp regression (R@10 +9.1 pp).
+
+Result: the dry-run C would be rejected against B on the overall R@10
+regression and the `procedencia` category regressions, in addition to failing
+the `as_of` hard gate; the alternative "+2 cases in a category without
+regression elsewhere" does not apply while a hard gate fails and
+`procedencia` regresses >= 2 pp. The dataset remains frozen with the red
+`as_of` gate; no acceptance is claimed.
 
 ### `-validate` evidence
 
@@ -225,6 +298,9 @@ openlore-evals: valid dataset internal/evals/datasets/v3/retrieval-core.jsonl: 1
 - **Negatives:** `expect_empty` and `out_of_corpus` are mutually exclusive and
   require empty `expected_ids`; ranking cases require non-empty `expected_ids`.
   `forbidden_ids` is always non-empty and resolves `seed.forbidden`.
+  `abstention_leaks` counts only `expect_empty` cases; `out_of_corpus` cases
+  are excluded from ranking and are not abstention-gated (they remain
+  included in leaks, latency and context).
 - **`as_of`:** valid nonzero RFC3339 timestamp, `target: memory` only.
 - **`forbid_refs`:** unique refs resolving to memory seeds in `seed.main`,
   disjoint from `expected_ids`.
