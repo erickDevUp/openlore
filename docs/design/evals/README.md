@@ -2,6 +2,8 @@
 
 **Gate de creación de evals:** toda decisión de creación de eval (nueva suite, caso, grader, regla de decisión o adopción de benchmark) pasa por Missy | AI Evals antes de implementarse o aceptarse.
 
+Contrato de evaluación y tabla canónica: [`contract.md`](contract.md) · [`canonical-table.md`](canonical-table.md) (documentos en inglés; este README sigue en español).
+
 - `evals.excalidraw` / `evals.png` — diagrama del flujo de evaluación.
 - `evals-overview.html` — resumen visual (se abre en cualquier navegador).
 
