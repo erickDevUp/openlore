@@ -1,0 +1,38 @@
+{
+  "dataset": "evals",
+  "version": "v3",
+  "runner": "openlore-evals",
+  "description": "own evals@v3 suite: retrieval-core, temporal, updates-lineage, isolation-scope and efficiency-context (180 cases, v2 schema + optional difficulty).",
+  "files": [
+    {
+      "set": "retrieval-core",
+      "path": "retrieval-core.jsonl",
+      "cases": 45,
+      "sha256": "6223e5b5c0c075cc35ba7a4c017e7e2c54b916fecd683e3625b44c73a1667558"
+    },
+    {
+      "set": "temporal",
+      "path": "temporal.jsonl",
+      "cases": 40,
+      "sha256": "06ba3ff99b26b7a9d128ba17214f019e1ed066287711fff22393172d4972cabe"
+    },
+    {
+      "set": "updates-lineage",
+      "path": "updates-lineage.jsonl",
+      "cases": 40,
+      "sha256": "9f70acb3b8be49b390ff47650177f22f814acc567457465da89230fdcb02736a"
+    },
+    {
+      "set": "isolation-scope",
+      "path": "isolation-scope.jsonl",
+      "cases": 35,
+      "sha256": "9741c051a01ad70c119b0e7f625636498f7093c66b91a9d9b46ac2506c4c9e7b"
+    },
+    {
+      "set": "efficiency-context",
+      "path": "efficiency-context.jsonl",
+      "cases": 20,
+      "sha256": "d2cb3662aac19955416d4a17a3b957b70b9219e27538c705292367e6bc6ac062"
+    }
+  ]
+}
