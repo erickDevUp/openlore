@@ -1,5 +1,7 @@
 # Evals V1 — retrieval-only
 
+**Gate de creación de evals:** toda decisión de creación de eval (nueva suite, caso, grader, regla de decisión o adopción de benchmark) pasa por Missy | AI Evals antes de implementarse o aceptarse.
+
 - `evals.excalidraw` / `evals.png` — diagrama del flujo de evaluación.
 - `evals-overview.html` — resumen visual (se abre en cualquier navegador).
 

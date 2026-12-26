@@ -130,6 +130,9 @@ then create/upload the GitHub release).
 
 ## Rules for agents
 
+- Eval creation decisions — new eval suites, cases, graders, decision rules or
+  benchmark adoption — must pass through Missy | AI Evals (owner of the eval
+  harness and quality gate) before implementation or acceptance.
 - Bench/eval harness code uses the Go standard library (plus `internal/evals`
   metrics); do not add third-party dependencies for measurement tooling.
 - Never commit raw/external benchmark datasets (e.g. LoCoMo), model/tokenizer
