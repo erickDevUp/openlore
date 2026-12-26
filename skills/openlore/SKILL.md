@@ -1,18 +1,18 @@
 ---
 name: openlore
-description: Protocolo para usar OpenLore vía MCP (memoria episódica, memorias derivadas, feedback y KB curada).
+description: Protocol for using OpenLore via MCP (episodic memory, derived memories, feedback and curated KB).
 ---
 
 # OpenLore
 
-OpenLore es un motor local-first (SQLite + FTS5; new banks default to hybrid
-retrieval with embeddings) para memoria episódica, memorias derivadas con
-procedencia y una base de conocimiento curada. Toda operación está aislada por
+OpenLore is a local-first engine (SQLite + FTS5; new banks default to hybrid
+retrieval with embeddings) for episodic memory, derived memories with
+provenance, and a curated knowledge base. Every operation is isolated per
 bank.
 
-## Conexión (MCP stdio)
+## Connection (MCP stdio)
 
-Configurar el cliente MCP para lanzar el binario local:
+Configure the MCP client to launch the local binary:
 
 ```json
 {
@@ -25,20 +25,22 @@ Configurar el cliente MCP para lanzar el binario local:
 }
 ```
 
-- `openlore mcp` habla JSON-RPC 2.0 por stdio (un objeto JSON por línea).
-- `OPENLORE_DB` elige el archivo SQLite (default `./openlore.db`); el servidor aplica migraciones al iniciar.
-- `OPENLORE_BANK` elige el bank por nombre o id (default `"default"`); se crea si no existe.
-- El bank lo resuelve el servidor desde el entorno, nunca desde los argumentos de la tool. No envíes `bank_id`: los datos de otro bank no son visibles ni sobrescribibles.
+- `openlore mcp` speaks JSON-RPC 2.0 over stdio (one JSON object per line).
+- `OPENLORE_DB` selects the SQLite file (default `./openlore.db`); the server applies migrations on startup.
+- `OPENLORE_BANK` selects the bank by name or id (default `"default"`); it is created if missing.
+- The bank is resolved by the server from the environment, never from tool arguments. Do not send `bank_id`: another bank's data is neither visible nor overwritable.
 - New banks default to hybrid retrieval (FTS5 + `ibm-granite/granite-embedding-97m-multilingual-r2`, fp32 `onnx/model.onnx`, dim 384). Existing/legacy banks keep their stored config; a bank with
   nil/absent embedding stays lexical-only until `openlore bank set-embedding`
   is run once. `openlore bank set-embedding --clear` is the explicit opt-out:
   lexical-only (no model). A lexical-only bank never loads the model.
-- Existing e5 banks (`intfloat/multilingual-e5-small`, dim 384) still load
-  unchanged because the guard matches model id and dim, but their stored
-  vectors are in e5 space while new queries embed in granite space, so
-  retrieval quality degrades. Re-embed with
-  `openlore bank set-embedding --db <path> --bank <name>` (uses the new
-  default) or opt out with `--clear`; no automatic migration or DB rewrite.
+- Existing e5 banks (`intfloat/multilingual-e5-small`, dim 384) keep loading
+  and querying with e5: the bank guard matches model id and dim and the
+  embedder is resolved from the bank's stored config, so their stored vectors
+  stay consistent (no e5-to-granite mismatch or retrieval degradation by
+  itself). To switch an existing bank to the new granite fp32 default, run
+  `openlore bank set-embedding --db <path> --bank <name>` without `--model`
+  (uses the new default and re-embeds); opt out to lexical-only with
+  `--clear`; there is no automatic migration or database rewrite.
 
 ## Hybrid retrieval and `bank set-embedding` (operator CLI)
 
@@ -109,26 +111,26 @@ openlore --version
   `kb import` (hybrid by default) -> `mcp`. See `docs/install.md` and
   `docs/cli.md`.
 
-## Herramientas V1 (8)
+## V1 tools (8)
 
-V1 no incluye extractor LLM, reranker, índice ANN, HTTP server ni herramientas fuera de esta lista. No prometas capacidades fuera de V1.
+V1 does not include an LLM extractor, reranker, ANN index, HTTP server, or tools outside this list. Do not promise capabilities outside V1.
 
-- `memory_get_context` (`query`, `tokens?`, `as_of?`): antes de responder algo que dependa de historial o preferencias; devuelve `{context, used_ids, lineage?}` con líneas `- <contenido> (fuente: <id>)`. Usa `retrieval.context_tokens` del bank (default 800); si envías `tokens`, sobreescribe el default y no tiene tope máximo (solo debe ser >0). Filtra vigencia/estado por defecto; `as_of` RFC3339 consulta validez histórica. `lineage` (cuando hay memorias) trae `sources` y `supersedes_chain` por memoria incluida.
-- `memory_search` (`query`, `tags?`, `limit?`, `as_of?`): búsqueda puntual de memorias y eventos por keywords relevantes; pasa 2-3 keywords distintivas en el idioma de las memorias (traduce la pregunta si hace falta), no la pregunta completa; los resultados pueden ser parciales y conviene volver a buscar con otras keywords si falta algo. Devuelve `{items}` con `id`, `kind` (`"memory"` o `"event"`, tipo de registro, NO el kind de la memoria), `memory_kind` (kind de la memoria o `null` para events), `content`, `sources` (procedencia `memory_sources` en memories; siempre `[]` en events) y `score` (higher-is-better: `-bm25` léxico o score RRF fusionado si el bank tiene embeddings). Por defecto solo memorias `active` vigentes ahora; `as_of` RFC3339 consulta validez histórica (superseded reemplazadas por entonces excluidas; retracted/expired siempre excluidas).
-- `memory_read` (`id`): devuelve un envelope plano discriminado `{record_type: "memory"|"event", ...objeto completo..., tags, sources, supersedes_chain}`. Si `record_type` es `memory`, incluye campos completos de la memoria, `tags`, `sources` con detalle del evento fuente y `supersedes_chain` (ancestros con sus fuentes); si es `event`, incluye campos completos del evento y `tags`. No filtra vigencia/estado: sirve para auditar memorias históricas. Úsalo para profundizar un resultado de `memory_search`.
-- `memory_remember` (`content`, `kind?`, `tags?`): guarda el hecho. Contenido crudo (mensajes, resultados) va sin `kind` (solo evento). Un hecho/decisión/preferencia relevante va con `kind` (por ejemplo `fact`, `decision`, `preference`, `episode`) para crear también la memoria derivada con procedencia.
-- `memory_record_feedback` (`target_type`, `target_id`, `rating`, `comment?`): registra confirmaciones o correcciones sobre una memoria/evento (`target_type` = `memory` o `event`).
-- `kb_search` (`query`, `tags?`, `limit?`): consulta la base de conocimiento curada; devuelve `{items}` de chunks con `document_id`, `source`, `title` (nullable), `heading_path` (nullable), `text`, `score`.
-- `kb_add` (`source`, `title?`, `content`, `tags?`): carga o reemplaza un documento de la KB (markdown por títulos, texto por párrafos).
-- `kb_remove` (`source` o `id`): elimina un documento de la KB; devuelve `{removed}`.
+- `memory_get_context` (`query`, `tokens?`, `as_of?`): before answering anything that depends on history or preferences; returns `{context, used_ids, lineage?}` with lines `- <content> (fuente: <id>)`. Uses the bank's `retrieval.context_tokens` (default 800); if you send `tokens`, it overrides the default and has no upper cap (it only needs to be >0). Filters validity/status by default; `as_of` RFC3339 queries historical validity. `lineage` (when there are memories) brings `sources` and `supersedes_chain` per included memory.
+- `memory_search` (`query`, `tags?`, `limit?`, `as_of?`): point lookup of memories and events by relevant keywords; pass 2-3 distinctive keywords in the language of the memories (translate the question if needed), not the full question; results can be partial and it is worth searching again with other keywords if something is missing. Returns `{items}` with `id`, `kind` (`"memory"` or `"event"`, record type, NOT the memory kind), `memory_kind` (memory kind or `null` for events), `content`, `sources` (provenance `memory_sources` in memories; always `[]` in events) and `score` (higher-is-better: lexical `-bm25` or fused RRF score if the bank has embeddings). By default only `active` memories valid now; `as_of` RFC3339 queries historical validity (superseded ones replaced by then excluded; retracted/expired always excluded).
+- `memory_read` (`id`): returns a flat discriminated envelope `{record_type: "memory"|"event", ...full object..., tags, sources, supersedes_chain}`. If `record_type` is `memory`, it includes the full memory fields, `tags`, `sources` with source event detail and `supersedes_chain` (ancestors with their sources); if it is `event`, it includes the full event fields and `tags`. Does not filter validity/status: useful to audit historical memories. Use it to drill into a `memory_search` result.
+- `memory_remember` (`content`, `kind?`, `tags?`): stores the fact. Raw content (messages, results) goes without `kind` (event only). A relevant fact/decision/preference goes with `kind` (for example `fact`, `decision`, `preference`, `episode`) to also create the derived memory with provenance.
+- `memory_record_feedback` (`target_type`, `target_id`, `rating`, `comment?`): records confirmations or corrections on a memory/event (`target_type` = `memory` or `event`).
+- `kb_search` (`query`, `tags?`, `limit?`): queries the curated knowledge base; returns `{items}` of chunks with `document_id`, `source`, `title` (nullable), `heading_path` (nullable), `text`, `score`.
+- `kb_add` (`source`, `title?`, `content`, `tags?`): loads or replaces a KB document (markdown by headings, text by paragraphs).
+- `kb_remove` (`source` or `id`): removes a KB document; returns `{removed}`.
 
-## Protocolo de uso
+## Usage protocol
 
-1. Antes de responder algo que dependa de historial o preferencias: `memory_get_context`.
-2. Para buscar un dato puntual: `memory_search` con 2-3 keywords distintivas en el idioma de las memorias (no la pregunta completa; los resultados pueden ser parciales, reintentá con otras keywords si falta algo); para ver tags/fuentes completas del resultado: `memory_read`.
-3. Para consultar conocimiento curado: `kb_search`.
-4. Después de un hecho, decisión o preferencia relevante: `memory_remember` con `kind`.
-5. Contenido crudo (mensajes, resultados de herramientas, notas) va con `memory_remember` sin `kind`.
-6. Si el usuario corrige o confirma algo: `memory_record_feedback` con el `target_id` correspondiente.
-7. No guardar secretos, credenciales ni tokens.
-8. Etiquetar con `tags` cuando ayude a filtrar (por proyecto, usuario o sesión), recordando que el bank ya aísla los datos.
+1. Before answering anything that depends on history or preferences: `memory_get_context`.
+2. To look up a point fact: `memory_search` with 2-3 distinctive keywords in the language of the memories (not the full question; results can be partial, retry with other keywords if something is missing); to see full tags/sources of a result: `memory_read`.
+3. To query curated knowledge: `kb_search`.
+4. After a relevant fact, decision or preference: `memory_remember` with `kind`.
+5. Raw content (messages, tool results, notes) goes with `memory_remember` without `kind`.
+6. If the user corrects or confirms something: `memory_record_feedback` with the matching `target_id`.
+7. Do not store secrets, credentials or tokens.
+8. Tag with `tags` when it helps filtering (by project, user or session), remembering that the bank already isolates data.
