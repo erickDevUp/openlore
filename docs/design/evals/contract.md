@@ -15,10 +15,11 @@ benchmark adoptions tracked in `docs/design/evals/canonical-table.md`.
 - Every reported number must come from a committed report produced by a
   committed runner. No hand-edited figures.
 
-## Anti-humo admission checklist (blocking)
+## Anti-inflation (anti-humo) admission checklist (blocking)
 
-Every suite or benchmark enters the canonical table only if it satisfies all
-eight items:
+"Humo" is smoke: a result that looks impressive but has no verifiable
+evidence behind it. Every suite or benchmark enters the canonical table only
+if it satisfies all eight items:
 
 1. **Pre-registered decision rule** — metric, delta (MDE) and absolute gate are
    committed *before* the first measured run.
@@ -72,7 +73,15 @@ Only `enter` suites/benchmarks get a canonical-table row.
 
 ## Report layout and canonical table
 
-- Per-benchmark reports live in `internal/evals/reports/<benchmark>/`.
+- Own eval suites and new admitted benchmark canonical runs live in
+  `internal/evals/reports/<benchmark>/` (with `HISTORY.md`).
+- Existing external benchmark folders keep their historical location
+  (`internal/bench/locomo/reports/`, `internal/bench/longmemeval/reports/`)
+  and are not moved; the LoCoMo anchor report stays where it is.
+- Audition evidence may be committed under the benchmark adapter folder
+  (`internal/bench/<name>/reports/`) before admission, with the verdict in
+  `docs/design/evals/auditions/<name>.md`; once `enter`, canonical runs go to
+  `internal/evals/reports/<benchmark>/`.
 - Reports are immutable: `<run-id>.json` and `<run-id>.md`, where
   `run-id = <suite>@<version>-<YYYYMMDDThhmmZ>-<sha7>`. Every run writes a new
   file; a committed report is never edited or overwritten. A correction is a
@@ -85,8 +94,17 @@ Only `enter` suites/benchmarks get a canonical-table row.
 - `docs/design/evals/canonical-table.md` holds the single canonical table for
   all admitted (`enter`) suites/benchmarks.
 - Existing reports (`internal/evals/reports/v1-baseline.*`,
-  `v1.1-baseline.*`, `v2-*`) and LoCoMo reports are a historical archive: do
-  not move or edit them; historical metadata paths stay as generated.
+  `v1.1-baseline.*`) and the LoCoMo/LongMemEval reports are a historical
+  archive: do not move or edit them; historical metadata paths stay as
+  generated. The `v2-*` evals dataset and reports are added by the evals-v2
+  infrastructure PR (PR #7, branch `erickdevup/evals-v2`) and are not present
+  on main until that PR lands.
+- **Fixed-anchor exemption:** the LoCoMo v2 + granite fp32 anchor is the
+  owner-agreed fixed market-comparison base row. It is grandfathered/exempt
+  from the `enter` audition and admission checklist requirements because it
+  predates this contract (no `enter` audition, no pre-registered rule, no
+  2-run noise floor, no HISTORY row). Any new anchor re-run follows the normal
+  rules (new report + HISTORY).
 
 ## Mandatory metrics in every report
 
@@ -135,8 +153,12 @@ Per approved D1/D2:
 - Reject if any hard gate fails or any category regresses >= 2 pp.
 - Headroom target at freeze: system C overall between 0.70 and 0.90, and no
   B/C category >= 0.97.
-- `v1`, `v1.1` and `v2` remain frozen archives. `v2` is saturated (B R@10
-  .943 vs C 1.000) and is not a current gate.
+- `v1`, `v1.1` and `v2` remain frozen archives. The `v2` dataset and reports
+  are added by the evals-v2 infrastructure PR (PR #7, branch
+  `erickdevup/evals-v2`) and are not present on main until that PR lands;
+  `v2` is saturated per that PR's
+  `internal/evals/reports/v2-baseline.md` (B R@10 .943 vs C 1.000) and is not
+  a current gate.
 
 ### `evals@v3` report — required sections
 
@@ -177,8 +199,11 @@ Nothing in this section runs until 118/119/120/121 finish. Hook point/order:
 
 Three independent sub-experiments, each with a pre-registered rule. Same base
 commit, same embedder (granite fp32) and same config for every variant;
-2 repeats per variant. Datasets: LoCoMo v2 + granite fp32 (fixed anchor,
-commit `3e63250`) + admitted new benchmarks (`enter`) + `evals@v3`.
+2 repeats per variant. Datasets: LoCoMo v2 + granite fp32 (fixed anchor;
+report committed in `9604023`, generated `2026-12-25T01:48:40Z`, openlore
+`dev`, binary sha256 `c85f134bb9b138d053a0746a4bea6ddb22923110994c37e4d7354f537bc7e1ff`;
+`3e63250` is the queued re-run base commit, not the anchor report commit) +
+admitted new benchmarks (`enter`) + `evals@v3`.
 `gate-only` suites are diagnostic only. Trigger for 122: admitted new
 benchmarks (`enter`) exist in the canonical table.
 
@@ -246,4 +271,7 @@ Deviation notes accepted with the design:
 - pre-freeze headroom check;
 - MemoryAgentBench split into LME(S*) (`gate-only`) vs FactConsolidation
   SH/MH 6k/32k (`enter` candidate);
-- explicit `Protocol` and `Embedder` columns in the canonical table.
+- explicit `Protocol` and `Embedder` columns in the canonical table;
+- the pre-contract LoCoMo v2 + granite fp32 anchor is exempt from the `enter`
+  audition and checklist requirements as the fixed base row (see fixed-anchor
+  exemption above).

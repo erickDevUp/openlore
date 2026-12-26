@@ -142,8 +142,14 @@ then create/upload the GitHub release).
 - Committed reports/articles are immutable: never overwrite or hand-edit past
   bytes. A new run writes new files (e.g. a new versioned/dated name) and is
   recorded with a dated entry; historical metadata paths stay as generated.
-- Add new eval artifacts under `internal/evals/{datasets,reports}` and new
-  bench artifacts under `internal/bench/locomo/{reports,articles}`.
+- Eval/bench artifact layout (see `docs/design/evals/contract.md`): own eval
+  suites and admitted benchmark canonical runs go under
+  `internal/evals/reports/<benchmark>/` (+ `HISTORY.md`); existing external
+  benchmarks keep their historical folders
+  (`internal/bench/locomo/{reports,articles}`, `internal/bench/longmemeval/reports/`)
+  and are not moved; pre-admission audition evidence may live under
+  `internal/bench/<name>/reports/` with the verdict in
+  `docs/design/evals/auditions/<name>.md`.
 - MCP contract source of truth: `internal/mcp/tools.go`, mirrored for agents
   by `skills/openlore/SKILL.md`. Change both together when tools change.
 - Do not touch owner-side `docs/brand/` (or `site/`, if present) unless asked.

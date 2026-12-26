@@ -37,7 +37,11 @@ admission checklist: [`contract.md`](contract.md). Audition verdicts live in
 - **cost** — retrieval-only runs are US$0; runs involving an LLM report model,
   price, total and run-id.
 - **Only `enter` suites/benchmarks get a row**; `gate-only` stays as a gate or
-  diagnostic, `discard` stays only in its audition document.
+  diagnostic, `discard` stays only in its audition document. **Fixed-anchor
+  exemption:** the LoCoMo v2 + granite fp32 anchor is the owner-agreed fixed
+  market-comparison base row, grandfathered/exempt from the `enter` audition
+  and checklist requirements because it predates the contract; any new anchor
+  re-run follows the normal rules (new report + HISTORY).
 - **Reports are immutable**: each run writes a new
   `internal/evals/reports/<benchmark>/<run-id>.{json,md}` file;
   `HISTORY.md` is append-only with the **newest row at the bottom**.
