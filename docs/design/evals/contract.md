@@ -1,6 +1,7 @@
 # OpenLore evaluation contract
 
-Status: approved by the owner (Missy | AI Evals, decisions D1–D7, 2026-12-26).
+Status: contract approved by Missy | AI Evals (this PR); owner decisions D1–D7
+recorded 2026-12-26.
 Applies to retrieval-only eval suites under `internal/evals/` and external
 benchmark adoptions tracked in `docs/design/evals/canonical-table.md`.
 
@@ -36,12 +37,12 @@ eight items:
    writes a new immutable report, appends one HISTORY row and fills one cell in
    the canonical table.
 8. **Fixed legend** — states clearly whether the protocol is `official` or a
-   `retrieval-only adapted` variant, and which embedder was used.
+   `retrieval-only (adapted)` variant, and which embedder was used.
 
 ### Headroom check before freezing (pre-freeze)
 
-On the dry run before freezing a suite, no reference system may saturate any
-category: Recall@10 or MRR must stay below 0.97 in every category. If a
+On the dry run before freezing a suite, no B or C reference system may saturate
+any category: Recall@10 or MRR must stay below 0.97 in every category. If a
 reference system saturates a category, add hard cases before freezing. Never
 tune a case after measuring to improve a number.
 
@@ -79,7 +80,8 @@ Only `enter` suites/benchmarks get a canonical-table row.
 - `HISTORY.md` in each folder is append-only, **newest row at the bottom**
   (read it bottom-up). Columns: date, run-id, engine commit, agent, embedder,
   headline metrics, speed, tokens/query, cost, verdict against the
-  pre-registered rule, report file.
+  pre-registered rule, report file. Speed ingest rate unit is per suite:
+  turns/s in LoCoMo, records or seeds/s in own evals.
 - `docs/design/evals/canonical-table.md` holds the single canonical table for
   all admitted (`enter`) suites/benchmarks.
 - Existing reports (`internal/evals/reports/v1-baseline.*`,
@@ -90,7 +92,8 @@ Only `enter` suites/benchmarks get a canonical-table row.
 
 - **Quality**: Recall@1/3/10, MRR, nDCG@10, and gates (leaks=0, abstention,
   `as_of`, lineage).
-- **Speed**: search p50/p95, total runtime, ingest turns/s, peak process RSS.
+- **Speed**: search p50/p95, total runtime, ingest rate (turns/s in LoCoMo;
+  records or seeds/s in own evals), peak process RSS.
 - **Tokens returned per query**: mean / p50 / p95, estimated as `chars/4`
   (documented in the legend).
 - **Monetary cost**: US$0 in retrieval-only runs. When an LLM is involved,
@@ -134,6 +137,36 @@ Per approved D1/D2:
   B/C category >= 0.97.
 - `v1`, `v1.1` and `v2` remain frozen archives. `v2` is saturated (B R@10
   .943 vs C 1.000) and is not a current gate.
+
+### `evals@v3` report — required sections
+
+Missy requires these sections to accept the `evals@v3` report:
+
+- **Dataset**: `dataset@version`, manifest sha256 and per-file sha256.
+- **Engine**: engine commit.
+- **Embedder**: model id, dim and the actual `onnx` file reported by the runner.
+- **Config**: `top_k=10`, `context_tokens=800`.
+- **Systems**: A / B / C.
+- **Tables**: overall, by set, by category, by language, cross-lingual.
+- **Gates**: leaks, `as_of`, lineage, abstention, scope.
+- **Speed**: search p50/p95, total runtime, ingest t/s, peak RSS (runner process
+  `VmHWM`).
+- **Tokens/query**: mean / p50 / p95 (`chars/4`).
+- **Noise@10** and **cost**: US$0.
+- **Determinism**: 2 runs with exact diff of rankings, ids, leaks and gates
+  (never latencies) + MDE / noise floor.
+
+`-repeat 2` is mandatory for the v3 baseline/gate run. The manifest uses
+`dataset: "evals"` and `version: "v3"` so the run-id is
+`evals@v3-<YYYYMMDDThhmmZ>-<sha7>`.
+
+Report legend must declare both rules:
+
+- In `evals@v3`, `expected_fail` is NOT used to hang a case off gate; all 180
+  cases follow the normal rule. If one ever appeared it is a documented
+  non-gate gap and does not count as a negative.
+- `as_of` accuracy counts only cases with non-empty `expected_ids`
+  (`expect_empty` cases with `as_of` are covered by abstention).
 
 ## Queued experiments (items 122 and 123 — not executed)
 
@@ -213,4 +246,4 @@ Deviation notes accepted with the design:
 - pre-freeze headroom check;
 - MemoryAgentBench split into LME(S*) (`gate-only`) vs FactConsolidation
   SH/MH 6k/32k (`enter` candidate);
-- explicit `protocolo` and `embedder` columns in the canonical table.
+- explicit `Protocol` and `Embedder` columns in the canonical table.
