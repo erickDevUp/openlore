@@ -4,6 +4,10 @@ This directory contains the reproducible OpenLore V1 retrieval benchmark: the
 versioned datasets, the adapted Beauty knowledge corpus, the Go eval runner
 (`cmd/openlore-evals` + `internal/evals`) and the committed baseline reports.
 
+**Eval creation gate:** every eval creation decision — a new eval suite, case,
+grader, decision rule or benchmark adoption — must pass through Missy | AI Evals
+(owner of the eval harness and quality gate) before implementation or acceptance.
+
 V1 measures **retrieval only** using the real engine feature/service contracts
 (`memory.Search`, `knowledge.SearchKB`). There is no LLM judge, reranker or HTTP
 server in the loop.

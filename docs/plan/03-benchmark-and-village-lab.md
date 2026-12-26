@@ -1,5 +1,7 @@
 # Benchmark inicial y aldea de agentes
 
+> **Gate:** toda decisión de creación de evals (suite, caso, grader, regla de decisión o adopción de benchmark) pasa por Missy | AI Evals antes de implementarse o aceptarse.
+
 ## 1. Por qué medir desde el principio
 
 El benchmark inicial debe responder preguntas concretas:
