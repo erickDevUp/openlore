@@ -473,10 +473,10 @@ func RenderMarkdown(report *Report) string {
 
 	b.WriteString("## Notes\n\n")
 	fmt.Fprintf(&b, "- %s\n", Caveat)
-	b.WriteString("- One fresh isolated temp SQLite DB/bank per suite per repeat, driven through the installed/built openlore binary as an MCP stdio black box (`openlore mcp --db <tmp> --bank default`); the DB dir is removed after each suite.\n")
+	b.WriteString("- One fresh isolated temp SQLite DB/bank per repeat (shared by the single-turn and session suites, which run sequentially against the same store), driven through the installed/built openlore binary as an MCP stdio black box (`openlore mcp --db <tmp> --bank default`); the DB dir is removed after each repeat.\n")
 	b.WriteString("- Dataset files are never committed; they are SHA-256 verified on load against the pinned vendor commit.\n")
 	b.WriteString("- Pinned facts and open questions are not scored as separate tiers in this retrieval-only adaptation; all 35 beliefs are seeded and the `relevantBeliefs` expectation is the retrieval target, with pinned-fact IDs excluded from relevant results like the vendor BaseAdapter. Superseded/resolved beliefs are not filtered by the MCP adapter, so they are observed as leakage when they surface.\n")
-	b.WriteString("- This is retrieval-only with no LLM answerer or judge; latency is `memory_search` wall time per case in milliseconds (nearest-rank p50/p95), host and load dependent.\n")
+	b.WriteString("- This is retrieval-only with no LLM answerer or judge; latency is `memory_search` wall time per case in milliseconds (nearest-rank p50/p95; skipped queries where the query is whitespace or `maxBeliefs=0` are included as 0 ms samples), host and load dependent.\n")
 	return b.String()
 }
 
