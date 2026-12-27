@@ -529,8 +529,8 @@ func runProbe(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "recall-eval probe: %v\n", err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "recall-eval probe: %.2f msg/s; projected funes-memory %.2f min/repeat (cap %.0f min, exceeds=%v); reports %s and %s\n",
-		report.IngestPerSecond, report.ProjectedFullSetMinutes, report.CapMinutesPerRepeat, report.ExceedsCap, jsonPath, mdPath)
+	fmt.Fprintf(stdout, "recall-eval probe: %.2f msg/s; projected %s %.2f min/repeat (cap %.0f min, exceeds=%v); reports %s and %s\n",
+		report.IngestPerSecond, report.Set, report.ProjectedFullSetMinutes, report.CapMinutesPerRepeat, report.ExceedsCap, jsonPath, mdPath)
 	return 0
 }
 
