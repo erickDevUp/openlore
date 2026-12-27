@@ -19,10 +19,17 @@ Pinned to commit `1925e924c36e632283ea91f2212157829f4e0e45`:
 The dialog file embeds the `supportive_memory` annotations (identical to
 `data/supportive_memory.json` in the pinned repo) and the full LoCoMo10
 conversations/QA; the multimem file provides the 1,069 composed clusters.
-License: no `LICENSE` file in the pinned repo; underlying conversations/QA come
-from `snap-research/locomo` under CC BY-NC 4.0; cite both papers. Download to a
-cache outside the repo; the harness verifies both SHA-256 values and fails on
-any mismatch.
+License and attribution: no `LICENSE` file exists in `MiuLab/LoCoMo-Conv` @
+`1925e924`; the owner must confirm use of this unlicensed derivative. The
+underlying conversations and QA annotations come from LoCoMo (Maharana et al.,
+2024, "Evaluating Very Long-Term Conversational Memory of LLM Agents") under
+CC BY-NC 4.0 (https://creativecommons.org/licenses/by-nc/4.0/); cite both
+papers. Download to the ignored cache outside the repo:
+`$XDG_CACHE_HOME/openlore-bench/locomoconv/` (with
+`XDG_CACHE_HOME=${XDG_CACHE_HOME:-$HOME/.cache}`; on this host
+`XDG_CACHE_HOME=/tmp/opencode`, so this resolves to
+`/tmp/opencode/openlore-bench/locomoconv/`). The harness verifies both SHA-256
+values and fails on any mismatch.
 
 ## Adapter mapping
 
@@ -50,6 +57,38 @@ any mismatch.
 - **Resource measurements:** `memory_search` latency nearest-rank p50/p95,
   ingest turns/s, peak server RSS (VmHWM), per-conversation temp-dir disk bytes,
   total wall runtime; cost is $0 (retrieval-only).
+- **Tokens returned per query:** estimated as `chars/4`
+  (`ceil(total returned runes / 4)`) over the contents of the top-10 returned
+  `memory_search` items; reported mean / p50 / p95 overall and per style.
+- **Gates:** leaks, abstention, `as_of`, and lineage are explicitly `n/a` with
+  reasons in every report (this is a retrieval-only conversation adaptation
+  with one fresh DB per conversation, no abstention cases, no `as_of` queries,
+  and no derived/superseded memories).
+
+## Legend and shared-bank semantics
+
+- **Protocol:** `retrieval-only (adapted)`.
+- **Embedder:** `main-hybrid` uses `ibm-granite/granite-embedding-97m-multilingual-r2`
+  fp32 `onnx/model.onnx` (hybrid FTS5+RRF); `lexical-only` uses no embedder
+  (no embedding model loaded); `broken-retrieval-disabled` uses the same
+  granite fp32 hybrid bank with retrieval disabled in a scratch D5-patched
+  build (never committed).
+- **Shared bank semantics:** one local shared bank for all agents: no per-agent
+  ACLs, keys or private scopes; isolation is enforced at bank level
+  (separate/forbidden bank) and by record tags `agent`/`session`/`project`;
+  every agent may read and write everything in the shared bank.
+- **Gates:** `leaks=n/a` (no cross-bank leak scenario: each conversation runs
+  in an isolated fresh temp SQLite DB with one bank; `leaks=0` is not measured
+  by a cross-bank test); `abstention=n/a` (LoCoMo-Conv queries all expect gold
+  evidence; there are no unanswerable/abstention cases — empty-evidence rows
+  are excluded queries, not abstention tests); `as_of=n/a` (no `as_of`/time
+  filter query in LoCoMo-Conv; the adapter never passes `as_of`);
+  `lineage=n/a` (no derived or superseded memories are created; only
+  `kind=turn` turns are remembered, so there is no lineage/supersession
+  expectation).
+- **Tokens/query:** `Tokens returned per query estimated as chars/4
+  (ceil(total returned runes / 4)) over the contents of the top-10 returned
+  memory_search results; reported mean / p50 / p95.`
 
 ## Build and test
 
@@ -61,41 +100,52 @@ CGO_ENABLED=0 GOMAXPROCS=2 GOPROXY=off go test -count=1 ./...
 
 ## Run
 
+Reports are immutable and use contract run-id names:
+`<suite>@<version>-<YYYYMMDDThhmmZ>-<sha7>`. The harness refuses to overwrite
+an existing report; every run writes a new `<run-id>.json` and `<run-id>.md`
+under `internal/bench/locomoconv/reports/` by default. Use
+`--out-json`/`--out-md` only to write new files elsewhere.
+
 ```sh
 # Dataset cache outside the repo (never committed).
-mkdir -p /tmp/opencode/openlore-bench/locomoconv
-curl -L -o /tmp/opencode/openlore-bench/locomoconv/locomo10_dialog.json \
+XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
+DATA_DIR="$XDG_CACHE_HOME/openlore-bench/locomoconv"
+mkdir -p "$DATA_DIR"
+curl -L -o "$DATA_DIR/locomo10_dialog.json" \
   https://raw.githubusercontent.com/MiuLab/LoCoMo-Conv/1925e924c36e632283ea91f2212157829f4e0e45/data/locomo10_dialog.json
-curl -L -o /tmp/opencode/openlore-bench/locomoconv/locomo10_multimem_full.json \
+curl -L -o "$DATA_DIR/locomo10_multimem_full.json" \
   https://raw.githubusercontent.com/MiuLab/LoCoMo-Conv/1925e924c36e632283ea91f2212157829f4e0e45/data/locomo10_multimem_full.json
 
 # Build openlore under test.
 CGO_ENABLED=0 go build -o /tmp/opencode/locomoconv-bin/openlore ./cmd/openlore
 
 # Main hybrid (granite fp32) and lexical-only systems, 2 repeats each.
+SHA7="$(git rev-parse --short=7 HEAD)"
+STAMP="$(date -u +%Y%m%dT%H%MZ)"
+RUN_ID_MAIN="locomoconv-main@v1-${STAMP}-${SHA7}"
+RUN_ID_LEXICAL="locomoconv-lexical@v1-${STAMP}-${SHA7}"
+
 OPENLORE_MODEL_CACHE=/tmp/opencode/openlore-models TMPDIR=/tmp/opencode \
   go run ./internal/bench/locomoconv/cmd/openlore-locomoconv \
   --openlore /tmp/opencode/locomoconv-bin/openlore \
-  --dataset /tmp/opencode/openlore-bench/locomoconv/locomo10_dialog.json \
-  --multimem /tmp/opencode/openlore-bench/locomoconv/locomo10_multimem_full.json \
+  --dataset "$DATA_DIR/locomo10_dialog.json" \
+  --multimem "$DATA_DIR/locomo10_multimem_full.json" \
   --tokenizer /tmp/opencode/qwen3-tokenizer/tokenizer.json \
   --model ibm-granite/granite-embedding-97m-multilingual-r2 \
   --work-dir /tmp/opencode/locomoconv/work \
   --repeats 2 \
   --system main-hybrid \
-  --out-json internal/bench/locomoconv/reports/locomoconv-main.json \
-  --out-md internal/bench/locomoconv/reports/locomoconv-main.md
+  --run-id "$RUN_ID_MAIN"
 
 OPENLORE_MODEL_CACHE=/tmp/opencode/openlore-models TMPDIR=/tmp/opencode \
   go run ./internal/bench/locomoconv/cmd/openlore-locomoconv \
   --openlore /tmp/opencode/locomoconv-bin/openlore \
-  --dataset /tmp/opencode/openlore-bench/locomoconv/locomo10_dialog.json \
-  --multimem /tmp/opencode/openlore-bench/locomoconv/locomo10_multimem_full.json \
+  --dataset "$DATA_DIR/locomo10_dialog.json" \
+  --multimem "$DATA_DIR/locomo10_multimem_full.json" \
   --tokenizer /tmp/opencode/qwen3-tokenizer/tokenizer.json \
   --lexical-only --system lexical-only \
   --work-dir /tmp/opencode/locomoconv/work --repeats 2 \
-  --out-json internal/bench/locomoconv/reports/locomoconv-lexical.json \
-  --out-md internal/bench/locomoconv/reports/locomoconv-lexical.md
+  --run-id "$RUN_ID_LEXICAL"
 ```
 
 The broken control is the same harness pointed at a scratch build of the same
@@ -107,7 +157,8 @@ the exact patch and command.
 - `--openlore <path>`: binary path or PATH name (default `openlore`).
 - `--dataset <path>`, `--multimem <path>`: pinned dataset paths (required).
 - `--tokenizer <path>`: Qwen3-0.6B `tokenizer.json` (required).
-- `--out-json <path>`, `--out-md <path>`: report paths.
+- `--run-id <id>`: immutable report run-id `<suite>@<version>-<YYYYMMDDThhmmZ>-<sha7>` (required).
+- `--out-json <path>`, `--out-md <path>`: optional new report paths (default `<reports-dir>/<run-id>.{json,md}`).
 - `--work-dir <dir>`: base dir for per-conversation temp DBs.
 - `--model <id>`, `--model-file <path>`: registered embedder and ONNX candidate.
 - `--lexical-only`: clear each fresh bank embedding config before ingest/search.

@@ -33,7 +33,7 @@ const (
 	// MultimemSHA256 is the pinned SHA-256 of locomo10_multimem_full.json.
 	MultimemSHA256 = "4e9f1771d7a916fa7f55fb56fc4aeae6e2f4afc196de22ff5170f147f3531e95"
 	// LicenseNote records the upstream attribution/license situation.
-	LicenseNote = "no LICENSE file in MiuLab/LoCoMo-Conv @ 1925e924; underlying conversations/QA from snap-research/locomo under CC BY-NC 4.0; cite both papers; dataset never committed"
+	LicenseNote = "no LICENSE file in MiuLab/LoCoMo-Conv @ 1925e924 (owner should confirm use of this unlicensed derivative); underlying conversations/QA from snap-research/locomo (Maharana et al., 2024, LoCoMo) under CC BY-NC 4.0 https://creativecommons.org/licenses/by-nc/4.0/; cite both papers; dataset never committed"
 )
 
 // Style names, in report order.

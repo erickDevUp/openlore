@@ -27,9 +27,15 @@ const (
 	RetrievalModeHybrid      = "hybrid"
 	RetrievalModeLexicalOnly = "lexical-only"
 	// LexicalOnlyNote documents the lexical-only system configuration.
-	LexicalOnlyNote = "preliminary lexical-only mode: no embedding model loaded; each fresh conversation bank cleared with 'openlore bank set-embedding --db <tmp> --bank default --clear' before ingest/search"
+	LexicalOnlyNote = "lexical-only mode: no embedding model loaded; each fresh conversation bank cleared with 'openlore bank set-embedding --db <tmp> --bank default --clear' before ingest/search"
 	// CostNote documents the retrieval-only cost.
 	CostNote = "USD 0 (retrieval-only; local embeddings; no LLM answerer or judge)"
+	// LegendProtocol is the fixed contract protocol label for this adaptation.
+	LegendProtocol = "retrieval-only (adapted)"
+	// SharedBankLegend declares the contract shared-bank semantics.
+	SharedBankLegend = "one local shared bank for all agents: no per-agent ACLs, keys or private scopes; isolation is enforced at bank level (separate/forbidden bank) and by record tags agent/session/project; every agent may read and write everything in the shared bank"
+	// TokensPerQueryLegend documents the mandatory tokens/query estimate.
+	TokensPerQueryLegend = "Tokens returned per query estimated as chars/4 (ceil(total returned runes / 4)) over the contents of the top-10 returned memory_search results; reported mean / p50 / p95."
 )
 
 // Config configures one LoCoMo-Conv audition run.
@@ -45,6 +51,7 @@ type Config struct {
 	SystemName     string
 	SystemNote     string
 	Repeats        int
+	RunID          string
 	DialogSHA256   string
 	MultimemSHA256 string
 	Now            func() time.Time
@@ -57,6 +64,7 @@ type queryOutcome struct {
 	Score            evals.RankingScore
 	Complete         locomo.CompleteEvidenceResult
 	LatencyMs        float64
+	TokensReturned   int
 	UnresolvedTokens int
 }
 
@@ -128,6 +136,12 @@ func Run(cfg Config) (*Report, error) {
 	}
 	if strings.TrimSpace(cfg.TokenizerPath) == "" {
 		return nil, fmt.Errorf("locomoconv: --tokenizer is required (Qwen3-0.6B tokenizer.json outside the repo)")
+	}
+	if strings.TrimSpace(cfg.RunID) == "" {
+		return nil, fmt.Errorf("locomoconv: --run-id is required (<suite>@<version>-<YYYYMMDDThhmmZ>-<sha7>)")
+	}
+	if err := ValidateRunID(cfg.RunID); err != nil {
+		return nil, err
 	}
 	expectedDialogSHA := cfg.DialogSHA256
 	if expectedDialogSHA == "" {
@@ -268,9 +282,18 @@ func Run(cfg Config) (*Report, error) {
 		totalRuntime += run.Resources.RuntimeSeconds
 	}
 
+	legend := LegendMeta{
+		Protocol:       LegendProtocol,
+		Embedder:       legendEmbedder(cfg, modelMeta, systemName),
+		TokensPerQuery: TokensPerQueryLegend,
+		SharedBank:     SharedBankLegend,
+	}
 	report.Metadata = Metadata{
 		GeneratedAt:          now().UTC().Format(time.RFC3339),
+		RunID:                cfg.RunID,
 		System:               systemName,
+		Legend:               legend,
+		Gates:                benchmarkGates(),
 		LexicalOnly:          cfg.LexicalOnly,
 		RetrievalNote:        retrievalNote,
 		OpenLoreVersion:      version,
@@ -401,6 +424,15 @@ func runConversation(conv Conversation, queries []Query, binary, workDir, presee
 			return res, fmt.Errorf("locomoconv: conversation %s: query %s/%s: %w", conv.SampleID, q.Style, q.QueryID, err)
 		}
 		outcome.LatencyMs = float64(time.Since(start).Microseconds()) / 1000.0
+		topReturned := searchOut.Items
+		if len(topReturned) > TopK {
+			topReturned = topReturned[:TopK]
+		}
+		topTexts := make([]string, 0, len(topReturned))
+		for _, item := range topReturned {
+			topTexts = append(topTexts, item.Content)
+		}
+		outcome.TokensReturned = evals.ContextTokens(topTexts)
 
 		returned := make([][]string, 0, len(searchOut.Items))
 		contents := make([]string, 0, len(searchOut.Items))
@@ -515,6 +547,7 @@ func aggregateStyle(outcomes []queryOutcome) StyleMetrics {
 	var (
 		scores    []evals.RankingScore
 		latencies []float64
+		tokens    []float64
 		five      int
 		short     int
 		long      int
@@ -525,6 +558,7 @@ func aggregateStyle(outcomes []queryOutcome) StyleMetrics {
 		}
 		scores = append(scores, o.Score)
 		latencies = append(latencies, o.LatencyMs)
+		tokens = append(tokens, float64(o.TokensReturned))
 		if o.Complete.Five {
 			five++
 		}
@@ -569,7 +603,23 @@ func aggregateStyle(outcomes []queryOutcome) StyleMetrics {
 		RankingScore:     ranking,
 		CompleteEvidence: complete,
 		Latency:          computeLatency(latencies),
+		TokensPerQuery:   computeTokenStats(tokens),
 	}
+}
+
+func computeTokenStats(values []float64) TokenStats {
+	stats := TokenStats{Queries: len(values)}
+	if len(values) == 0 {
+		return stats
+	}
+	var sum float64
+	for _, v := range values {
+		sum += v
+	}
+	stats.Mean = sum / float64(len(values))
+	stats.P50 = evals.PercentileNearestRank(values, 50)
+	stats.P95 = evals.PercentileNearestRank(values, 95)
+	return stats
 }
 
 func aggregateRanking(scores []questionScore) RankingMetrics {
@@ -671,7 +721,7 @@ func metricsRangeFromStyles(styles []StyleMetrics) MetricsRange {
 		return out
 	}
 	out.Questions = styles[len(styles)-1].Questions
-	var r1, r3, r10, mrr, ndcg, five, short, long, p50, p95 []float64
+	var r1, r3, r10, mrr, ndcg, five, short, long, p50, p95, tokMean, tokP50, tokP95 []float64
 	for _, s := range styles {
 		r1 = append(r1, s.RecallAt1)
 		r3 = append(r3, s.RecallAt3)
@@ -683,6 +733,9 @@ func metricsRangeFromStyles(styles []StyleMetrics) MetricsRange {
 		long = append(long, s.CompleteEvidence.LongPercent)
 		p50 = append(p50, s.Latency.P50Ms)
 		p95 = append(p95, s.Latency.P95Ms)
+		tokMean = append(tokMean, s.TokensPerQuery.Mean)
+		tokP50 = append(tokP50, s.TokensPerQuery.P50)
+		tokP95 = append(tokP95, s.TokensPerQuery.P95)
 	}
 	out.RecallAt1 = metricRange(r1)
 	out.RecallAt3 = metricRange(r3)
@@ -694,6 +747,9 @@ func metricsRangeFromStyles(styles []StyleMetrics) MetricsRange {
 	out.Long = metricRange(long)
 	out.LatencyP50 = metricRange(p50)
 	out.LatencyP95 = metricRange(p95)
+	out.TokensMean = metricRange(tokMean)
+	out.TokensP50 = metricRange(tokP50)
+	out.TokensP95 = metricRange(tokP95)
 	return out
 }
 
@@ -795,4 +851,43 @@ func fileSHA256(path string) (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(hash.Sum(nil)), nil
+}
+
+func legendEmbedder(cfg Config, modelMeta ModelMeta, systemName string) string {
+	if cfg.LexicalOnly {
+		return "none (lexical-only; no embedding model loaded)"
+	}
+	parts := []string{modelMeta.Name}
+	if modelMeta.Precision != "" {
+		parts = append(parts, modelMeta.Precision)
+	}
+	if modelMeta.ONNXFile != "" {
+		parts = append(parts, modelMeta.ONNXFile)
+	}
+	desc := strings.Join(parts, " ") + " (hybrid FTS5+RRF)"
+	if systemName == "broken-retrieval-disabled" {
+		desc += "; retrieval disabled in scratch build (D5)"
+	}
+	return desc
+}
+
+func benchmarkGates() GatesMeta {
+	return GatesMeta{
+		Leaks: GateMeta{
+			Status: "n/a",
+			Reason: "no cross-bank leak scenario: each conversation runs in an isolated fresh temp SQLite DB with one bank; leaks=0 is not measured by a cross-bank test",
+		},
+		Abstention: GateMeta{
+			Status: "n/a",
+			Reason: "LoCoMo-Conv queries all expect gold evidence; there are no unanswerable/abstention cases (empty-evidence rows are excluded queries, not abstention tests)",
+		},
+		AsOf: GateMeta{
+			Status: "n/a",
+			Reason: "no as_of/time-filter query in LoCoMo-Conv; the adapter never passes as_of",
+		},
+		Lineage: GateMeta{
+			Status: "n/a",
+			Reason: "no derived or superseded memories are created; only kind=turn turns are remembered, so there is no lineage/supersession expectation",
+		},
+	}
 }
