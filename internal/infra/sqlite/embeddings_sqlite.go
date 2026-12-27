@@ -108,8 +108,10 @@ func insertEmbeddingTx(ctx context.Context, q dbtx, ownerType, ownerID, bankID, 
 	return nil
 }
 
-// embedMemoryTx embeds an active memory when its bank has an active embedding
-// model. Without an active model it is a no-op.
+// embedMemoryTx embeds an active or superseded memory when its bank has an
+// active embedding model. Superseded memories stay searchable via as_of until
+// their successor is effective, so they need vectors too. Without an active
+// model it is a no-op.
 func (s *Store) embedMemoryTx(ctx context.Context, q dbtx, bankID, memoryID, content string) error {
 	cfg, err := getBankConfig(ctx, q, bankID)
 	if err != nil {
@@ -153,7 +155,7 @@ func (s *Store) ReindexBank(ctx context.Context, bankID string) (featureembeddin
 
 	memories, err := s.embeddingTargets(ctx, bankID, `
 		SELECT id, content FROM memories
-		WHERE bank_id = ? AND status = 'active'
+		WHERE bank_id = ? AND status IN ('active', 'superseded')
 		ORDER BY id`, "memory")
 	if err != nil {
 		return result, err

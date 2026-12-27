@@ -8,10 +8,12 @@ import (
 	"math"
 	"reflect"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"openlore/internal/features/banks"
 	featureembeddings "openlore/internal/features/embeddings"
+	"openlore/internal/features/events"
 	"openlore/internal/features/memory"
 )
 
@@ -297,5 +299,117 @@ func TestMemoryGetContextHybridSemanticMemory(t *testing.T) {
 	wantLine := fmt.Sprintf("- prefiere te verde (fuente: %s)", memID)
 	if len(res.UsedIDs) != 1 || res.UsedIDs[0] != memID || res.Context != wantLine {
 		t.Fatalf("hybrid context = %+v, want line %q", res, wantLine)
+	}
+}
+
+// TestHybridSearchAsOfReturnsValidSupersededMemory reproduces the
+// updates-lineage regression: a superseded memory valid at as_of must be
+// ranked by the hybrid branch alongside active memories, instead of being
+// excluded from embeddings and buried by semantic noise in RRF fusion.
+func TestHybridSearchAsOfReturnsValidSupersededMemory(t *testing.T) {
+	db := openTestDB(t)
+	migrateTestDB(t, db)
+	ctx := context.Background()
+	fake := newFakeEmbedder(t, "fake-embedder", 4)
+	store := NewStore(db, WithEmbedder(fake))
+	bankID, err := store.EnsureBank(ctx, "A")
+	if err != nil {
+		t.Fatalf("EnsureBank: %v", err)
+	}
+	if err := store.SetEmbeddingConfig(ctx, bankID, "fake-embedder", 4); err != nil {
+		t.Fatalf("SetEmbeddingConfig: %v", err)
+	}
+
+	jan := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	apr := time.Date(2025, 4, 1, 0, 0, 0, 0, time.UTC)
+	jul := time.Date(2025, 7, 1, 0, 0, 0, 0, time.UTC)
+	feb := time.Date(2025, 2, 1, 0, 0, 0, 0, time.UTC)
+	may := time.Date(2025, 5, 1, 0, 0, 0, 0, time.UTC)
+	aug := time.Date(2025, 8, 1, 0, 0, 0, 0, time.UTC)
+
+	insert := func(content, status string, validFrom *time.Time, supersedesID *string) string {
+		t.Helper()
+		ev, err := store.InsertEvent(ctx, bankID, events.InsertInput{EventType: "note", Content: "source evidence"})
+		if err != nil {
+			t.Fatalf("InsertEvent: %v", err)
+		}
+		m, err := store.InsertMemory(ctx, bankID, memory.InsertInput{
+			Kind:         strPtr("fact"),
+			Content:      content,
+			Status:       status,
+			ValidFrom:    validFrom,
+			SupersedesID: supersedesID,
+			Sources:      []memory.NewSource{{EventID: ev.ID, Role: memory.RoleEvidence}},
+		})
+		if err != nil {
+			t.Fatalf("InsertMemory %q: %v", content, err)
+		}
+		return m.ID
+	}
+
+	query := "alpha beta gamma delta epsilon"
+	oldContent, midContent, newContent := "alpha old", "alpha mid", "alpha new"
+	noiseContents := []string{
+		"alpha beta gamma delta epsilon noise one",
+		"alpha beta gamma delta epsilon noise two",
+		"alpha beta gamma delta epsilon noise three",
+		"alpha beta gamma delta epsilon noise four",
+	}
+	noiseVectors := [][]float32{
+		{0.99, 0.10, 0, 0},
+		{0.98, 0.15, 0, 0},
+		{0.97, 0.20, 0, 0},
+		{0.96, 0.25, 0, 0},
+	}
+	for _, content := range []string{oldContent, midContent, newContent} {
+		if err := fake.SetPassageVector(content, []float32{1, 0, 0, 0}); err != nil {
+			t.Fatalf("SetPassageVector %q: %v", content, err)
+		}
+	}
+	for i, content := range noiseContents {
+		if err := fake.SetPassageVector(content, noiseVectors[i]); err != nil {
+			t.Fatalf("SetPassageVector noise %d: %v", i, err)
+		}
+	}
+	if err := fake.SetQueryVector(query, []float32{1, 0, 0, 0}); err != nil {
+		t.Fatalf("SetQueryVector: %v", err)
+	}
+
+	m1ID := insert(oldContent, memory.StatusSuperseded, &jan, nil)
+	m2ID := insert(midContent, memory.StatusSuperseded, &apr, &m1ID)
+	m3ID := insert(newContent, memory.StatusActive, &jul, &m2ID)
+	for _, content := range noiseContents {
+		insert(content, memory.StatusActive, nil, nil)
+	}
+
+	limit := 4
+	cases := []struct {
+		name     string
+		asOf     time.Time
+		wantID   string
+		forbidID []string
+	}{
+		{name: "before successor", asOf: feb, wantID: m1ID, forbidID: []string{m2ID, m3ID}},
+		{name: "between successor windows", asOf: may, wantID: m2ID, forbidID: []string{m1ID, m3ID}},
+		{name: "after final successor", asOf: aug, wantID: m3ID, forbidID: []string{m1ID, m2ID}},
+	}
+	for _, tc := range cases {
+		at := tc.asOf
+		res, err := store.Search(ctx, bankID, memory.SearchInput{Query: query, Limit: &limit, AsOf: &at})
+		if err != nil {
+			t.Fatalf("Search %s: %v", tc.name, err)
+		}
+		got := make(map[string]bool, len(res.Items))
+		for _, item := range res.Items {
+			got[item.ID] = true
+		}
+		if !got[tc.wantID] {
+			t.Fatalf("%s items = %+v, want valid memory %q", tc.name, res.Items, tc.wantID)
+		}
+		for _, id := range tc.forbidID {
+			if got[id] {
+				t.Fatalf("%s items = %+v, leaked %q", tc.name, res.Items, id)
+			}
+		}
 	}
 }
