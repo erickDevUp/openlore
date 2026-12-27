@@ -1,0 +1,1589 @@
+{
+  "schema_version": 1,
+  "metadata": {
+    "generated_at": "2026-12-26T17:11:33Z",
+    "dataset": "MemoryAgentBench LME(S*) (longmemeval_s*)",
+    "dataset_source": "ai-hyz/MemoryAgentBench",
+    "dataset_revision": "7ea066982b140a19337e17e60d45d4076e042faf",
+    "dataset_license": "MIT",
+    "dataset_files": [
+      {
+        "path": "/tmp/opencode/openlore-bench/memoryagentbench/raw/Accurate_Retrieval.parquet",
+        "source": "ai-hyz/MemoryAgentBench data/Accurate_Retrieval-00000-of-00001.parquet",
+        "url": "https://huggingface.co/datasets/ai-hyz/MemoryAgentBench/resolve/7ea066982b140a19337e17e60d45d4076e042faf/data/Accurate_Retrieval-00000-of-00001.parquet",
+        "sha256": "56c3cd80fb6731a3e53cd1a6be3148f54df60ff2d290ee50e28f8acebf9655c1",
+        "bytes": 20024386
+      },
+      {
+        "path": "/tmp/opencode/openlore-bench/memoryagentbench/extracted/lme_s_star.jsonl",
+        "source": "extracted longmemeval_s* JSONL cache (see extract_command)",
+        "sha256": "dfc4448f305edf941d36dd7e40739dbfa8691fa06ff6620423618fdb00093f7b",
+        "bytes": 0
+      }
+    ],
+    "extract_command": "python3 -m venv /tmp/opencode/memoryagentbench/venv \u0026\u0026\n/tmp/opencode/memoryagentbench/venv/bin/pip install pyarrow \u0026\u0026\n/tmp/opencode/memoryagentbench/venv/bin/python - \u003c\u003c'PY'\nimport pyarrow.parquet as pq, json\nraw='/tmp/opencode/openlore-bench/memoryagentbench/raw/'\nout='/tmp/opencode/openlore-bench/memoryagentbench/extracted/'\nt=pq.read_table(raw+'Accurate_Retrieval.parquet')\nwith open(out+'lme_s_star.jsonl','w',encoding='utf-8') as f:\n    for r in t.to_pylist():\n        md=r['metadata'] or {}\n        if md.get('source')!='longmemeval_s*': continue\n        import ast\n        ctx=ast.literal_eval(r['context'])\n        context_sessions=[{'date':ctx[i],'turns':[{'role':t['role'],'content':t['content']} for t in ctx[i+1]]} for i in range(0,len(ctx),2)]\n        f.write(json.dumps({'source':md['source'],'qa_pair_ids':md['qa_pair_ids'],\n            'question_ids':md['question_ids'],'question_types':md['question_types'],\n            'questions':r['questions'],'answers':r['answers'],\n            'haystack_sessions':md['haystack_sessions'],\n            'context_sessions':context_sessions}, ensure_ascii=False)+'\\n')\nt=pq.read_table(raw+'Conflict_Resolution.parquet')\nwith open(out+'factconsolidation.jsonl','w',encoding='utf-8') as f:\n    for r in t.to_pylist():\n        md=r['metadata'] or {}; src=md.get('source','')\n        if src not in ('factconsolidation_sh_6k','factconsolidation_sh_32k',\n                       'factconsolidation_mh_6k','factconsolidation_mh_32k'): continue\n        f.write(json.dumps({'source':src,'qa_pair_ids':md['qa_pair_ids'],\n            'questions':r['questions'],'answers':r['answers'],\n            'context':r['context']}, ensure_ascii=False)+'\\n')\nPY",
+    "openlore_version": "openlore dev",
+    "openlore_binary_sha256": "6d297477c13eaed3c35bd2c7db7e80711a70835d6275687c7712e30ccc5730c5",
+    "broken_binary_sha256": "d5e4b9d364898bfd662e592aa9b386358f8127e18cb01be2f62aaefd7558a16e",
+    "model": {
+      "name": "ibm-granite/granite-embedding-97m-multilingual-r2",
+      "onnx_file": "onnx/model.onnx",
+      "precision": "fp32",
+      "onnx_sha256": "68e592b160673d30250824c1116bc6ab33f70efb22b97c9e1d7ce1e69c1c9d70",
+      "onnx_bytes": 390004608,
+      "dims": 384
+    },
+    "top_k": 10,
+    "limit": 10,
+    "host_goos": "linux",
+    "host_goarch": "amd64",
+    "gomaxprocs": "4",
+    "runtime_seconds": 3409.198143433,
+    "cost_usd": 0,
+    "cost_note": "US$0 retrieval-only (local embeddings; no reader LLM, no judge, no paid API)",
+    "retrieval_only": true,
+    "legend": "retrieval-only adapted protocol (non-official); metrics deterministic; tokens/query estimated as chars/4; embeddings local granite fp32 (D2); shared-bank semantics: one local shared bank for all agents, no per-agent ACLs/keys/private scopes, isolation enforced at bank level only (separate/forbidden bank) and record tags (agent/session/project), every agent can read/write everything in the shared bank",
+    "notes": [
+      "LME(S*) = longmemeval_s* rows of ai-hyz/MemoryAgentBench Accurate_Retrieval (5 dialogues, ~355k tokens each, 300 questions).",
+      "Gold evidence mapping: MemoryAgentBench haystack_sessions[question_index] lists the question's gold sessions (subsets of the full dialogue); gold turns are turns with has_answer=true (identity lme-r\u003crow\u003e-s\u003ccontext-session\u003e-t\u003cturn\u003e after exact session matching).",
+      "Each dialogue's full shared context (all sessions, including distractors) is ingested once into its own fresh bank; every question queries its own dialogue bank. A split run ingests only the first N context sessions per dialogue and scores questions whose gold sessions all lie inside that prefix.",
+      "Query text is the exact dataset question string (including its Current Date prefix); no rewriting.",
+      "Recall@k uses evals.RankingScore semantics over gold turn identities; tokens/query uses chars/4.",
+      "No reader LLM or judge is used: retrieval-only adapted protocol (non-official)."
+    ]
+  },
+  "lme": {
+    "full_dialogues": 5,
+    "full_questions": 300,
+    "full_turns": 6440,
+    "split_groups_per_dialogue": 2,
+    "split_sessions_per_dialogue": 1,
+    "split_rule_note": "Full-corpus granite fp32 ingest exceeds the \u003e30 min pre-registered threshold (see report projection); SplitGroupsPerDialogue=0 and SplitSessionsPerDialogue=0 means full run; otherwise the report records the split (first N question groups per dialogue plus first M context sessions as distractors).",
+    "threshold_minutes": 30
+  },
+  "systems": [
+    {
+      "system": "main-hybrid",
+      "repeats": [
+        {
+          "repeat": 1,
+          "ranking": {
+            "questions": 10,
+            "recall_at_1": 0.35,
+            "recall_at_3": 0.5,
+            "recall_at_5": 0.9,
+            "recall_at_10": 0.95,
+            "mrr": 0.635,
+            "ndcg_at_10": 0.6771589650221583
+          },
+          "latency": {
+            "queries": 10,
+            "mean_ms": 1445.8582000000001,
+            "p50_ms": 1176.205,
+            "p95_ms": 2946.859
+          },
+          "tokens": {
+            "queries": 10,
+            "mean": 3100,
+            "p50": 3073,
+            "p95": 3935
+          },
+          "resources": {
+            "peak_rss_mib": 1412.9296875,
+            "peak_rss_method": "max VmHWM from /proc/\u003cpid\u003e/status of the openlore mcp server process, sampled before shutdown",
+            "ingest_seconds": 1628.032378863,
+            "ingest_items_per_second": 0.1412748314997454,
+            "db_bytes": 1937408,
+            "wall_seconds": 1697.314302263
+          },
+          "turns_ingested": 230,
+          "full_dataset_turns": 6440,
+          "projected_full_ingest_seconds": 45584.906608164005,
+          "split_groups_per_dialogue": 2,
+          "split_sessions_per_dialogue": 1,
+          "questions_total": 300,
+          "questions_scored": 10,
+          "questions_no_gold_turns": 10,
+          "questions_outside_split": 280,
+          "outcomes": [
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 0,
+              "group": 0,
+              "question": "Current Date: 2023/05/27 (Sat) 22:54,\n\n Now Answer the Question: How many hours do I work in a typical week during peak campaign seasons?",
+              "gold_turns": [
+                "lme-r0-s45-t2",
+                "lme-r0-s54-t0"
+              ],
+              "returned": [
+                "lme-r0-s45-t4",
+                "lme-r0-s45-t5",
+                "lme-r0-s54-t1",
+                "lme-r0-s45-t2",
+                "lme-r0-s54-t7",
+                "lme-r0-s54-t0",
+                "lme-r0-s45-t1",
+                "lme-r0-s54-t3",
+                "lme-r0-s54-t6",
+                "lme-r0-s45-t3"
+              ],
+              "recall_at_5": 0.5,
+              "recall_at_10": 1,
+              "mrr": 0.25
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 0,
+              "group": 1,
+              "question": "Current Date: 2023/05/27 (Sat) 17:21,\n\n Now Answer the Question: How many fish are there in total in both of my aquariums?",
+              "gold_turns": [
+                "lme-r0-s50-t0",
+                "lme-r0-s83-t0"
+              ],
+              "returned": [
+                "lme-r0-s50-t2",
+                "lme-r0-s50-t5",
+                "lme-r0-s83-t5",
+                "lme-r0-s50-t3",
+                "lme-r0-s83-t0",
+                "lme-r0-s83-t10",
+                "lme-r0-s83-t4",
+                "lme-r0-s83-t9",
+                "lme-r0-s83-t8",
+                "lme-r0-s0-t1"
+              ],
+              "recall_at_5": 0.5,
+              "recall_at_10": 0.5,
+              "mrr": 0.2
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 1,
+              "group": 0,
+              "question": "Current Date: 2023/05/29 (Mon) 23:44,\n\n Now Answer the Question: What was the page count of the two novels I finished in January and March?",
+              "gold_turns": [
+                "lme-r1-s55-t0",
+                "lme-r1-s85-t0"
+              ],
+              "returned": [
+                "lme-r1-s55-t0",
+                "lme-r1-s85-t7",
+                "lme-r1-s85-t1",
+                "lme-r1-s85-t0",
+                "lme-r1-s85-t6",
+                "lme-r1-s55-t1",
+                "lme-r1-s0-t11",
+                "lme-r1-s0-t3",
+                "lme-r1-s0-t0",
+                "lme-r1-s0-t9"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 1
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 1,
+              "group": 1,
+              "question": "Current Date: 2023/05/27 (Sat) 13:18,\n\n Now Answer the Question: How old was I when my grandma gave me the silver necklace?",
+              "gold_turns": [
+                "lme-r1-s79-t4"
+              ],
+              "returned": [
+                "lme-r1-s79-t6",
+                "lme-r1-s79-t11",
+                "lme-r1-s79-t7",
+                "lme-r1-s79-t5",
+                "lme-r1-s79-t4",
+                "lme-r1-s79-t10",
+                "lme-r1-s79-t8",
+                "lme-r1-s79-t3",
+                "lme-r1-s79-t2",
+                "lme-r1-s79-t1"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 0.2
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 2,
+              "group": 0,
+              "question": "Current Date: 2023/05/26 (Fri) 02:34,\n\n Now Answer the Question: I've been thinking about making a cocktail for an upcoming get-together, but I'm not sure which one to choose. Any suggestions?",
+              "gold_turns": [
+                "lme-r2-s56-t2"
+              ],
+              "returned": [
+                "lme-r2-s56-t15",
+                "lme-r2-s56-t13",
+                "lme-r2-s0-t8",
+                "lme-r2-s56-t0",
+                "lme-r2-s56-t2",
+                "lme-r2-s56-t1",
+                "lme-r2-s0-t2",
+                "lme-r2-s56-t3",
+                "lme-r2-s0-t1",
+                "lme-r2-s56-t14"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 0.2
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 2,
+              "group": 1,
+              "question": "Current Date: 2023/05/30 (Tue) 00:36,\n\n Now Answer the Question: In our previous chat, you suggested 'sexual compulsions' and a few other options for alternative terms for certain behaviors. Can you remind me what the other four options were?",
+              "gold_turns": [
+                "lme-r2-s69-t3"
+              ],
+              "returned": [
+                "lme-r2-s69-t3",
+                "lme-r2-s69-t1",
+                "lme-r2-s0-t1",
+                "lme-r2-s56-t9",
+                "lme-r2-s56-t2",
+                "lme-r2-s56-t3",
+                "lme-r2-s56-t7",
+                "lme-r2-s0-t3",
+                "lme-r2-s56-t6",
+                "lme-r2-s56-t5"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 1
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 3,
+              "group": 0,
+              "question": "Current Date: 2022/04/04 (Mon) 01:38,\n\n Now Answer the Question: How many days ago did I attend a networking event?",
+              "gold_turns": [
+                "lme-r3-s3-t0"
+              ],
+              "returned": [
+                "lme-r3-s3-t0",
+                "lme-r3-s3-t1",
+                "lme-r3-s3-t5",
+                "lme-r3-s3-t3",
+                "lme-r3-s0-t7",
+                "lme-r3-s3-t9",
+                "lme-r3-s3-t2",
+                "lme-r3-s0-t9",
+                "lme-r3-s0-t5",
+                "lme-r3-s0-t10"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 1
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 3,
+              "group": 1,
+              "question": "Current Date: 2023/05/27 (Sat) 01:55,\n\n Now Answer the Question: How many months ago did I book the Airbnb in San Francisco?",
+              "gold_turns": [
+                "lme-r3-s87-t0",
+                "lme-r3-s81-t0"
+              ],
+              "returned": [
+                "lme-r3-s81-t0",
+                "lme-r3-s81-t5",
+                "lme-r3-s87-t0",
+                "lme-r3-s81-t1",
+                "lme-r3-s81-t3",
+                "lme-r3-s81-t4",
+                "lme-r3-s87-t10",
+                "lme-r3-s87-t5",
+                "lme-r3-s87-t1",
+                "lme-r3-s81-t6"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 1
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 4,
+              "group": 0,
+              "question": "Current Date: 2023/05/30 (Tue) 02:48,\n\n Now Answer the Question: I've been feeling like my chocolate chip cookies need something extra. Any advice?",
+              "gold_turns": [
+                "lme-r4-s66-t0"
+              ],
+              "returned": [
+                "lme-r4-s66-t1",
+                "lme-r4-s66-t0",
+                "lme-r4-s66-t13",
+                "lme-r4-s0-t1",
+                "lme-r4-s66-t15",
+                "lme-r4-s66-t12",
+                "lme-r4-s3-t2",
+                "lme-r4-s66-t3",
+                "lme-r4-s66-t4",
+                "lme-r4-s4-t8"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 0.5
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 4,
+              "group": 1,
+              "question": "Current Date: 2023/02/01 (Wed) 13:01,\n\n Now Answer the Question: How many days passed between my visit to the Museum of Modern Art (MoMA) and the 'Ancient Civilizations' exhibit at the Metropolitan Museum of Art?",
+              "gold_turns": [
+                "lme-r4-s3-t0",
+                "lme-r4-s4-t6"
+              ],
+              "returned": [
+                "lme-r4-s4-t6",
+                "lme-r4-s4-t7",
+                "lme-r4-s4-t8",
+                "lme-r4-s4-t9",
+                "lme-r4-s3-t0",
+                "lme-r4-s3-t10",
+                "lme-r4-s3-t1",
+                "lme-r4-s3-t2",
+                "lme-r4-s3-t5",
+                "lme-r4-s3-t8"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 1
+            }
+          ]
+        },
+        {
+          "repeat": 2,
+          "ranking": {
+            "questions": 10,
+            "recall_at_1": 0.35,
+            "recall_at_3": 0.5,
+            "recall_at_5": 0.9,
+            "recall_at_10": 0.95,
+            "mrr": 0.635,
+            "ndcg_at_10": 0.6771589650221583
+          },
+          "latency": {
+            "queries": 10,
+            "mean_ms": 2069.4941000000003,
+            "p50_ms": 1467.449,
+            "p95_ms": 5590.061
+          },
+          "tokens": {
+            "queries": 10,
+            "mean": 3100,
+            "p50": 3073,
+            "p95": 3935
+          },
+          "resources": {
+            "peak_rss_mib": 1414.15234375,
+            "peak_rss_method": "max VmHWM from /proc/\u003cpid\u003e/status of the openlore mcp server process, sampled before shutdown",
+            "ingest_seconds": 1449.079172828,
+            "ingest_items_per_second": 0.15872148624642476,
+            "db_bytes": 1937408,
+            "wall_seconds": 1576.779902695
+          },
+          "turns_ingested": 230,
+          "full_dataset_turns": 6440,
+          "projected_full_ingest_seconds": 40574.216839184,
+          "split_groups_per_dialogue": 2,
+          "split_sessions_per_dialogue": 1,
+          "questions_total": 300,
+          "questions_scored": 10,
+          "questions_no_gold_turns": 10,
+          "questions_outside_split": 280,
+          "outcomes": [
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 0,
+              "group": 0,
+              "question": "Current Date: 2023/05/27 (Sat) 22:54,\n\n Now Answer the Question: How many hours do I work in a typical week during peak campaign seasons?",
+              "gold_turns": [
+                "lme-r0-s45-t2",
+                "lme-r0-s54-t0"
+              ],
+              "returned": [
+                "lme-r0-s45-t4",
+                "lme-r0-s45-t5",
+                "lme-r0-s54-t1",
+                "lme-r0-s45-t2",
+                "lme-r0-s54-t7",
+                "lme-r0-s54-t0",
+                "lme-r0-s45-t1",
+                "lme-r0-s54-t3",
+                "lme-r0-s54-t6",
+                "lme-r0-s45-t3"
+              ],
+              "recall_at_5": 0.5,
+              "recall_at_10": 1,
+              "mrr": 0.25
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 0,
+              "group": 1,
+              "question": "Current Date: 2023/05/27 (Sat) 17:21,\n\n Now Answer the Question: How many fish are there in total in both of my aquariums?",
+              "gold_turns": [
+                "lme-r0-s50-t0",
+                "lme-r0-s83-t0"
+              ],
+              "returned": [
+                "lme-r0-s50-t2",
+                "lme-r0-s50-t5",
+                "lme-r0-s83-t5",
+                "lme-r0-s50-t3",
+                "lme-r0-s83-t0",
+                "lme-r0-s83-t10",
+                "lme-r0-s83-t4",
+                "lme-r0-s83-t9",
+                "lme-r0-s83-t8",
+                "lme-r0-s0-t1"
+              ],
+              "recall_at_5": 0.5,
+              "recall_at_10": 0.5,
+              "mrr": 0.2
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 1,
+              "group": 0,
+              "question": "Current Date: 2023/05/29 (Mon) 23:44,\n\n Now Answer the Question: What was the page count of the two novels I finished in January and March?",
+              "gold_turns": [
+                "lme-r1-s55-t0",
+                "lme-r1-s85-t0"
+              ],
+              "returned": [
+                "lme-r1-s55-t0",
+                "lme-r1-s85-t7",
+                "lme-r1-s85-t1",
+                "lme-r1-s85-t0",
+                "lme-r1-s85-t6",
+                "lme-r1-s55-t1",
+                "lme-r1-s0-t11",
+                "lme-r1-s0-t3",
+                "lme-r1-s0-t0",
+                "lme-r1-s0-t9"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 1
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 1,
+              "group": 1,
+              "question": "Current Date: 2023/05/27 (Sat) 13:18,\n\n Now Answer the Question: How old was I when my grandma gave me the silver necklace?",
+              "gold_turns": [
+                "lme-r1-s79-t4"
+              ],
+              "returned": [
+                "lme-r1-s79-t6",
+                "lme-r1-s79-t11",
+                "lme-r1-s79-t7",
+                "lme-r1-s79-t5",
+                "lme-r1-s79-t4",
+                "lme-r1-s79-t10",
+                "lme-r1-s79-t8",
+                "lme-r1-s79-t3",
+                "lme-r1-s79-t2",
+                "lme-r1-s79-t1"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 0.2
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 2,
+              "group": 0,
+              "question": "Current Date: 2023/05/26 (Fri) 02:34,\n\n Now Answer the Question: I've been thinking about making a cocktail for an upcoming get-together, but I'm not sure which one to choose. Any suggestions?",
+              "gold_turns": [
+                "lme-r2-s56-t2"
+              ],
+              "returned": [
+                "lme-r2-s56-t15",
+                "lme-r2-s56-t13",
+                "lme-r2-s0-t8",
+                "lme-r2-s56-t0",
+                "lme-r2-s56-t2",
+                "lme-r2-s56-t1",
+                "lme-r2-s0-t2",
+                "lme-r2-s56-t3",
+                "lme-r2-s0-t1",
+                "lme-r2-s56-t14"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 0.2
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 2,
+              "group": 1,
+              "question": "Current Date: 2023/05/30 (Tue) 00:36,\n\n Now Answer the Question: In our previous chat, you suggested 'sexual compulsions' and a few other options for alternative terms for certain behaviors. Can you remind me what the other four options were?",
+              "gold_turns": [
+                "lme-r2-s69-t3"
+              ],
+              "returned": [
+                "lme-r2-s69-t3",
+                "lme-r2-s69-t1",
+                "lme-r2-s0-t1",
+                "lme-r2-s56-t9",
+                "lme-r2-s56-t2",
+                "lme-r2-s56-t3",
+                "lme-r2-s56-t7",
+                "lme-r2-s0-t3",
+                "lme-r2-s56-t6",
+                "lme-r2-s56-t5"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 1
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 3,
+              "group": 0,
+              "question": "Current Date: 2022/04/04 (Mon) 01:38,\n\n Now Answer the Question: How many days ago did I attend a networking event?",
+              "gold_turns": [
+                "lme-r3-s3-t0"
+              ],
+              "returned": [
+                "lme-r3-s3-t0",
+                "lme-r3-s3-t1",
+                "lme-r3-s3-t5",
+                "lme-r3-s3-t3",
+                "lme-r3-s0-t7",
+                "lme-r3-s3-t9",
+                "lme-r3-s3-t2",
+                "lme-r3-s0-t9",
+                "lme-r3-s0-t5",
+                "lme-r3-s0-t10"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 1
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 3,
+              "group": 1,
+              "question": "Current Date: 2023/05/27 (Sat) 01:55,\n\n Now Answer the Question: How many months ago did I book the Airbnb in San Francisco?",
+              "gold_turns": [
+                "lme-r3-s87-t0",
+                "lme-r3-s81-t0"
+              ],
+              "returned": [
+                "lme-r3-s81-t0",
+                "lme-r3-s81-t5",
+                "lme-r3-s87-t0",
+                "lme-r3-s81-t1",
+                "lme-r3-s81-t3",
+                "lme-r3-s81-t4",
+                "lme-r3-s87-t10",
+                "lme-r3-s87-t5",
+                "lme-r3-s87-t1",
+                "lme-r3-s81-t6"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 1
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 4,
+              "group": 0,
+              "question": "Current Date: 2023/05/30 (Tue) 02:48,\n\n Now Answer the Question: I've been feeling like my chocolate chip cookies need something extra. Any advice?",
+              "gold_turns": [
+                "lme-r4-s66-t0"
+              ],
+              "returned": [
+                "lme-r4-s66-t1",
+                "lme-r4-s66-t0",
+                "lme-r4-s66-t13",
+                "lme-r4-s0-t1",
+                "lme-r4-s66-t15",
+                "lme-r4-s66-t12",
+                "lme-r4-s3-t2",
+                "lme-r4-s66-t3",
+                "lme-r4-s66-t4",
+                "lme-r4-s4-t8"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 0.5
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 4,
+              "group": 1,
+              "question": "Current Date: 2023/02/01 (Wed) 13:01,\n\n Now Answer the Question: How many days passed between my visit to the Museum of Modern Art (MoMA) and the 'Ancient Civilizations' exhibit at the Metropolitan Museum of Art?",
+              "gold_turns": [
+                "lme-r4-s3-t0",
+                "lme-r4-s4-t6"
+              ],
+              "returned": [
+                "lme-r4-s4-t6",
+                "lme-r4-s4-t7",
+                "lme-r4-s4-t8",
+                "lme-r4-s4-t9",
+                "lme-r4-s3-t0",
+                "lme-r4-s3-t10",
+                "lme-r4-s3-t1",
+                "lme-r4-s3-t2",
+                "lme-r4-s3-t5",
+                "lme-r4-s3-t8"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "system": "lexical-only",
+      "repeats": [
+        {
+          "repeat": 1,
+          "ranking": {
+            "questions": 10,
+            "recall_at_1": 0.35,
+            "recall_at_3": 0.6,
+            "recall_at_5": 0.7,
+            "recall_at_10": 0.8,
+            "mrr": 0.5916666666666666,
+            "ndcg_at_10": 0.6131933119933384
+          },
+          "latency": {
+            "queries": 10,
+            "mean_ms": 98.0116,
+            "p50_ms": 64.868,
+            "p95_ms": 322.918
+          },
+          "tokens": {
+            "queries": 10,
+            "mean": 3522.7,
+            "p50": 3653,
+            "p95": 4498
+          },
+          "resources": {
+            "peak_rss_mib": 26.77734375,
+            "peak_rss_method": "max VmHWM from /proc/\u003cpid\u003e/status of the openlore mcp server process, sampled before shutdown",
+            "ingest_seconds": 3.587286487,
+            "ingest_items_per_second": 64.11531413325896,
+            "db_bytes": 1908736,
+            "wall_seconds": 6.819684585
+          },
+          "turns_ingested": 230,
+          "full_dataset_turns": 6440,
+          "projected_full_ingest_seconds": 100.444021636,
+          "split_groups_per_dialogue": 2,
+          "split_sessions_per_dialogue": 1,
+          "questions_total": 300,
+          "questions_scored": 10,
+          "questions_no_gold_turns": 10,
+          "questions_outside_split": 280,
+          "outcomes": [
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 0,
+              "group": 0,
+              "question": "Current Date: 2023/05/27 (Sat) 22:54,\n\n Now Answer the Question: How many hours do I work in a typical week during peak campaign seasons?",
+              "gold_turns": [
+                "lme-r0-s45-t2",
+                "lme-r0-s54-t0"
+              ],
+              "returned": [
+                "lme-r0-s45-t5",
+                "lme-r0-s45-t1",
+                "lme-r0-s45-t2",
+                "lme-r0-s45-t4",
+                "lme-r0-s45-t3",
+                "lme-r0-s54-t7",
+                "lme-r0-s54-t1",
+                "lme-r0-s0-t3",
+                "lme-r0-s0-t1",
+                "lme-r0-s54-t0"
+              ],
+              "recall_at_5": 0.5,
+              "recall_at_10": 1,
+              "mrr": 0.3333333333333333
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 0,
+              "group": 1,
+              "question": "Current Date: 2023/05/27 (Sat) 17:21,\n\n Now Answer the Question: How many fish are there in total in both of my aquariums?",
+              "gold_turns": [
+                "lme-r0-s50-t0",
+                "lme-r0-s83-t0"
+              ],
+              "returned": [
+                "lme-r0-s54-t1",
+                "lme-r0-s0-t1",
+                "lme-r0-s45-t1",
+                "lme-r0-s0-t3",
+                "lme-r0-s50-t5",
+                "lme-r0-s45-t7",
+                "lme-r0-s45-t5",
+                "lme-r0-s45-t2",
+                "lme-r0-s50-t3",
+                "lme-r0-s83-t9"
+              ],
+              "recall_at_5": 0,
+              "recall_at_10": 0,
+              "mrr": 0
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 1,
+              "group": 0,
+              "question": "Current Date: 2023/05/29 (Mon) 23:44,\n\n Now Answer the Question: What was the page count of the two novels I finished in January and March?",
+              "gold_turns": [
+                "lme-r1-s55-t0",
+                "lme-r1-s85-t0"
+              ],
+              "returned": [
+                "lme-r1-s55-t0",
+                "lme-r1-s85-t7",
+                "lme-r1-s79-t11",
+                "lme-r1-s79-t1",
+                "lme-r1-s85-t1",
+                "lme-r1-s79-t6",
+                "lme-r1-s55-t1",
+                "lme-r1-s0-t11",
+                "lme-r1-s85-t0",
+                "lme-r1-s85-t6"
+              ],
+              "recall_at_5": 0.5,
+              "recall_at_10": 1,
+              "mrr": 1
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 1,
+              "group": 1,
+              "question": "Current Date: 2023/05/27 (Sat) 13:18,\n\n Now Answer the Question: How old was I when my grandma gave me the silver necklace?",
+              "gold_turns": [
+                "lme-r1-s79-t4"
+              ],
+              "returned": [
+                "lme-r1-s79-t6",
+                "lme-r1-s79-t11",
+                "lme-r1-s79-t4",
+                "lme-r1-s79-t5",
+                "lme-r1-s79-t7",
+                "lme-r1-s79-t2",
+                "lme-r1-s79-t1",
+                "lme-r1-s79-t3",
+                "lme-r1-s79-t8",
+                "lme-r1-s79-t10"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 0.3333333333333333
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 2,
+              "group": 0,
+              "question": "Current Date: 2023/05/26 (Fri) 02:34,\n\n Now Answer the Question: I've been thinking about making a cocktail for an upcoming get-together, but I'm not sure which one to choose. Any suggestions?",
+              "gold_turns": [
+                "lme-r2-s56-t2"
+              ],
+              "returned": [
+                "lme-r2-s56-t13",
+                "lme-r2-s56-t15",
+                "lme-r2-s0-t1",
+                "lme-r2-s0-t8",
+                "lme-r2-s69-t3",
+                "lme-r2-s0-t7",
+                "lme-r2-s0-t2",
+                "lme-r2-s56-t3",
+                "lme-r2-s0-t5",
+                "lme-r2-s0-t3"
+              ],
+              "recall_at_5": 0,
+              "recall_at_10": 0,
+              "mrr": 0
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 2,
+              "group": 1,
+              "question": "Current Date: 2023/05/30 (Tue) 00:36,\n\n Now Answer the Question: In our previous chat, you suggested 'sexual compulsions' and a few other options for alternative terms for certain behaviors. Can you remind me what the other four options were?",
+              "gold_turns": [
+                "lme-r2-s69-t3"
+              ],
+              "returned": [
+                "lme-r2-s69-t3",
+                "lme-r2-s0-t1",
+                "lme-r2-s69-t1",
+                "lme-r2-s0-t3",
+                "lme-r2-s0-t0",
+                "lme-r2-s0-t7",
+                "lme-r2-s56-t7",
+                "lme-r2-s0-t9",
+                "lme-r2-s56-t9",
+                "lme-r2-s56-t5"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 1
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 3,
+              "group": 0,
+              "question": "Current Date: 2022/04/04 (Mon) 01:38,\n\n Now Answer the Question: How many days ago did I attend a networking event?",
+              "gold_turns": [
+                "lme-r3-s3-t0"
+              ],
+              "returned": [
+                "lme-r3-s3-t0",
+                "lme-r3-s3-t1",
+                "lme-r3-s3-t3",
+                "lme-r3-s87-t10",
+                "lme-r3-s87-t0",
+                "lme-r3-s3-t5",
+                "lme-r3-s0-t7",
+                "lme-r3-s3-t7",
+                "lme-r3-s0-t3",
+                "lme-r3-s87-t5"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 1
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 3,
+              "group": 1,
+              "question": "Current Date: 2023/05/27 (Sat) 01:55,\n\n Now Answer the Question: How many months ago did I book the Airbnb in San Francisco?",
+              "gold_turns": [
+                "lme-r3-s87-t0",
+                "lme-r3-s81-t0"
+              ],
+              "returned": [
+                "lme-r3-s81-t0",
+                "lme-r3-s87-t0",
+                "lme-r3-s81-t5",
+                "lme-r3-s81-t1",
+                "lme-r3-s87-t10",
+                "lme-r3-s3-t5",
+                "lme-r3-s81-t3",
+                "lme-r3-s87-t5",
+                "lme-r3-s87-t1",
+                "lme-r3-s0-t7"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 1
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 4,
+              "group": 0,
+              "question": "Current Date: 2023/05/30 (Tue) 02:48,\n\n Now Answer the Question: I've been feeling like my chocolate chip cookies need something extra. Any advice?",
+              "gold_turns": [
+                "lme-r4-s66-t0"
+              ],
+              "returned": [
+                "lme-r4-s0-t1",
+                "lme-r4-s66-t1",
+                "lme-r4-s4-t8",
+                "lme-r4-s66-t0",
+                "lme-r4-s4-t6",
+                "lme-r4-s3-t10",
+                "lme-r4-s4-t1",
+                "lme-r4-s0-t4",
+                "lme-r4-s3-t2",
+                "lme-r4-s3-t0"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 0.25
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 4,
+              "group": 1,
+              "question": "Current Date: 2023/02/01 (Wed) 13:01,\n\n Now Answer the Question: How many days passed between my visit to the Museum of Modern Art (MoMA) and the 'Ancient Civilizations' exhibit at the Metropolitan Museum of Art?",
+              "gold_turns": [
+                "lme-r4-s3-t0",
+                "lme-r4-s4-t6"
+              ],
+              "returned": [
+                "lme-r4-s4-t6",
+                "lme-r4-s4-t7",
+                "lme-r4-s3-t0",
+                "lme-r4-s4-t8",
+                "lme-r4-s3-t1",
+                "lme-r4-s3-t10",
+                "lme-r4-s4-t9",
+                "lme-r4-s3-t2",
+                "lme-r4-s0-t1",
+                "lme-r4-s4-t1"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 1
+            }
+          ]
+        },
+        {
+          "repeat": 2,
+          "ranking": {
+            "questions": 10,
+            "recall_at_1": 0.35,
+            "recall_at_3": 0.6,
+            "recall_at_5": 0.7,
+            "recall_at_10": 0.8,
+            "mrr": 0.5916666666666666,
+            "ndcg_at_10": 0.6131933119933384
+          },
+          "latency": {
+            "queries": 10,
+            "mean_ms": 77.95779999999999,
+            "p50_ms": 77.881,
+            "p95_ms": 117.208
+          },
+          "tokens": {
+            "queries": 10,
+            "mean": 3522.7,
+            "p50": 3653,
+            "p95": 4498
+          },
+          "resources": {
+            "peak_rss_mib": 27.140625,
+            "peak_rss_method": "max VmHWM from /proc/\u003cpid\u003e/status of the openlore mcp server process, sampled before shutdown",
+            "ingest_seconds": 2.8333737869999998,
+            "ingest_items_per_second": 81.17531158623655,
+            "db_bytes": 1900544,
+            "wall_seconds": 4.95854746
+          },
+          "turns_ingested": 230,
+          "full_dataset_turns": 6440,
+          "projected_full_ingest_seconds": 79.334466036,
+          "split_groups_per_dialogue": 2,
+          "split_sessions_per_dialogue": 1,
+          "questions_total": 300,
+          "questions_scored": 10,
+          "questions_no_gold_turns": 10,
+          "questions_outside_split": 280,
+          "outcomes": [
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 0,
+              "group": 0,
+              "question": "Current Date: 2023/05/27 (Sat) 22:54,\n\n Now Answer the Question: How many hours do I work in a typical week during peak campaign seasons?",
+              "gold_turns": [
+                "lme-r0-s45-t2",
+                "lme-r0-s54-t0"
+              ],
+              "returned": [
+                "lme-r0-s45-t5",
+                "lme-r0-s45-t1",
+                "lme-r0-s45-t2",
+                "lme-r0-s45-t4",
+                "lme-r0-s45-t3",
+                "lme-r0-s54-t7",
+                "lme-r0-s54-t1",
+                "lme-r0-s0-t3",
+                "lme-r0-s0-t1",
+                "lme-r0-s54-t0"
+              ],
+              "recall_at_5": 0.5,
+              "recall_at_10": 1,
+              "mrr": 0.3333333333333333
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 0,
+              "group": 1,
+              "question": "Current Date: 2023/05/27 (Sat) 17:21,\n\n Now Answer the Question: How many fish are there in total in both of my aquariums?",
+              "gold_turns": [
+                "lme-r0-s50-t0",
+                "lme-r0-s83-t0"
+              ],
+              "returned": [
+                "lme-r0-s54-t1",
+                "lme-r0-s0-t1",
+                "lme-r0-s45-t1",
+                "lme-r0-s0-t3",
+                "lme-r0-s50-t5",
+                "lme-r0-s45-t7",
+                "lme-r0-s45-t5",
+                "lme-r0-s45-t2",
+                "lme-r0-s50-t3",
+                "lme-r0-s83-t9"
+              ],
+              "recall_at_5": 0,
+              "recall_at_10": 0,
+              "mrr": 0
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 1,
+              "group": 0,
+              "question": "Current Date: 2023/05/29 (Mon) 23:44,\n\n Now Answer the Question: What was the page count of the two novels I finished in January and March?",
+              "gold_turns": [
+                "lme-r1-s55-t0",
+                "lme-r1-s85-t0"
+              ],
+              "returned": [
+                "lme-r1-s55-t0",
+                "lme-r1-s85-t7",
+                "lme-r1-s79-t11",
+                "lme-r1-s79-t1",
+                "lme-r1-s85-t1",
+                "lme-r1-s79-t6",
+                "lme-r1-s55-t1",
+                "lme-r1-s0-t11",
+                "lme-r1-s85-t0",
+                "lme-r1-s85-t6"
+              ],
+              "recall_at_5": 0.5,
+              "recall_at_10": 1,
+              "mrr": 1
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 1,
+              "group": 1,
+              "question": "Current Date: 2023/05/27 (Sat) 13:18,\n\n Now Answer the Question: How old was I when my grandma gave me the silver necklace?",
+              "gold_turns": [
+                "lme-r1-s79-t4"
+              ],
+              "returned": [
+                "lme-r1-s79-t6",
+                "lme-r1-s79-t11",
+                "lme-r1-s79-t4",
+                "lme-r1-s79-t5",
+                "lme-r1-s79-t7",
+                "lme-r1-s79-t2",
+                "lme-r1-s79-t1",
+                "lme-r1-s79-t3",
+                "lme-r1-s79-t8",
+                "lme-r1-s79-t10"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 0.3333333333333333
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 2,
+              "group": 0,
+              "question": "Current Date: 2023/05/26 (Fri) 02:34,\n\n Now Answer the Question: I've been thinking about making a cocktail for an upcoming get-together, but I'm not sure which one to choose. Any suggestions?",
+              "gold_turns": [
+                "lme-r2-s56-t2"
+              ],
+              "returned": [
+                "lme-r2-s56-t13",
+                "lme-r2-s56-t15",
+                "lme-r2-s0-t1",
+                "lme-r2-s0-t8",
+                "lme-r2-s69-t3",
+                "lme-r2-s0-t7",
+                "lme-r2-s0-t2",
+                "lme-r2-s56-t3",
+                "lme-r2-s0-t5",
+                "lme-r2-s0-t3"
+              ],
+              "recall_at_5": 0,
+              "recall_at_10": 0,
+              "mrr": 0
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 2,
+              "group": 1,
+              "question": "Current Date: 2023/05/30 (Tue) 00:36,\n\n Now Answer the Question: In our previous chat, you suggested 'sexual compulsions' and a few other options for alternative terms for certain behaviors. Can you remind me what the other four options were?",
+              "gold_turns": [
+                "lme-r2-s69-t3"
+              ],
+              "returned": [
+                "lme-r2-s69-t3",
+                "lme-r2-s0-t1",
+                "lme-r2-s69-t1",
+                "lme-r2-s0-t3",
+                "lme-r2-s0-t0",
+                "lme-r2-s0-t7",
+                "lme-r2-s56-t7",
+                "lme-r2-s0-t9",
+                "lme-r2-s56-t9",
+                "lme-r2-s56-t5"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 1
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 3,
+              "group": 0,
+              "question": "Current Date: 2022/04/04 (Mon) 01:38,\n\n Now Answer the Question: How many days ago did I attend a networking event?",
+              "gold_turns": [
+                "lme-r3-s3-t0"
+              ],
+              "returned": [
+                "lme-r3-s3-t0",
+                "lme-r3-s3-t1",
+                "lme-r3-s3-t3",
+                "lme-r3-s87-t10",
+                "lme-r3-s87-t0",
+                "lme-r3-s3-t5",
+                "lme-r3-s0-t7",
+                "lme-r3-s3-t7",
+                "lme-r3-s0-t3",
+                "lme-r3-s87-t5"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 1
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 3,
+              "group": 1,
+              "question": "Current Date: 2023/05/27 (Sat) 01:55,\n\n Now Answer the Question: How many months ago did I book the Airbnb in San Francisco?",
+              "gold_turns": [
+                "lme-r3-s87-t0",
+                "lme-r3-s81-t0"
+              ],
+              "returned": [
+                "lme-r3-s81-t0",
+                "lme-r3-s87-t0",
+                "lme-r3-s81-t5",
+                "lme-r3-s81-t1",
+                "lme-r3-s87-t10",
+                "lme-r3-s3-t5",
+                "lme-r3-s81-t3",
+                "lme-r3-s87-t5",
+                "lme-r3-s87-t1",
+                "lme-r3-s0-t7"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 1
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 4,
+              "group": 0,
+              "question": "Current Date: 2023/05/30 (Tue) 02:48,\n\n Now Answer the Question: I've been feeling like my chocolate chip cookies need something extra. Any advice?",
+              "gold_turns": [
+                "lme-r4-s66-t0"
+              ],
+              "returned": [
+                "lme-r4-s0-t1",
+                "lme-r4-s66-t1",
+                "lme-r4-s4-t8",
+                "lme-r4-s66-t0",
+                "lme-r4-s4-t6",
+                "lme-r4-s3-t10",
+                "lme-r4-s4-t1",
+                "lme-r4-s0-t4",
+                "lme-r4-s3-t2",
+                "lme-r4-s3-t0"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 0.25
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 4,
+              "group": 1,
+              "question": "Current Date: 2023/02/01 (Wed) 13:01,\n\n Now Answer the Question: How many days passed between my visit to the Museum of Modern Art (MoMA) and the 'Ancient Civilizations' exhibit at the Metropolitan Museum of Art?",
+              "gold_turns": [
+                "lme-r4-s3-t0",
+                "lme-r4-s4-t6"
+              ],
+              "returned": [
+                "lme-r4-s4-t6",
+                "lme-r4-s4-t7",
+                "lme-r4-s3-t0",
+                "lme-r4-s4-t8",
+                "lme-r4-s3-t1",
+                "lme-r4-s3-t10",
+                "lme-r4-s4-t9",
+                "lme-r4-s3-t2",
+                "lme-r4-s0-t1",
+                "lme-r4-s4-t1"
+              ],
+              "recall_at_5": 1,
+              "recall_at_10": 1,
+              "mrr": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "system": "broken",
+      "repeats": [
+        {
+          "repeat": 1,
+          "ranking": {
+            "questions": 10,
+            "recall_at_1": 0,
+            "recall_at_3": 0,
+            "recall_at_5": 0,
+            "recall_at_10": 0,
+            "mrr": 0,
+            "ndcg_at_10": 0
+          },
+          "latency": {
+            "queries": 10,
+            "mean_ms": 1.9610000000000003,
+            "p50_ms": 1.347,
+            "p95_ms": 4.435
+          },
+          "tokens": {
+            "queries": 10,
+            "mean": 0,
+            "p50": 0,
+            "p95": 0
+          },
+          "resources": {
+            "peak_rss_mib": 1396.28515625,
+            "peak_rss_method": "max VmHWM from /proc/\u003cpid\u003e/status of the openlore mcp server process, sampled before shutdown",
+            "ingest_seconds": 14.485326140000002,
+            "ingest_items_per_second": 15.878137487348281,
+            "db_bytes": 1716224,
+            "wall_seconds": 58.966201202
+          },
+          "turns_ingested": 230,
+          "full_dataset_turns": 6440,
+          "projected_full_ingest_seconds": 405.58913192000006,
+          "split_groups_per_dialogue": 2,
+          "split_sessions_per_dialogue": 1,
+          "questions_total": 300,
+          "questions_scored": 10,
+          "questions_no_gold_turns": 10,
+          "questions_outside_split": 280,
+          "outcomes": [
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 0,
+              "group": 0,
+              "question": "Current Date: 2023/05/27 (Sat) 22:54,\n\n Now Answer the Question: How many hours do I work in a typical week during peak campaign seasons?",
+              "gold_turns": [
+                "lme-r0-s45-t2",
+                "lme-r0-s54-t0"
+              ],
+              "returned": [],
+              "recall_at_5": 0,
+              "recall_at_10": 0,
+              "mrr": 0
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 0,
+              "group": 1,
+              "question": "Current Date: 2023/05/27 (Sat) 17:21,\n\n Now Answer the Question: How many fish are there in total in both of my aquariums?",
+              "gold_turns": [
+                "lme-r0-s50-t0",
+                "lme-r0-s83-t0"
+              ],
+              "returned": [],
+              "recall_at_5": 0,
+              "recall_at_10": 0,
+              "mrr": 0
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 1,
+              "group": 0,
+              "question": "Current Date: 2023/05/29 (Mon) 23:44,\n\n Now Answer the Question: What was the page count of the two novels I finished in January and March?",
+              "gold_turns": [
+                "lme-r1-s55-t0",
+                "lme-r1-s85-t0"
+              ],
+              "returned": [],
+              "recall_at_5": 0,
+              "recall_at_10": 0,
+              "mrr": 0
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 1,
+              "group": 1,
+              "question": "Current Date: 2023/05/27 (Sat) 13:18,\n\n Now Answer the Question: How old was I when my grandma gave me the silver necklace?",
+              "gold_turns": [
+                "lme-r1-s79-t4"
+              ],
+              "returned": [],
+              "recall_at_5": 0,
+              "recall_at_10": 0,
+              "mrr": 0
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 2,
+              "group": 0,
+              "question": "Current Date: 2023/05/26 (Fri) 02:34,\n\n Now Answer the Question: I've been thinking about making a cocktail for an upcoming get-together, but I'm not sure which one to choose. Any suggestions?",
+              "gold_turns": [
+                "lme-r2-s56-t2"
+              ],
+              "returned": [],
+              "recall_at_5": 0,
+              "recall_at_10": 0,
+              "mrr": 0
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 2,
+              "group": 1,
+              "question": "Current Date: 2023/05/30 (Tue) 00:36,\n\n Now Answer the Question: In our previous chat, you suggested 'sexual compulsions' and a few other options for alternative terms for certain behaviors. Can you remind me what the other four options were?",
+              "gold_turns": [
+                "lme-r2-s69-t3"
+              ],
+              "returned": [],
+              "recall_at_5": 0,
+              "recall_at_10": 0,
+              "mrr": 0
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 3,
+              "group": 0,
+              "question": "Current Date: 2022/04/04 (Mon) 01:38,\n\n Now Answer the Question: How many days ago did I attend a networking event?",
+              "gold_turns": [
+                "lme-r3-s3-t0"
+              ],
+              "returned": [],
+              "recall_at_5": 0,
+              "recall_at_10": 0,
+              "mrr": 0
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 3,
+              "group": 1,
+              "question": "Current Date: 2023/05/27 (Sat) 01:55,\n\n Now Answer the Question: How many months ago did I book the Airbnb in San Francisco?",
+              "gold_turns": [
+                "lme-r3-s87-t0",
+                "lme-r3-s81-t0"
+              ],
+              "returned": [],
+              "recall_at_5": 0,
+              "recall_at_10": 0,
+              "mrr": 0
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 4,
+              "group": 0,
+              "question": "Current Date: 2023/05/30 (Tue) 02:48,\n\n Now Answer the Question: I've been feeling like my chocolate chip cookies need something extra. Any advice?",
+              "gold_turns": [
+                "lme-r4-s66-t0"
+              ],
+              "returned": [],
+              "recall_at_5": 0,
+              "recall_at_10": 0,
+              "mrr": 0
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 4,
+              "group": 1,
+              "question": "Current Date: 2023/02/01 (Wed) 13:01,\n\n Now Answer the Question: How many days passed between my visit to the Museum of Modern Art (MoMA) and the 'Ancient Civilizations' exhibit at the Metropolitan Museum of Art?",
+              "gold_turns": [
+                "lme-r4-s3-t0",
+                "lme-r4-s4-t6"
+              ],
+              "returned": [],
+              "recall_at_5": 0,
+              "recall_at_10": 0,
+              "mrr": 0
+            }
+          ]
+        },
+        {
+          "repeat": 2,
+          "ranking": {
+            "questions": 10,
+            "recall_at_1": 0,
+            "recall_at_3": 0,
+            "recall_at_5": 0,
+            "recall_at_10": 0,
+            "mrr": 0,
+            "ndcg_at_10": 0
+          },
+          "latency": {
+            "queries": 10,
+            "mean_ms": 10.6023,
+            "p50_ms": 0.225,
+            "p95_ms": 100.804
+          },
+          "tokens": {
+            "queries": 10,
+            "mean": 0,
+            "p50": 0,
+            "p95": 0
+          },
+          "resources": {
+            "peak_rss_mib": 1402.2578125,
+            "peak_rss_method": "max VmHWM from /proc/\u003cpid\u003e/status of the openlore mcp server process, sampled before shutdown",
+            "ingest_seconds": 8.128838099,
+            "ingest_items_per_second": 28.29432659364865,
+            "db_bytes": 1716224,
+            "wall_seconds": 61.561517232
+          },
+          "turns_ingested": 230,
+          "full_dataset_turns": 6440,
+          "projected_full_ingest_seconds": 227.60746677199998,
+          "split_groups_per_dialogue": 2,
+          "split_sessions_per_dialogue": 1,
+          "questions_total": 300,
+          "questions_scored": 10,
+          "questions_no_gold_turns": 10,
+          "questions_outside_split": 280,
+          "outcomes": [
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 0,
+              "group": 0,
+              "question": "Current Date: 2023/05/27 (Sat) 22:54,\n\n Now Answer the Question: How many hours do I work in a typical week during peak campaign seasons?",
+              "gold_turns": [
+                "lme-r0-s45-t2",
+                "lme-r0-s54-t0"
+              ],
+              "returned": [],
+              "recall_at_5": 0,
+              "recall_at_10": 0,
+              "mrr": 0
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 0,
+              "group": 1,
+              "question": "Current Date: 2023/05/27 (Sat) 17:21,\n\n Now Answer the Question: How many fish are there in total in both of my aquariums?",
+              "gold_turns": [
+                "lme-r0-s50-t0",
+                "lme-r0-s83-t0"
+              ],
+              "returned": [],
+              "recall_at_5": 0,
+              "recall_at_10": 0,
+              "mrr": 0
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 1,
+              "group": 0,
+              "question": "Current Date: 2023/05/29 (Mon) 23:44,\n\n Now Answer the Question: What was the page count of the two novels I finished in January and March?",
+              "gold_turns": [
+                "lme-r1-s55-t0",
+                "lme-r1-s85-t0"
+              ],
+              "returned": [],
+              "recall_at_5": 0,
+              "recall_at_10": 0,
+              "mrr": 0
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 1,
+              "group": 1,
+              "question": "Current Date: 2023/05/27 (Sat) 13:18,\n\n Now Answer the Question: How old was I when my grandma gave me the silver necklace?",
+              "gold_turns": [
+                "lme-r1-s79-t4"
+              ],
+              "returned": [],
+              "recall_at_5": 0,
+              "recall_at_10": 0,
+              "mrr": 0
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 2,
+              "group": 0,
+              "question": "Current Date: 2023/05/26 (Fri) 02:34,\n\n Now Answer the Question: I've been thinking about making a cocktail for an upcoming get-together, but I'm not sure which one to choose. Any suggestions?",
+              "gold_turns": [
+                "lme-r2-s56-t2"
+              ],
+              "returned": [],
+              "recall_at_5": 0,
+              "recall_at_10": 0,
+              "mrr": 0
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 2,
+              "group": 1,
+              "question": "Current Date: 2023/05/30 (Tue) 00:36,\n\n Now Answer the Question: In our previous chat, you suggested 'sexual compulsions' and a few other options for alternative terms for certain behaviors. Can you remind me what the other four options were?",
+              "gold_turns": [
+                "lme-r2-s69-t3"
+              ],
+              "returned": [],
+              "recall_at_5": 0,
+              "recall_at_10": 0,
+              "mrr": 0
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 3,
+              "group": 0,
+              "question": "Current Date: 2022/04/04 (Mon) 01:38,\n\n Now Answer the Question: How many days ago did I attend a networking event?",
+              "gold_turns": [
+                "lme-r3-s3-t0"
+              ],
+              "returned": [],
+              "recall_at_5": 0,
+              "recall_at_10": 0,
+              "mrr": 0
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 3,
+              "group": 1,
+              "question": "Current Date: 2023/05/27 (Sat) 01:55,\n\n Now Answer the Question: How many months ago did I book the Airbnb in San Francisco?",
+              "gold_turns": [
+                "lme-r3-s87-t0",
+                "lme-r3-s81-t0"
+              ],
+              "returned": [],
+              "recall_at_5": 0,
+              "recall_at_10": 0,
+              "mrr": 0
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no0",
+              "row": 4,
+              "group": 0,
+              "question": "Current Date: 2023/05/30 (Tue) 02:48,\n\n Now Answer the Question: I've been feeling like my chocolate chip cookies need something extra. Any advice?",
+              "gold_turns": [
+                "lme-r4-s66-t0"
+              ],
+              "returned": [],
+              "recall_at_5": 0,
+              "recall_at_10": 0,
+              "mrr": 0
+            },
+            {
+              "qa_pair_id": "longmemeval_s*_no1",
+              "row": 4,
+              "group": 1,
+              "question": "Current Date: 2023/02/01 (Wed) 13:01,\n\n Now Answer the Question: How many days passed between my visit to the Museum of Modern Art (MoMA) and the 'Ancient Civilizations' exhibit at the Metropolitan Museum of Art?",
+              "gold_turns": [
+                "lme-r4-s3-t0",
+                "lme-r4-s4-t6"
+              ],
+              "returned": [],
+              "recall_at_5": 0,
+              "recall_at_10": 0,
+              "mrr": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
