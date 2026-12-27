@@ -159,7 +159,9 @@ go build -o /tmp/opencode/recall-eval/bin/recall-eval ./internal/bench/recall-ev
 
 Phase 1 (published BM25 reproduction + B lexical-only + broken build; `--broken-binary`
 is the scratch retrieval-off build; `--baseline-python` optionally runs local
-`baseline.py` BM25 on the deciding sets):
+`baseline.py` BM25 on the deciding sets; completed runs are checkpointed under
+`--work-dir` and resumed on a retry; `--blocked-b-sets` records sets skipped for
+B/C):
 
 ```sh
 /tmp/opencode/recall-eval/bin/recall-eval phase1 \
@@ -168,18 +170,24 @@ is the scratch retrieval-off build; `--baseline-python` optionally runs local
   --broken-commit bf79f62... \
   --broken-patch-note "temporary retrieval-off patch in Search/SearchLexical (scratch copy; never committed)" \
   --baseline-python /tmp/opencode/recall-eval/venv/bin/python \
+  --baseline-sets funes-memory,sharegpt-en \
+  --blocked-b-sets funes-memory,swe-chat-pt,swe-chat-zh,thomasmustier-pi-sessions \
+  --blocked-reason "Store.Search fails when a query matches >32766 memories (SQLite variable limit); recorded blocked for B/C in this audition (engine bug item 128); not a benchmark verdict" \
+  --blocked-evidence "memory_service.go:802 collects every matched memory id with no LIMIT; :905/:926 builds one ? placeholder per id; modernc SQLite MAX_VARIABLE_NUMBER=32766; observed on funes-memory q011: 33,398 matches of 38,703 messages, error: sqlite: get sources for memories: SQL logic error: too many SQL variables (1)" \
   --hits-dir /tmp/opencode/openlore-bench/recall-eval/work/hits/phase1 \
   --out-dir internal/bench/recall-eval/reports \
   --name recall-eval-phase1
 ```
 
-C-hybrid ingest probe (200 messages of funes-memory; run before Phase 2):
+C-hybrid ingest probe (200 sampled messages of a set; fixed uniform stride,
+per-message p50/p95/worst ms, projected full-set ingest, bounded wall time):
 
 ```sh
 /tmp/opencode/recall-eval/bin/recall-eval probe \
   --model ibm-granite/granite-embedding-97m-multilingual-r2 \
   --model-cache /tmp/opencode/openlore-models \
-  --probe-messages 200 --cap-minutes 45 \
+  --set sharegpt-en --probe-messages 200 \
+  --cap-minutes 45 --max-wall-minutes 15 \
   --out-dir internal/bench/recall-eval/reports \
   --name recall-eval-probe
 ```
