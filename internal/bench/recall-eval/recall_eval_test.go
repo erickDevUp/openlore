@@ -416,3 +416,33 @@ func TestReportsIncludeContractLegendAndGates(t *testing.T) {
 		}
 	}
 }
+
+func TestAddendumReportMarkdownIncludesRuntimeAndTokenStats(t *testing.T) {
+	dir := t.TempDir()
+	report := &Phase1Report{
+		SchemaVersion: 1,
+		Kind:          "recall-eval-addendum",
+		GeneratedAt:   "2026-01-01T00:00:00Z",
+		Runs: []SystemRunResult{{
+			System: SystemB, Set: "funes-memory", Repeat: 1, Questions: 240,
+			MessagesIngested: 38703, IngestSeconds: 60, IngestPerSecond: 645,
+			QuerySeconds: 10, RuntimeSeconds: 70, PeakRSSBytes: 1 << 20, DBSizeBytes: 1 << 20,
+			ScorePyOK: true,
+			CharStats: CharStats{Mean: 100, P50: 90, P95: 200, TokensPerQueryMean: 25, TokensPerQueryP50: 22.5, TokensPerQueryP95: 50},
+		}},
+	}
+	jsonPath := filepath.Join(dir, "addendum.json")
+	mdPath := filepath.Join(dir, "addendum.md")
+	if err := WritePhase1Report(report, jsonPath, mdPath, false); err != nil {
+		t.Fatalf("WritePhase1Report: %v", err)
+	}
+	md, err := os.ReadFile(mdPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"# recall-eval addendum report", "| query s | runtime s |", "## Reply chars and tokens per query (chars/4)", "| 90.00 | 200.00 | 25.00 | 22.50 | 50.00 |"} {
+		if !strings.Contains(string(md), want) {
+			t.Fatalf("addendum Markdown missing %q", want)
+		}
+	}
+}

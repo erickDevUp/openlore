@@ -326,7 +326,11 @@ func writeLegendAndGates(b *strings.Builder, legend LegendMeta, gates GatesMeta)
 
 func phase1Markdown(r *Phase1Report) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# recall-eval Phase 1 report\n\n")
+	title := "recall-eval Phase 1 report"
+	if r.Kind == "recall-eval-addendum" {
+		title = "recall-eval addendum report"
+	}
+	fmt.Fprintf(&b, "# %s\n\n", title)
 	fmt.Fprintf(&b, "- Generated: `%s`\n", r.GeneratedAt)
 	if r.Branch != "" {
 		fmt.Fprintf(&b, "- Branch: `%s`\n", r.Branch)
@@ -380,17 +384,28 @@ func phase1Markdown(r *Phase1Report) string {
 		}
 	}
 	fmt.Fprintf(&b, "\n## System runs\n\n")
-	fmt.Fprintf(&b, "| system | set | repeat | questions | messages | ingest s | ingest msg/s | search p50 ms | search p95 ms | peak RSS MiB | DB MiB | hit@1 | hit@5 | found@8 | MRR | reply p50 chars | reply p95 chars | score.py ok |\n")
-	fmt.Fprintf(&b, "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: |\n")
+	fmt.Fprintf(&b, "| system | set | repeat | questions | messages | ingest s | ingest msg/s | query s | runtime s | search p50 ms | search p95 ms | peak RSS MiB | DB MiB | hit@1 | hit@5 | found@8 | MRR | reply p50 chars | reply p95 chars | score.py ok |\n")
+	fmt.Fprintf(&b, "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: |\n")
 	for _, run := range r.Runs {
 		hit1, hit5, found8, mrr := 0, 0, 0, 0.0
 		if run.Score != nil {
 			hit1, hit5, found8, mrr = run.Score.Hit1, run.Score.Hit5, run.Score.Found8, run.Score.MRR
 		}
-		fmt.Fprintf(&b, "| %s | %s | %d | %d | %d | %.2f | %.2f | %.2f | %.2f | %.1f | %.2f | %d | %d | %d | %.3f | %.1f | %.1f | %v |\n",
+		fmt.Fprintf(&b, "| %s | %s | %d | %d | %d | %.2f | %.2f | %.2f | %.2f | %.2f | %.2f | %.1f | %.2f | %d | %d | %d | %.3f | %.1f | %.1f | %v |\n",
 			run.System, run.Set, run.Repeat, run.Questions, run.MessagesIngested, run.IngestSeconds, run.IngestPerSecond,
-			run.LatencyP50Ms, run.LatencyP95Ms, float64(run.PeakRSSBytes)/(1024*1024), float64(run.DBSizeBytes)/(1024*1024),
+			run.QuerySeconds, run.RuntimeSeconds, run.LatencyP50Ms, run.LatencyP95Ms,
+			float64(run.PeakRSSBytes)/(1024*1024), float64(run.DBSizeBytes)/(1024*1024),
 			hit1, hit5, found8, mrr, run.CharStats.P50, run.CharStats.P95, run.ScorePyOK)
+	}
+	if len(r.Runs) > 0 {
+		fmt.Fprintf(&b, "\n## Reply chars and tokens per query (chars/4)\n\n")
+		fmt.Fprintf(&b, "| system | set | repeat | chars mean | chars p50 | chars p95 | tokens/query mean | tokens/query p50 | tokens/query p95 |\n")
+		fmt.Fprintf(&b, "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n")
+		for _, run := range r.Runs {
+			fmt.Fprintf(&b, "| %s | %s | %d | %.2f | %.2f | %.2f | %.2f | %.2f | %.2f |\n",
+				run.System, run.Set, run.Repeat, run.CharStats.Mean, run.CharStats.P50, run.CharStats.P95,
+				run.CharStats.TokensPerQueryMean, run.CharStats.TokensPerQueryP50, run.CharStats.TokensPerQueryP95)
+		}
 	}
 	if len(r.BlockedSets) > 0 {
 		fmt.Fprintf(&b, "\n## Blocked sets (B/C)\n\n")

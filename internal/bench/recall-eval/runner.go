@@ -46,6 +46,8 @@ type Phase1Config struct {
 	BlockedBSets      []string
 	BlockedReason     string
 	BlockedEvidence   string
+	Kind              string
+	ExtraNotes        []string
 	Logf              func(format string, args ...any)
 }
 
@@ -74,6 +76,9 @@ func RunPhase1(ctx context.Context, cfg Phase1Config) (*Phase1Report, string, st
 	}
 	if strings.TrimSpace(cfg.Name) == "" {
 		cfg.Name = "recall-eval-phase1"
+	}
+	if strings.TrimSpace(cfg.Kind) == "" {
+		cfg.Kind = "recall-eval-phase1"
 	}
 	if cfg.Pins == nil {
 		pins, err := LoadPins()
@@ -117,7 +122,7 @@ func RunPhase1(ctx context.Context, cfg Phase1Config) (*Phase1Report, string, st
 
 	report := &Phase1Report{
 		SchemaVersion:         1,
-		Kind:                  "recall-eval-phase1",
+		Kind:                  cfg.Kind,
 		GeneratedAt:           time.Now().UTC().Format(time.RFC3339),
 		Branch:                cfg.Branch,
 		BaseCommit:            cfg.BaseCommit,
@@ -225,7 +230,7 @@ func RunPhase1(ctx context.Context, cfg Phase1Config) (*Phase1Report, string, st
 	if err != nil {
 		return nil, "", "", err
 	}
-	report.Notes = phase1Notes(cfg, report)
+	report.Notes = append(phase1Notes(cfg, report), cfg.ExtraNotes...)
 	jsonPath := filepath.Join(cfg.OutDir, cfg.Name+".json")
 	mdPath := filepath.Join(cfg.OutDir, cfg.Name+".md")
 	if err := WritePhase1Report(report, jsonPath, mdPath, cfg.Force); err != nil {
@@ -500,8 +505,12 @@ func runLocalBaselineBM25(ctx context.Context, cfg Phase1Config) *LocalBM25Repor
 }
 
 func phase1Notes(cfg Phase1Config, report *Phase1Report) []string {
+	first := "Phase 1 covers published BM25 reproduction, system B (lexical-only) and the broken retrieval-off build; system C hybrid is probed separately and not run in Phase 1."
+	if report.Kind == "recall-eval-addendum" {
+		first = "Addendum covers published BM25 reproduction, system B (lexical-only) and the broken retrieval-off control on the four sets previously blocked by Store.Search SQLite variable limit (engine bug item 128); system C is not run."
+	}
 	notes := []string{
-		"Phase 1 covers published BM25 reproduction, system B (lexical-only) and the broken retrieval-off build; system C hybrid is probed separately and not run in Phase 1.",
+		first,
 		"Published BM25 reproduction re-scores the pinned published BM25 hits from huggingface/recall-eval-hits with the dataset's stdlib score.py and compares against the README table (hit@1/hit@5/found@8/MRR exact; reply p50 at the README's 0.1k precision).",
 		"Latency is engine store.Search wall time per question (nearest-rank p50/p95), tag metadata mapping excluded; measurements ran on a shared host and are not latency-isolated.",
 		"chars = sum of utf8 rune counts of the returned top-8 message texts (item content), no JSON wrappers; p50 matches score.py statistics.median, p95 is nearest-rank; tokens/query = chars/4.",

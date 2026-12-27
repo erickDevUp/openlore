@@ -342,6 +342,8 @@ func runPhase1(args []string, stdout, stderr io.Writer) int {
 	hitsDir := ""
 	outDir := "internal/bench/recall-eval/reports"
 	name := "recall-eval-phase1"
+	kind := "recall-eval-phase1"
+	var extraNotes []string
 	force := false
 	branch := ""
 	baseCommit := ""
@@ -362,6 +364,11 @@ func runPhase1(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&hitsDir, "hits-dir", hitsDir, "directory for hits JSONL (default <work-dir>/hits/phase1)")
 	fs.StringVar(&outDir, "out-dir", outDir, "report output directory")
 	fs.StringVar(&name, "name", name, "report base name (without extension)")
+	fs.StringVar(&kind, "kind", kind, "report kind recorded in JSON/Markdown (e.g. recall-eval-phase1, recall-eval-addendum)")
+	fs.Func("note", "extra note appended to report notes (repeatable)", func(s string) error {
+		extraNotes = append(extraNotes, s)
+		return nil
+	})
 	fs.BoolVar(&force, "force", force, "overwrite existing report files")
 	fs.StringVar(&branch, "branch", branch, "git branch recorded in report")
 	fs.StringVar(&baseCommit, "base-commit", baseCommit, "base commit recorded in report")
@@ -449,6 +456,8 @@ func runPhase1(args []string, stdout, stderr io.Writer) int {
 		BlockedBSets:      blockedBSets,
 		BlockedReason:     blockedReason,
 		BlockedEvidence:   blockedEvidence,
+		Kind:              kind,
+		ExtraNotes:        extraNotes,
 		Logf:              logf,
 	}
 	report, jsonPath, mdPath, err := recalleval.RunPhase1(context.Background(), cfg)
