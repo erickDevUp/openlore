@@ -1,0 +1,338 @@
+{
+  "schema_version": 1,
+  "kind": "recall-eval-probe",
+  "generated_at": "2026-12-27T00:48:27Z",
+  "branch": "erickdevup/audit-recall-eval",
+  "engine_commit": "7b554f330fdfc8af3fde4265be9d1e6760d8a1cf",
+  "harness_binary_sha256": "aaf3427bb6d4b915cae75b98eea4742ee058ae16bd60e63c0c26cb3ff3e50074",
+  "system": "C",
+  "model": {
+    "id": "ibm-granite/granite-embedding-97m-multilingual-r2",
+    "dim": 384,
+    "onnx_file": "onnx/model.onnx",
+    "onnx_bytes": 390004608,
+    "onnx_sha256": "68e592b160673d30250824c1116bc6ab33f70efb22b97c9e1d7ce1e69c1c9d70"
+  },
+  "legend": {
+    "protocol": "retrieval-only (adapted: message-level; declared sets funes-memory + sharegpt-en)",
+    "embedder": "ibm-granite/granite-embedding-97m-multilingual-r2 fp32 (onnx/model.onnx, dim 384, 390004608 bytes, sha256 68e592b160673d30250824c1116bc6ab33f70efb22b97c9e1d7ce1e69c1c9d70); C hybrid (granite fp32)",
+    "tokens_per_query": "Tokens returned per query estimated as chars/4 from the sum of returned top-8 message text runes (no JSON wrappers); reported mean / p50 / p95",
+    "shared_bank": "one local shared bank for all agents: no per-agent ACLs, keys or private scopes; isolation is enforced at bank level (separate/forbidden bank) and by record tags agent/session/project; every agent may read and write everything in the shared bank; this adaptation uses one fresh shared bank per set/repeat/probe with record tags session_id/message/set/harness (see mapping)"
+  },
+  "gates": {
+    "leaks": {
+      "status": "n/a",
+      "reason": "single shared bank, no forbidden-bank cases in this adaptation; no per-agent ACLs/keys/private scopes; leaks=0 is not measured by a cross-bank test"
+    },
+    "abstention": {
+      "status": "n/a",
+      "reason": "all queries are ranked retrieval; there are no expect_empty/abstention cases in recall-eval"
+    },
+    "as_of": {
+      "status": "n/a",
+      "reason": "no temporal-validity/as_of cases in recall-eval; the adapter never passes as_of"
+    },
+    "lineage": {
+      "status": "n/a",
+      "reason": "no supersession chains or derived/superseded memories in recall-eval; every record is a plain kind=message memory"
+    }
+  },
+  "set": "sharegpt-en",
+  "sampling_method": "deterministic uniform stride over the set's non-empty extracted messages in session-list/message-index order: index_i = floor(i*N/k), i=0..k-1",
+  "probe_messages": 200,
+  "total_set_messages": 6738,
+  "model_load_seconds": 1.607532347,
+  "setup_seconds": 0.028811454,
+  "ingest_seconds": 581.046833353,
+  "ingest_per_second": 0.3442063333275154,
+  "completed_messages": 200,
+  "completed": true,
+  "max_wall_seconds": 900,
+  "message_latency_ms": {
+    "mean_ms": 2905.231721964998,
+    "p50_ms": 1873.995737,
+    "p95_ms": 8833.884568,
+    "worst_ms": 20595.935826,
+    "worst_chars": 2043,
+    "worst_sample_index": 39
+  },
+  "projected_full_set_seconds": 19575.46781566257,
+  "projected_full_set_minutes": 326.25779692770953,
+  "cap_minutes_per_repeat": 45,
+  "exceeds_cap": true,
+  "projected_sharegpt_en_seconds": 19575.46781566257,
+  "projected_sharegpt_en_minutes": 326.25779692770953,
+  "projected_funes_memory_seconds": 112441.2779563058,
+  "projected_funes_memory_minutes": 1874.0212992717634,
+  "peak_rss_bytes": 1262673920,
+  "db_size_bytes": 5783752,
+  "pins": {
+    "dataset_repo": "huggingface/recall-eval",
+    "dataset_commit": "d2ae06c020a1e5b2ee07534b4ddc4b15ca4838aa",
+    "published_hits_repo": "huggingface/recall-eval-hits",
+    "published_hits_revision": "6b23ae37ecc075d8acb8c073",
+    "verified": [
+      {
+        "name": "dataset/baseline.py",
+        "bytes": 14748,
+        "sha256": "edc2bbe7973341c685d9681c557ef82c0a6cba888a0c6e764c304bb7ab012463"
+      },
+      {
+        "name": "dataset/funes-memory/questions.jsonl",
+        "bytes": 161365,
+        "sha256": "d9e26fac2d93baafdbc4549d826dacc6b0c8d5dfcd9171f8d23fd6d66ed3901a"
+      },
+      {
+        "name": "dataset/funes-memory/sessions.jsonl",
+        "bytes": 20277,
+        "sha256": "b7bd3a719929f1a75cbf1029961879f9a627cd1d338604107572f36636d57db7"
+      },
+      {
+        "name": "dataset/score.py",
+        "bytes": 6443,
+        "sha256": "9077ffcbf2fab40915810cfade96a71cc334438923b411e2c69b53c954740092"
+      },
+      {
+        "name": "dataset/sharegpt/questions-en.jsonl",
+        "bytes": 51507,
+        "sha256": "1885377ab219abcd808f9a275a3d79c5dab2ac2c550fb56a02c5c64c0bcd11b7"
+      },
+      {
+        "name": "dataset/sharegpt/questions-zh.jsonl",
+        "bytes": 73093,
+        "sha256": "5c05c894efdc04d9e342be115b21adbe3df392fe7c20c36919bbd2ce91be06e3"
+      },
+      {
+        "name": "dataset/sharegpt/sessions-en.jsonl",
+        "bytes": 234000,
+        "sha256": "11285b95622502382690e639b0818b3f51ffb742656f1418067d001b63435fab"
+      },
+      {
+        "name": "dataset/sharegpt/sessions-zh.jsonl",
+        "bytes": 234000,
+        "sha256": "3af71d571ee7083ad4cebd84f0fb45729e0051cb09dc20f3bc3c4fd222993156"
+      },
+      {
+        "name": "dataset/swe-chat/questions-pt.jsonl",
+        "bytes": 32521,
+        "sha256": "6eb558e44e2b2df707a026d8d56e78cb7248c1011572d727bfd33c84d57eabd8"
+      },
+      {
+        "name": "dataset/swe-chat/questions-zh.jsonl",
+        "bytes": 79948,
+        "sha256": "e8cf1992f589d5d08b90b6f8a7996fac2fc39b614ee7dd4ed7c825f7ce185c89"
+      },
+      {
+        "name": "dataset/swe-chat/sessions-pt.jsonl",
+        "bytes": 21879,
+        "sha256": "8341251befa5ab661c2972dcc47be44cab61c89a504ed3d247d29094a09ed8e7"
+      },
+      {
+        "name": "dataset/swe-chat/sessions-zh.jsonl",
+        "bytes": 93373,
+        "sha256": "7b9677ea9eeac4ab967ce29094fb232a2687df0f08d6b9be69fd8b4a16a5286f"
+      },
+      {
+        "name": "dataset/thomasmustier-pi-sessions/questions.jsonl",
+        "bytes": 65627,
+        "sha256": "a0ec0f21dc01e9bd23d631823575898f7dfc5fa0b6f6ee0dc15b9f11a0e38029"
+      },
+      {
+        "name": "dataset/thomasmustier-pi-sessions/sessions.jsonl",
+        "bytes": 139322,
+        "sha256": "563f3f1a7f7992bb9b2872bc54e43b231b93759c98453663a3c9bccd81e59c8e"
+      },
+      {
+        "name": "parquet/funes-memory/traces.parquet",
+        "bytes": 28747242,
+        "sha256": "c5cebd1956f0cdc98c388fa0380fec6821b3b864439c0c829e8c57757134ec1d"
+      },
+      {
+        "name": "parquet/sharegpt/traces-en.parquet",
+        "bytes": 3656897,
+        "sha256": "412f788555e1fbf4c205d19760f9309d01b11af675efcfce742ea690e7f8e50c"
+      },
+      {
+        "name": "parquet/sharegpt/traces-zh.parquet",
+        "bytes": 4153727,
+        "sha256": "bd137722413c564050e2659f2a9422eeae0707554e75bf9744a18c661e71903d"
+      },
+      {
+        "name": "parquet/swe-chat/traces.parquet",
+        "bytes": 85262235,
+        "sha256": "f122e88b4f72ea3743c02c66b4ca5cee3c359d45b8f6461ca8fd4af4abf35668"
+      },
+      {
+        "name": "external-parquet/thomasmustier/clean-slides-sessions/default/train/0000.parquet",
+        "bytes": 13490845,
+        "sha256": "74bca80ceb9b2eac0180895f990904d4a806d321f3d2a449c4f0142ce4da4882"
+      },
+      {
+        "name": "external-parquet/thomasmustier/codex-computer-use-mcp-sessions/default/train/0000.parquet",
+        "bytes": 3785635,
+        "sha256": "466048be7666a170b9a8880c3e49bfe4d51a404e67647e69c007693a995b03d0"
+      },
+      {
+        "name": "external-parquet/thomasmustier/economist-tui-sessions/default/train/0000.parquet",
+        "bytes": 4301948,
+        "sha256": "260191f609c10013e2c9095820d7f5b003e41bf49b6fd4337138eb1e380c93e6"
+      },
+      {
+        "name": "external-parquet/thomasmustier/heypocket-reader-sessions/default/train/0000.parquet",
+        "bytes": 1330904,
+        "sha256": "2ead7e0e850b50cbf5d2d4b0f663184256689e702cb31cf97d07eb577cc0d09c"
+      },
+      {
+        "name": "external-parquet/thomasmustier/pi-auto-compact-sessions/default/train/0000.parquet",
+        "bytes": 64059,
+        "sha256": "eccf126a7ba4acd612e65956aa2f578738d530539194b9e8a40f1d7138503d24"
+      },
+      {
+        "name": "external-parquet/thomasmustier/pi-computer-use-sessions/default/train/0000.parquet",
+        "bytes": 2636858,
+        "sha256": "b947d69fae6b41a6b6c27664c832dfec260a0a6a2b08524cccfeea85fe341ab0"
+      },
+      {
+        "name": "external-parquet/thomasmustier/pi-extensions-sessions/default/train/0000.parquet",
+        "bytes": 62715900,
+        "sha256": "d935692a1cb25768c8806ee59f64fd1b6c5f999bad6aef9f5756e3c907f02aa4"
+      },
+      {
+        "name": "external-parquet/thomasmustier/pi-for-excel-sessions/default/train/0000.parquet",
+        "bytes": 381796818,
+        "sha256": "7ac338012c15708a929c9c1e65a25cfa70778c1b7e4e49da0b082ff32e2dcfa9"
+      },
+      {
+        "name": "external-parquet/thomasmustier/pi-mono-sessions/default/train/0000.parquet",
+        "bytes": 67338151,
+        "sha256": "efc3fdc1c0f5c3a459f9f59e931e894bc68c7ec29049706390e5e444ea44acc6"
+      },
+      {
+        "name": "external-parquet/thomasmustier/pi-nes-sessions/default/train/0000.parquet",
+        "bytes": 4366065,
+        "sha256": "77eef05b6036f1c018b78f939be1f50ea86cd940c18770a9a52721c6798c5c92"
+      },
+      {
+        "name": "external-parquet/thomasmustier/pi-queue-steer-sessions/default/train/0000.parquet",
+        "bytes": 6913655,
+        "sha256": "27334d99aebc946e8c40bbef007fede080d22f02bbadb3a7496326f699ca04e4"
+      },
+      {
+        "name": "external-parquet/thomasmustier/pi-session-hud-sessions/default/train/0000.parquet",
+        "bytes": 11798016,
+        "sha256": "1282c1fa56dc4b72c7bea0025afde7191ff7890c1387360cc693aa78e0616691"
+      },
+      {
+        "name": "external-parquet/thomasmustier/pi-symphony-sessions/default/train/0000.parquet",
+        "bytes": 681869,
+        "sha256": "022e6c4ac5e27011a696ef530445c61c28718a409c7bf26db89621ad55874b50"
+      },
+      {
+        "name": "external-parquet/thomasmustier/pine-of-glass-sessions/default/train/0000.parquet",
+        "bytes": 156972302,
+        "sha256": "1f5eb4a1127c8a2f2b2ccbad29919a3456504b87d54d8c72555f6c732b5da0fe"
+      },
+      {
+        "name": "external-parquet/thomasmustier/pinet-sessions/default/train/0000.parquet",
+        "bytes": 46344821,
+        "sha256": "73490dcee82d114d1e50fc7689edb6bad47680343ac592fdf13acc93584efc75"
+      },
+      {
+        "name": "external-parquet/thomasmustier/superhuman-mail-sessions/default/train/0000.parquet",
+        "bytes": 5138698,
+        "sha256": "b542d00c9210444ef1089d521c97ff4fb5bec672f73a9d5fe350b5cc4a85f4f3"
+      },
+      {
+        "name": "external-parquet/woxQAQ/pi-web/default/train/0000.parquet",
+        "bytes": 93835254,
+        "sha256": "6c7a5a1e535c1dcd5a5bb7d3ea0af592606e7b15d1ee5a69ee1a60851cc117aa"
+      },
+      {
+        "name": "published-hits/funes-memory/bm25-30.jsonl",
+        "bytes": 537743,
+        "sha256": "75fddae5021df49b1cbc5cb25be4831677547abac148e025db0951cc7c25df7e"
+      },
+      {
+        "name": "published-hits/funes-memory/bm25.jsonl",
+        "bytes": 150507,
+        "sha256": "6c316878fccb1e170768fd46639d30269a702b2c0dff1014e00e50156eadbeb9"
+      },
+      {
+        "name": "published-hits/sharegpt-en/bm25-30.jsonl",
+        "bytes": 133019,
+        "sha256": "9a79ea07e5950016f67c229f3cb9fa55f1caf95d5b3251a77fee8cbbaf281320"
+      },
+      {
+        "name": "published-hits/sharegpt-en/bm25.jsonl",
+        "bytes": 38335,
+        "sha256": "e15b9aa6f7b37f331885a4e91a336d930aa2e96cb40f7affbdecca52b6de1edf"
+      },
+      {
+        "name": "published-hits/sharegpt-zh/bm25-30.jsonl",
+        "bytes": 133013,
+        "sha256": "ab9637c6cf5483318a5e701edb9de92b88014290057034629f0e89c33c76c288"
+      },
+      {
+        "name": "published-hits/sharegpt-zh/bm25.jsonl",
+        "bytes": 38301,
+        "sha256": "6c9152a723eb53cb355dcfaf56e4d6567f2886030d8900e380a5dbcbaaeea28c"
+      },
+      {
+        "name": "published-hits/swe-chat-pt/bm25-30.jsonl",
+        "bytes": 80932,
+        "sha256": "bb4599168d28125d481bf77d13d829fa40275641db6610aa5b95d677bb30004d"
+      },
+      {
+        "name": "published-hits/swe-chat-pt/bm25.jsonl",
+        "bytes": 22621,
+        "sha256": "7340bec1aacda18426cc78ae148dc45b9d2858c78c22ecff244d5eb21629aa1f"
+      },
+      {
+        "name": "published-hits/swe-chat-zh/bm25-30.jsonl",
+        "bytes": 221189,
+        "sha256": "dcb2b304b4bc7dca4ae49a3f66e19d2890b180e95de62b41a2ab3380c45f95a9"
+      },
+      {
+        "name": "published-hits/swe-chat-zh/bm25.jsonl",
+        "bytes": 61647,
+        "sha256": "c1ce24f9de7d89bac9d67560324369b710a7a2596248adbfcde3fb9ec647c28a"
+      },
+      {
+        "name": "published-hits/thomasmustier-pi-sessions/bm25-30.jsonl",
+        "bytes": 224640,
+        "sha256": "cf04ba39aa7c14f11b572aef78d2d272882676f3e92d2e5ca57fdff12781261c"
+      },
+      {
+        "name": "published-hits/thomasmustier-pi-sessions/bm25.jsonl",
+        "bytes": 62833,
+        "sha256": "a81eec36cfd9269f2107ea8726f2daf1055fd88410f98a977932cd25e68f4a64"
+      }
+    ]
+  },
+  "mapping": {
+    "adapter": "message-level primary (no exchange framing, no neighbors, no chunking)",
+    "record": "one memory record per non-empty message of every listed session, in one shared bank",
+    "content": "message text verbatim = baseline.py text_of(message) (reasoning_content, content, tool_calls name/arguments joined by newline)",
+    "metadata_tags": [
+      "session_id",
+      "message",
+      "set",
+      "harness"
+    ],
+    "query": "question verbatim once per question in the set language; no query-writer, no translation",
+    "limit": 8,
+    "hits_mapping": "record tags session_id + message index (1 record = 1 message = 1 hit; never parsed from text)",
+    "chars_formula": "sum of utf8 character (rune) counts of the returned top-8 message texts (item content), no JSON wrappers; same definition as baseline.py's length of their text",
+    "latency": "engine store.Search wall time per question (p50/p95 nearest-rank), tag metadata mapping excluded",
+    "surface": "Go store API (sqlite.Store Search/Remember), not MCP",
+    "scratch_db": "fresh temp SQLite DB per set/repeat; engine Open pragmas (WAL, foreign_keys, busy_timeout) plus max 1 connection and synchronous=OFF (scratch durability disabled; retrieval behavior unchanged)"
+  },
+  "notes": [
+    "Probe samples 200 messages of sharegpt-en with a fixed deterministic method: deterministic uniform stride over the set's non-empty extracted messages in session-list/message-index order: index_i = floor(i*N/k), i=0..k-1.",
+    "Each sampled message is ingested through the exact adapter ingest path: one store.Remember per message on a fresh hybrid bank with granite fp32, per-record embedding; per-message latency is Remember wall time in ms (nearest-rank p50/p95).",
+    "Projection = total non-empty messages of the set / observed msg/s (completed messages / ingest seconds); cap is 45 minutes per repeat per set (\u003c=90 min/set for 2 repeats).",
+    "Scratch SQLite DB uses the engine Open pragmas plus synchronous=OFF (scratch durability disabled; retrieval behavior unchanged).",
+    "Measured on a shared host; CPU contention from other jobs affects msg/s.",
+    "Host load average at probe time: 4.87 7.32 7.50 9/2094 474870."
+  ]
+}
