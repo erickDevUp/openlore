@@ -60,7 +60,7 @@
     "cost_usd": 0,
     "cost_note": "US$0 retrieval-only (local embeddings; no reader LLM, no judge, no paid API)",
     "retrieval_only": true,
-    "legend": "retrieval-only adapted protocol (non-official); metrics deterministic; tokens/query estimated as chars/4; embeddings local granite fp32 (D2)",
+    "legend": "retrieval-only adapted protocol (non-official); metrics deterministic; tokens/query estimated as chars/4; embeddings local granite fp32 (D2); shared-bank semantics: one local shared bank for all agents, no per-agent ACLs/keys/private scopes, isolation enforced at bank level only (separate/forbidden bank) and record tags (agent/session/project), every agent can read/write everything in the shared bank",
     "notes": [
       "FactConsolidation SH/MH × 6k/32k rows from ai-hyz/MemoryAgentBench Conflict_Resolution; contexts for SH and MH at the same depth are identical and share one seeded bank per repeat.",
       "Ground truth: port of MemoryAgentBench utils/audit_factconsolidation.py over the pinned MQuAKE triple map; expected = latest serial facts on the question path, forbidden = older serials of the same (subject, relation) edges; missing_edge questions excluded.",

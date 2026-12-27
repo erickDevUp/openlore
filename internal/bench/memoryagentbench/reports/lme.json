@@ -42,7 +42,7 @@
     "cost_usd": 0,
     "cost_note": "US$0 retrieval-only (local embeddings; no reader LLM, no judge, no paid API)",
     "retrieval_only": true,
-    "legend": "retrieval-only adapted protocol (non-official); metrics deterministic; tokens/query estimated as chars/4; embeddings local granite fp32 (D2)",
+    "legend": "retrieval-only adapted protocol (non-official); metrics deterministic; tokens/query estimated as chars/4; embeddings local granite fp32 (D2); shared-bank semantics: one local shared bank for all agents, no per-agent ACLs/keys/private scopes, isolation enforced at bank level only (separate/forbidden bank) and record tags (agent/session/project), every agent can read/write everything in the shared bank",
     "notes": [
       "LME(S*) = longmemeval_s* rows of ai-hyz/MemoryAgentBench Accurate_Retrieval (5 dialogues, ~355k tokens each, 300 questions).",
       "Gold evidence mapping: MemoryAgentBench haystack_sessions[question_index] lists the question's gold sessions (subsets of the full dialogue); gold turns are turns with has_answer=true (identity lme-r\u003crow\u003e-s\u003ccontext-session\u003e-t\u003cturn\u003e after exact session matching).",

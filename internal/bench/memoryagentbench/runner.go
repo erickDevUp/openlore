@@ -17,14 +17,33 @@ import (
 )
 
 const (
-	// DefaultCacheDir is the ignored cache base for dataset and model-adjacent
-	// artifacts outside the repository.
-	DefaultCacheDir = "/tmp/opencode/openlore-bench/memoryagentbench"
+	// CacheBaseName is the contract cache location relative to
+	// $XDG_CACHE_HOME (contract.md:54-56).
+	CacheBaseName = "openlore-bench/memoryagentbench"
 	// TopK is the bank top_k recorded in metadata.
 	TopK = 10
 	// SearchLimit is the memory_search limit used for every query.
 	SearchLimit = 10
 )
+
+// DefaultCacheDir resolves the ignored dataset cache from the contract cache
+// root: $XDG_CACHE_HOME/openlore-bench/memoryagentbench when set, else
+// os.UserCacheDir()/openlore-bench/memoryagentbench, else the OS temp dir.
+func DefaultCacheDir() string {
+	if xdg := strings.TrimSpace(os.Getenv("XDG_CACHE_HOME")); xdg != "" {
+		return filepath.Join(xdg, filepath.FromSlash(CacheBaseName))
+	}
+	if cache, err := os.UserCacheDir(); err == nil && strings.TrimSpace(cache) != "" {
+		return filepath.Join(cache, filepath.FromSlash(CacheBaseName))
+	}
+	return filepath.Join(os.TempDir(), filepath.FromSlash(CacheBaseName))
+}
+
+// LegendText is the report legend required by the contract: it declares the
+// retrieval-only adaptation and the shared-bank multi-agent semantics (one
+// local shared bank for all agents, no per-agent ACLs/keys/private scopes;
+// isolation only by separate/forbidden bank and record tags).
+const LegendText = "retrieval-only adapted protocol (non-official); metrics deterministic; tokens/query estimated as chars/4; embeddings local granite fp32 (D2); shared-bank semantics: one local shared bank for all agents, no per-agent ACLs/keys/private scopes, isolation enforced at bank level only (separate/forbidden bank) and record tags (agent/session/project), every agent can read/write everything in the shared bank"
 
 // CommonConfig holds configuration shared by the LME and FC runners.
 type CommonConfig struct {
@@ -44,7 +63,7 @@ func (c *CommonConfig) applyDefaults() error {
 		c.OpenLoreBinary = "openlore"
 	}
 	if strings.TrimSpace(c.CacheDir) == "" {
-		c.CacheDir = DefaultCacheDir
+		c.CacheDir = DefaultCacheDir()
 	}
 	if len(c.Systems) == 0 {
 		c.Systems = []string{SystemMainHybrid, SystemLexical, SystemBroken}
@@ -258,7 +277,7 @@ func campaignMetadata(cfg *CommonConfig, mainBin, brokenBin, datasetName string,
 		CostUSD:              0,
 		CostNote:             "US$0 retrieval-only (local embeddings; no reader LLM, no judge, no paid API)",
 		RetrievalOnly:        true,
-		Legend:               "retrieval-only adapted protocol (non-official); metrics deterministic; tokens/query estimated as chars/4; embeddings local granite fp32 (D2)",
+		Legend:               LegendText,
 		Notes:                notes,
 	}
 	if len(mquakeFiles) > 0 {

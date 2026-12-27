@@ -6,7 +6,12 @@ External, non-official retrieval-only adaptation of
 
 - **LME(S\*)** (`longmemeval_s*` in `Accurate_Retrieval`): 5 shared dialogues,
   300 questions; each dialogue is ingested once into its own bank and gold
-  retrieval is scored over `has_answer=true` turns.
+  retrieval is scored over `has_answer=true` turns. The committed
+  `reports/lme.{json,md}` uses the declared split (first 2 question groups
+  plus the first context session as a non-gold distractor per dialogue:
+  10/300 questions scored over 230/6,440 turns); the full corpus is projected
+  at ~11–13 h on this host — see the Commands section and
+  `docs/design/evals/auditions/memoryagentbench.md`.
 - **FactConsolidation SH/MH** (`Conflict_Resolution`, 6k and 32k): expected =
   latest fact per serial-supersession edge, forbidden = superseded versions;
   deterministic hit + zero-superseded-leak gates.
@@ -16,7 +21,11 @@ No reader LLM or judge is used: all reported numbers are retrieval-only.
 ## Dataset pins and cache
 
 Raw files and the stdlib-readable extracted caches live outside the repo in
-`/tmp/opencode/openlore-bench/memoryagentbench/` (never committed):
+the contract cache path `$XDG_CACHE_HOME/openlore-bench/memoryagentbench/`
+(on this host `XDG_CACHE_HOME=/tmp/opencode`, so the observed path is
+`/tmp/opencode/openlore-bench/memoryagentbench/`; the harness falls back to
+`os.UserCacheDir()/openlore-bench/memoryagentbench`, then the OS temp dir,
+when `XDG_CACHE_HOME` is unset). Never committed:
 
 - `ai-hyz/MemoryAgentBench` revision `7ea066982b140a19337e17e60d45d4076e042faf`
   (license MIT):
@@ -32,10 +41,21 @@ Raw files and the stdlib-readable extracted caches live outside the repo in
   `dataset.go` (`ExtractCommand`, uses a scratch pyarrow venv outside the
   repo). The adapter verifies every pin on load.
 - FactConsolidation ground truth uses the pinned MQuAKE triple map
-  (`princeton-nlp/MQuAKE` commit
+  (`princeton-nlp/MQuAKE`, MIT license, Copyright (c) 2023 Princeton Natural
+  Language Processing; commit
   `fb43dadc2d8cd19d08ce81c63d957b59deb3f3cd`, files `MQuAKE-CF.json` and
   `MQuAKE-CF-3k-v2.json`), ported from MemoryAgentBench
   `utils/audit_factconsolidation.py`.
+
+## Shared-bank semantics (contract)
+
+Every report legend declares OpenLore's multi-agent bank model: one local
+shared bank for all agents, no per-agent ACLs/keys/private scopes; isolation
+is enforced at bank level only (separate/forbidden bank) and by record tags
+(`agent`/`session`/`project`); every agent can read/write everything in the
+shared bank. This audition's fixtures use isolated fresh banks per
+dialogue/depth/repeat (bank-level isolation). The declaration is stored in
+`metadata.legend` (JSON) and rendered as the `Legend` line (Markdown).
 
 ## Systems
 

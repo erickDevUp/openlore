@@ -190,6 +190,22 @@ func TestMetricHelpers(t *testing.T) {
 	}
 }
 
+func TestDefaultCacheDir(t *testing.T) {
+	xdg := filepath.Join(t.TempDir(), "cache")
+	t.Setenv("XDG_CACHE_HOME", xdg)
+	if got, want := DefaultCacheDir(), filepath.Join(xdg, "openlore-bench", "memoryagentbench"); got != want {
+		t.Fatalf("DefaultCacheDir with XDG_CACHE_HOME = %q, want %q", got, want)
+	}
+	t.Setenv("XDG_CACHE_HOME", "")
+	userCache, err := os.UserCacheDir()
+	if err == nil && strings.TrimSpace(userCache) != "" {
+		want := filepath.Join(userCache, "openlore-bench", "memoryagentbench")
+		if got := DefaultCacheDir(); got != want {
+			t.Fatalf("DefaultCacheDir without XDG_CACHE_HOME = %q, want %q", got, want)
+		}
+	}
+}
+
 func TestVerifyFileSHA256(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "f.txt")

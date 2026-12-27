@@ -52,7 +52,7 @@ Commands:
 Common flags:
   --openlore <path>         main openlore binary (default openlore)
   --broken-openlore <path>  negative-control binary (required for broken system)
-  --cache-dir <dir>         ignored dataset cache (default /tmp/opencode/openlore-bench/memoryagentbench)
+  --cache-dir <dir>         ignored dataset cache (default $XDG_CACHE_HOME/openlore-bench/memoryagentbench, else OS user cache)
   --work-dir <dir>          scratch base for temp SQLite DBs
   --systems <list>          comma list of main-hybrid,lexical-only,broken (default all)
   --repeats <n>             independent repeats per system (default 2)
@@ -86,7 +86,7 @@ type commonFlags struct {
 func addCommon(fs *flag.FlagSet, c *commonFlags) {
 	fs.StringVar(&c.openlore, "openlore", "openlore", "main openlore binary path or PATH name")
 	fs.StringVar(&c.broken, "broken-openlore", "", "negative-control openlore binary path")
-	fs.StringVar(&c.cacheDir, "cache-dir", memoryagentbench.DefaultCacheDir, "ignored dataset cache directory")
+	fs.StringVar(&c.cacheDir, "cache-dir", memoryagentbench.DefaultCacheDir(), "ignored dataset cache directory")
 	fs.StringVar(&c.workDir, "work-dir", "", "scratch base dir for temp SQLite DBs")
 	fs.StringVar(&c.systems, "systems", "main-hybrid,lexical-only,broken", "comma-separated systems")
 	fs.IntVar(&c.repeats, "repeats", 2, "repeats per system")

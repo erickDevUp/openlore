@@ -5,6 +5,7 @@
 - OpenLore: openlore dev (binary 6d297477c13eaed3c35bd2c7db7e80711a70835d6275687c7712e30ccc5730c5)
 - Model: ibm-granite/granite-embedding-97m-multilingual-r2 fp32 (onnx/model.onnx)
 - Cost: US$0.00 (retrieval-only)
+- Legend: retrieval-only adapted protocol (non-official); metrics deterministic; tokens/query estimated as chars/4; embeddings local granite fp32 (D2); shared-bank semantics: one local shared bank for all agents, no per-agent ACLs/keys/private scopes, isolation enforced at bank level only (separate/forbidden bank) and record tags (agent/session/project), every agent can read/write everything in the shared bank
 
 ## System: main-hybrid
 

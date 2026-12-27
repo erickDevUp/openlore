@@ -397,7 +397,8 @@ func RenderFCMarkdown(r *FCReport) string {
 	fmt.Fprintf(&b, "- Dataset: %s @ %s (SHA-256 pinned in JSON metadata)\n", r.Metadata.DatasetSource, r.Metadata.DatasetRevision)
 	fmt.Fprintf(&b, "- OpenLore: %s (binary %s)\n", r.Metadata.OpenLoreVersion, r.Metadata.OpenLoreBinarySHA256)
 	fmt.Fprintf(&b, "- Model: %s %s (%s)\n", r.Metadata.Model.Name, r.Metadata.Model.Precision, r.Metadata.Model.ONNXFile)
-	fmt.Fprintf(&b, "- Cost: US$%.2f (retrieval-only)\n\n", r.Metadata.CostUSD)
+	fmt.Fprintf(&b, "- Cost: US$%.2f (retrieval-only)\n", r.Metadata.CostUSD)
+	fmt.Fprintf(&b, "- Legend: %s\n\n", r.Metadata.Legend)
 	for _, sys := range r.Systems {
 		fmt.Fprintf(&b, "## System: %s\n\n", sys.System)
 		for _, rep := range sys.Repeats {
@@ -428,7 +429,8 @@ func RenderLMEMarkdown(r *LMEReport) string {
 	fmt.Fprintf(&b, "- Dataset: %s @ %s\n", r.Metadata.DatasetSource, r.Metadata.DatasetRevision)
 	fmt.Fprintf(&b, "- OpenLore: %s (binary %s)\n", r.Metadata.OpenLoreVersion, r.Metadata.OpenLoreBinarySHA256)
 	fmt.Fprintf(&b, "- Split: first %d question groups + first %d context sessions (distractors) per dialogue (0/0 = full); full dataset: %d dialogues, %d questions, %d turns\n", r.LME.SplitGroupsPerDialogue, r.LME.SplitSessionsPerDialogue, r.LME.FullDialogues, r.LME.FullQuestions, r.LME.FullTurns)
-	fmt.Fprintf(&b, "- Cost: US$%.2f (retrieval-only)\n\n", r.Metadata.CostUSD)
+	fmt.Fprintf(&b, "- Cost: US$%.2f (retrieval-only)\n", r.Metadata.CostUSD)
+	fmt.Fprintf(&b, "- Legend: %s\n\n", r.Metadata.Legend)
 	for _, sys := range r.Systems {
 		fmt.Fprintf(&b, "## System: %s\n\n", sys.System)
 		for _, rep := range sys.Repeats {

@@ -12,7 +12,10 @@ Owner decisions: Missy | AI Evals D1–D7 (2026-12-26); see
   `7ea066982b140a19337e17e60d45d4076e042faf`, license MIT.
 - Files pinned by SHA-256 in `internal/bench/memoryagentbench/dataset.go`
   and verified on every load; raw files and extracted stdlib caches live in
-  `/tmp/opencode/openlore-bench/memoryagentbench/` (never committed):
+  the contract cache path `$XDG_CACHE_HOME/openlore-bench/memoryagentbench/`
+  — on this host `XDG_CACHE_HOME=/tmp/opencode`, so the observed path is
+  `/tmp/opencode/openlore-bench/memoryagentbench/` (never committed; falls
+  back to the OS user cache when `XDG_CACHE_HOME` is unset):
   - `data/Accurate_Retrieval-00000-of-00001.parquet`:
     `56c3cd80fb6731a3e53cd1a6be3148f54df60ff2d290ee50e28f8acebf9655c1`
     (20,024,386 bytes) — contains the 5 `longmemeval_s*` rows.
@@ -26,6 +29,7 @@ Owner decisions: Missy | AI Evals D1–D7 (2026-12-26); see
     `extracted/factconsolidation.jsonl`
     `2dd6abe188e48e63439da1d60471f969189d511132dbac2f37272531cf9bc89e`.
   - FactConsolidation ground-truth triple map: `princeton-nlp/MQuAKE`
+    (MIT license, Copyright (c) 2023 Princeton Natural Language Processing),
     commit `fb43dadc2d8cd19d08ce81c63d957b59deb3f3cd`,
     `MQuAKE-CF.json` `fbf1ab9e5243e52da429f7636990096ae0b5f8fbf60f1d4d3a4bf0c9214cd6ea`
     and `MQuAKE-CF-3k-v2.json`
@@ -143,6 +147,15 @@ Owner decisions: Missy | AI Evals D1–D7 (2026-12-26); see
 - **LME(S*) (MCP ingest and query).** Every turn is ingested with MCP
   `memory_remember` and queried with MCP `memory_search`/`memory_read`; no
   Go API shortcut is used for retrieval. The split is disclosed above.
+- **Shared-bank semantics (contract, declared in every report legend).**
+  OpenLore's multi-agent bank model is one local shared bank for all agents:
+  no per-agent ACLs, keys, or private scopes; isolation is enforced at bank
+  level only (separate/forbidden bank) and by record tags
+  (`agent`/`session`/`project`); every agent can read/write everything in
+  the shared bank. This audition's own fixtures use isolated fresh banks per
+  dialogue/depth/repeat, which is bank-level isolation. The declaration is
+  recorded in `metadata.legend` (JSON) and the `Legend` line (Markdown) of
+  both reports.
 
 ## D3 published-baseline reproduction attempt and cost
 
@@ -234,7 +247,9 @@ Built binary SHA-256:
   `1926763`); binaries built from that tree offline with
   `CGO_ENABLED=0 GOMAXPROCS=2 GOPROXY=off`.
 - Host: linux/amd64, 4 cores, `GOMAXPROCS=4` for benchmark runs.
-  `OPENLORE_MODEL_CACHE=/tmp/opencode/openlore-models`, `TMPDIR=/tmp/opencode`.
+  `OPENLORE_MODEL_CACHE=/tmp/opencode/openlore-models`, `TMPDIR=/tmp/opencode`,
+  `XDG_CACHE_HOME=/tmp/opencode` (dataset cache
+  `/tmp/opencode/openlore-bench/memoryagentbench`).
 - Main `openlore` binary SHA-256
   `6d297477c13eaed3c35bd2c7db7e80711a70835d6275687c7712e30ccc5730c5`
   (`openlore --version` prints `openlore dev`).
@@ -258,6 +273,14 @@ Built binary SHA-256:
     `2026-12-26T16:04:36Z`, harness runtime 2,740.9 s (~45.7 min).
   - `internal/bench/memoryagentbench/reports/lme.{json,md}` — generated
     `2026-12-26T17:11:33Z`, harness runtime 3,409.2 s (~56.8 min).
+- **Pre-merge legend regeneration (2026-12-26, after commit `4a96b6b`).**
+  The committed `fc.{json,md}` and `lme.{json,md}` reports were re-rendered
+  from the measured report JSON with the fixed code to add the contract
+  shared-bank legend (`metadata.legend` in JSON and the new `Legend` line in
+  Markdown). Verified against the pre-regeneration copies: JSON deep-equal
+  apart from `metadata.legend`; Markdown diff only adds the `Legend` line;
+  all numbers, `generated_at`, dataset/model/binary pins and verdict figures
+  are unchanged (no harness re-run).
 - Exact commands (paths from the README; `--systems main-hybrid,lexical-only,broken
   --repeats 2`; FC used the `fc-supersession` broken binary and LME used the
   `lme-recency` broken binary; LME added `--lme-split-groups 2 --lme-split-sessions 1`).
@@ -339,7 +362,7 @@ reflects host contention from concurrent jobs, not run differences.
   (+5.3 pp), hit@10 0.096 vs 0.032 (+6.4 pp), R@5 0.476 vs 0.428
   (+4.8 pp), R@10 0.506 vs 0.442 (+6.4 pp); `mh_6k` hit@5 0.160 vs 0.070
   (+9.0 pp), hit@10 0.290 vs 0.180 (+11.0 pp), R@5 0.544 vs 0.478
-  (+6.6 pp), R@10 0.632 vs 0.568 (+6.4 pp). Single-hop rows are saturated at
+  (+6.7 pp), R@10 0.632 vs 0.568 (+6.3 pp). Single-hop rows are saturated at
   1.000 hit/R@5/R@10 for both systems (MRR main 0.990/1.000 vs lexical
   0.980/0.995), as expected with cheap target matching.
 - Observed condition (b) — broken supersession-off control leaks while main
