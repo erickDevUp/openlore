@@ -215,3 +215,12 @@ tree.
 `recall-eval-probe.{json,md}` plus hits JSONL (and `score.py` output) under
 `reports/hits/phase1/`. Report writers refuse to overwrite an existing file
 unless `--force` is passed; committed reports are immutable snapshots.
+
+Every report carries the contract `legend` (protocol
+`retrieval-only (adapted: message-level; declared sets funes-memory +
+sharegpt-en)`, embedder model context, tokens/query `chars/4`, and shared-bank
+no-ACL semantics) and explicit `gates` fields. For this retrieval-only
+adaptation `leaks`, `abstention`, `as_of` and `lineage` are each recorded as
+`n/a` with their reason, not as passing 0 gates. The committed Phase 1 and
+probe reports were re-rendered pre-merge from their measured JSON to add these
+fields/lines; measurements, numbers, pins and `generated_at` are unchanged.

@@ -512,3 +512,45 @@ python3 "$CACHE/repo/score.py" "$CACHE/repo/sharegpt/questions-en.jsonl" /tmp/hi
   lexical-only ablation; own gates are covered by `evals@v3`.
 - **No canonical row:** verdict is `gate-only`; canonical table remains
   untouched.
+
+## 8. Contract legend, shared-bank semantics, and gates (pre-merge addendum)
+
+Both committed reports (`recall-eval-phase1.{json,md}` and
+`recall-eval-probe.{json,md}`) carry the fixed contract `legend` and `gates`
+objects/lines required by `docs/design/evals/contract.md`.
+
+- **Fixed legend (reports):** protocol `retrieval-only (adapted: message-level;
+  declared sets funes-memory + sharegpt-en)`.
+  - **Embedder:** C/probe `ibm-granite/granite-embedding-97m-multilingual-r2`
+    fp32 `onnx/model.onnx` (dim 384, sha256
+    `68e592b160673d30250824c1116bc6ab33f70efb22b97c9e1d7ce1e69c1c9d70`);
+    lexical-only B and broken retrieval-off declare no embedding model loaded.
+  - **Tokens/query:** `chars/4` from the sum of returned top-8 message text
+    runes (no JSON wrappers), reported mean / p50 / p95.
+  - **Shared-bank semantics:** one local shared bank for all agents: no
+    per-agent ACLs, keys or private scopes; isolation is enforced at bank level
+    (separate/forbidden bank) and by record tags `agent`/`session`/`project`;
+    every agent may read and write everything in the shared bank. This
+    adaptation uses one fresh shared bank per set/repeat/probe with record tags
+    `session_id`/`message`/`set`/`harness` (declared in the mapping).
+- **Gates (explicit N/A with reasons in every report):**
+  - `leaks=n/a`: single shared bank, no forbidden-bank cases in this
+    adaptation; no per-agent ACLs/keys/private scopes; `leaks=0` is not
+    measured by a cross-bank test.
+  - `abstention=n/a`: all queries are ranked retrieval; there are no
+    `expect_empty`/abstention cases in recall-eval.
+  - `as_of=n/a`: no temporal-validity/`as_of` cases in recall-eval; the adapter
+    never passes `as_of`.
+  - `lineage=n/a`: no supersession chains or derived/superseded memories in
+    recall-eval; every record is a plain `kind=message` memory.
+- **Pre-merge legend/gates regeneration (2026-12-26, after commit `f79768c`).**
+  The committed Phase 1 and probe reports were re-rendered from their measured
+  JSON through the generator to add the `legend` and `gates` fields/lines
+  (reports were still pre-merge, not merged). Verified against the
+  pre-regeneration copies: JSON is deep-equal apart from `legend` and `gates`;
+  Markdown diff only adds the `Legend` and `Gates` lines; numbers, pins,
+  `generated_at`, model/binary SHAs, blocked sets and verdict are unchanged
+  (no harness re-run).
+- **Pre-registration check:** the `## 3. Pre-registered decision rule` block
+  content is unchanged from pre-run commit `8cc4592` (`git diff 8cc4592..HEAD`
+  on that block is empty); post-run results and this addendum stay outside it.

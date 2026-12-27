@@ -32,6 +32,92 @@ type MappingRules struct {
 	ScratchDB    string   `json:"scratch_db"`
 }
 
+// GateMeta records one contract gate as measured or explicitly not applicable.
+type GateMeta struct {
+	Status string `json:"status"`
+	Reason string `json:"reason,omitempty"`
+}
+
+// GatesMeta records the mandatory contract gates for a report. This adaptation
+// is retrieval-only and has no leak, abstention, as_of or lineage cases, so
+// every gate is recorded as n/a with its reason rather than as a passing 0.
+type GatesMeta struct {
+	Leaks      GateMeta `json:"leaks"`
+	Abstention GateMeta `json:"abstention"`
+	AsOf       GateMeta `json:"as_of"`
+	Lineage    GateMeta `json:"lineage"`
+}
+
+// LegendMeta records the fixed report legend required by the evaluation contract.
+type LegendMeta struct {
+	Protocol       string `json:"protocol"`
+	Embedder       string `json:"embedder"`
+	TokensPerQuery string `json:"tokens_per_query"`
+	SharedBank     string `json:"shared_bank"`
+}
+
+const (
+	// LegendProtocol is the fixed retrieval-only adapted protocol label.
+	LegendProtocol = "retrieval-only (adapted: message-level; declared sets funes-memory + sharegpt-en)"
+	// LegendTokensPerQuery documents the mandatory tokens/query estimate.
+	LegendTokensPerQuery = "Tokens returned per query estimated as chars/4 from the sum of returned top-8 message text runes (no JSON wrappers); reported mean / p50 / p95"
+	// LegendSharedBank declares the contract shared-bank semantics.
+	LegendSharedBank = "one local shared bank for all agents: no per-agent ACLs, keys or private scopes; isolation is enforced at bank level (separate/forbidden bank) and by record tags agent/session/project; every agent may read and write everything in the shared bank; this adaptation uses one fresh shared bank per set/repeat/probe with record tags session_id/message/set/harness (see mapping)"
+	// GraniteModelContext is the C/probe embedder model context declared in reports.
+	GraniteModelContext = "ibm-granite/granite-embedding-97m-multilingual-r2 fp32 (onnx/model.onnx, dim 384, sha256 68e592b160673d30250824c1116bc6ab33f70efb22b97c9e1d7ce1e69c1c9d70)"
+)
+
+// Phase1Legend returns the fixed Phase 1 legend: C/probe granite fp32 context,
+// with B lexical-only and broken retrieval-off declaring that no model loaded.
+func Phase1Legend() LegendMeta {
+	return LegendMeta{
+		Protocol:       LegendProtocol,
+		Embedder:       "C/probe: " + GraniteModelContext + "; lexical-only B and broken retrieval-off: no embedding model loaded",
+		TokensPerQuery: LegendTokensPerQuery,
+		SharedBank:     LegendSharedBank,
+	}
+}
+
+// ProbeLegend returns the fixed probe legend for the actually loaded model.
+func ProbeLegend(m ModelInfo) LegendMeta {
+	embedder := fmt.Sprintf("%s fp32 (%s, dim %d", m.ID, m.ONNXFile, m.Dim)
+	if m.ONNXBytes > 0 {
+		embedder += fmt.Sprintf(", %d bytes", m.ONNXBytes)
+	}
+	if m.ONNXSHA256 != "" {
+		embedder += fmt.Sprintf(", sha256 %s", m.ONNXSHA256)
+	}
+	embedder += "); C hybrid (granite fp32)"
+	return LegendMeta{
+		Protocol:       LegendProtocol,
+		Embedder:       embedder,
+		TokensPerQuery: LegendTokensPerQuery,
+		SharedBank:     LegendSharedBank,
+	}
+}
+
+// RecallEvalGates returns the explicit N/A gate declaration with reasons.
+func RecallEvalGates() GatesMeta {
+	return GatesMeta{
+		Leaks: GateMeta{
+			Status: "n/a",
+			Reason: "single shared bank, no forbidden-bank cases in this adaptation; no per-agent ACLs/keys/private scopes; leaks=0 is not measured by a cross-bank test",
+		},
+		Abstention: GateMeta{
+			Status: "n/a",
+			Reason: "all queries are ranked retrieval; there are no expect_empty/abstention cases in recall-eval",
+		},
+		AsOf: GateMeta{
+			Status: "n/a",
+			Reason: "no temporal-validity/as_of cases in recall-eval; the adapter never passes as_of",
+		},
+		Lineage: GateMeta{
+			Status: "n/a",
+			Reason: "no supersession chains or derived/superseded memories in recall-eval; every record is a plain kind=message memory",
+		},
+	}
+}
+
 // MappingRulesV1 is the pre-registered message-level adaptation.
 var MappingRulesV1 = MappingRules{
 	Adapter:      "message-level primary (no exchange framing, no neighbors, no chunking)",
@@ -104,6 +190,8 @@ type Phase1Report struct {
 	BrokenCommit          string              `json:"broken_commit,omitempty"`
 	BrokenPatchNote       string              `json:"broken_patch_note,omitempty"`
 	CostUSD               float64             `json:"cost_usd"`
+	Legend                LegendMeta          `json:"legend"`
+	Gates                 GatesMeta           `json:"gates"`
 	Pins                  *PinReport          `json:"pins"`
 	PublishedBM25         []ReproduceResult   `json:"published_bm25"`
 	PublishedBM25AllMatch bool                `json:"published_bm25_all_match"`
@@ -125,6 +213,8 @@ type ProbeReport struct {
 	HarnessBinarySHA256     string                 `json:"harness_binary_sha256"`
 	System                  string                 `json:"system"`
 	Model                   ModelInfo              `json:"model"`
+	Legend                  LegendMeta             `json:"legend"`
+	Gates                   GatesMeta              `json:"gates"`
 	Set                     string                 `json:"set"`
 	SamplingMethod          string                 `json:"sampling_method"`
 	ProbeMessages           int                    `json:"probe_messages"`
@@ -155,6 +245,8 @@ type ProbeReport struct {
 // WritePhase1Report writes the JSON and Markdown reports. Committed reports
 // are immutable: existing files are only replaced when overwrite is true.
 func WritePhase1Report(report *Phase1Report, jsonPath, mdPath string, overwrite bool) error {
+	report.Legend = Phase1Legend()
+	report.Gates = RecallEvalGates()
 	data, err := json.MarshalIndent(report, "", "  ")
 	if err != nil {
 		return fmt.Errorf("recall-eval: marshal phase1 report: %w", err)
@@ -168,6 +260,8 @@ func WritePhase1Report(report *Phase1Report, jsonPath, mdPath string, overwrite 
 
 // WriteProbeReport writes the probe JSON and Markdown reports.
 func WriteProbeReport(report *ProbeReport, jsonPath, mdPath string, overwrite bool) error {
+	report.Legend = ProbeLegend(report.Model)
+	report.Gates = RecallEvalGates()
 	data, err := json.MarshalIndent(report, "", "  ")
 	if err != nil {
 		return fmt.Errorf("recall-eval: marshal probe report: %w", err)
@@ -220,6 +314,16 @@ func fmtFloat(v float64, digits int) string {
 	return fmt.Sprintf("%.*f", digits, v)
 }
 
+func writeLegendAndGates(b *strings.Builder, legend LegendMeta, gates GatesMeta) {
+	fmt.Fprintf(b, "- Legend: protocol=`%s`; embedder=%s; tokens/query: %s; shared bank: %s\n",
+		legend.Protocol, legend.Embedder, legend.TokensPerQuery, legend.SharedBank)
+	fmt.Fprintf(b, "- Gates: leaks=%s (%s); abstention=%s (%s); as_of=%s (%s); lineage=%s (%s)\n",
+		gates.Leaks.Status, gates.Leaks.Reason,
+		gates.Abstention.Status, gates.Abstention.Reason,
+		gates.AsOf.Status, gates.AsOf.Reason,
+		gates.Lineage.Status, gates.Lineage.Reason)
+}
+
 func phase1Markdown(r *Phase1Report) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# recall-eval Phase 1 report\n\n")
@@ -248,6 +352,7 @@ func phase1Markdown(r *Phase1Report) string {
 		fmt.Fprintf(&b, "- Dataset: `%s` @ `%s` (%d pinned files verified)\n", r.Pins.DatasetRepo, r.Pins.DatasetCommit, len(r.Pins.Verified))
 		fmt.Fprintf(&b, "- Published hits: `%s` @ `%s`\n", r.Pins.PublishedHitsRepo, r.Pins.PublishedHitsRevision)
 	}
+	writeLegendAndGates(&b, r.Legend, r.Gates)
 	fmt.Fprintf(&b, "\n## Published BM25 reproduction (score.py over published hits)\n\n")
 	fmt.Fprintf(&b, "All sets match the README table: **%v**\n\n", r.PublishedBM25AllMatch)
 	fmt.Fprintf(&b, "| set | questions | hit@1 | hit@5 | found@8 | MRR | reply p50 chars | expected (hit@1/hit@5/found@8/MRR/p50) | match |\n")
@@ -340,6 +445,7 @@ func probeMarkdown(r *ProbeReport) string {
 	if r.Pins != nil {
 		fmt.Fprintf(&b, "- Dataset: `%s` @ `%s` (%d pinned files verified)\n", r.Pins.DatasetRepo, r.Pins.DatasetCommit, len(r.Pins.Verified))
 	}
+	writeLegendAndGates(&b, r.Legend, r.Gates)
 	fmt.Fprintf(&b, "- Set: `%s` (sample %d of %d; completed %d: %v)\n", r.Set, r.ProbeMessages, r.TotalSetMessages, r.CompletedMessages, r.Completed)
 	fmt.Fprintf(&b, "- Sampling: %s\n", r.SamplingMethod)
 	fmt.Fprintf(&b, "- Model load: %.2f s; setup: %.2f s\n", r.ModelLoadSeconds, r.SetupSeconds)

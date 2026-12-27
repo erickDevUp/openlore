@@ -10,6 +10,30 @@
   "broken_commit": "bf79f6207be0841e5b1edb0b69e0416b8fa08a67",
   "broken_patch_note": "temporary retrieval-off patch in internal/infra/sqlite/memory_service.go (Search and SearchLexical return empty results), scratch copy of base bf79f62; never committed",
   "cost_usd": 0,
+  "legend": {
+    "protocol": "retrieval-only (adapted: message-level; declared sets funes-memory + sharegpt-en)",
+    "embedder": "C/probe: ibm-granite/granite-embedding-97m-multilingual-r2 fp32 (onnx/model.onnx, dim 384, sha256 68e592b160673d30250824c1116bc6ab33f70efb22b97c9e1d7ce1e69c1c9d70); lexical-only B and broken retrieval-off: no embedding model loaded",
+    "tokens_per_query": "Tokens returned per query estimated as chars/4 from the sum of returned top-8 message text runes (no JSON wrappers); reported mean / p50 / p95",
+    "shared_bank": "one local shared bank for all agents: no per-agent ACLs, keys or private scopes; isolation is enforced at bank level (separate/forbidden bank) and by record tags agent/session/project; every agent may read and write everything in the shared bank; this adaptation uses one fresh shared bank per set/repeat/probe with record tags session_id/message/set/harness (see mapping)"
+  },
+  "gates": {
+    "leaks": {
+      "status": "n/a",
+      "reason": "single shared bank, no forbidden-bank cases in this adaptation; no per-agent ACLs/keys/private scopes; leaks=0 is not measured by a cross-bank test"
+    },
+    "abstention": {
+      "status": "n/a",
+      "reason": "all queries are ranked retrieval; there are no expect_empty/abstention cases in recall-eval"
+    },
+    "as_of": {
+      "status": "n/a",
+      "reason": "no temporal-validity/as_of cases in recall-eval; the adapter never passes as_of"
+    },
+    "lineage": {
+      "status": "n/a",
+      "reason": "no supersession chains or derived/superseded memories in recall-eval; every record is a plain kind=message memory"
+    }
+  },
   "pins": {
     "dataset_repo": "huggingface/recall-eval",
     "dataset_commit": "d2ae06c020a1e5b2ee07534b4ddc4b15ca4838aa",

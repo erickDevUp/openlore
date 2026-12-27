@@ -355,3 +355,64 @@ func TestStats(t *testing.T) {
 		t.Fatalf("stats = %+v", cs)
 	}
 }
+
+func TestReportsIncludeContractLegendAndGates(t *testing.T) {
+	dir := t.TempDir()
+	phase1 := &Phase1Report{SchemaVersion: 1, Kind: "recall-eval-phase1", GeneratedAt: "2026-01-01T00:00:00Z", CostUSD: 0}
+	p1JSON := filepath.Join(dir, "phase1.json")
+	p1MD := filepath.Join(dir, "phase1.md")
+	if err := WritePhase1Report(phase1, p1JSON, p1MD, false); err != nil {
+		t.Fatalf("WritePhase1Report: %v", err)
+	}
+	probe := &ProbeReport{SchemaVersion: 1, Kind: "recall-eval-probe", GeneratedAt: "2026-01-01T00:00:00Z", System: SystemC,
+		Model: ModelInfo{ID: "ibm-granite/granite-embedding-97m-multilingual-r2", Dim: 384, ONNXFile: "onnx/model.onnx", ONNXBytes: 390004608, ONNXSHA256: "68e592b160673d30250824c1116bc6ab33f70efb22b97c9e1d7ce1e69c1c9d70"}}
+	prJSON := filepath.Join(dir, "probe.json")
+	prMD := filepath.Join(dir, "probe.md")
+	if err := WriteProbeReport(probe, prJSON, prMD, false); err != nil {
+		t.Fatalf("WriteProbeReport: %v", err)
+	}
+	for _, tc := range []struct {
+		name string
+		json string
+		md   string
+		emb  string
+	}{
+		{"phase1", p1JSON, p1MD, "no embedding model loaded"},
+		{"probe", prJSON, prMD, "granite-embedding-97m-multilingual-r2"},
+	} {
+		data, err := os.ReadFile(tc.json)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var decoded struct {
+			Legend LegendMeta `json:"legend"`
+			Gates  GatesMeta  `json:"gates"`
+		}
+		if err := json.Unmarshal(data, &decoded); err != nil {
+			t.Fatalf("%s JSON: %v", tc.name, err)
+		}
+		if decoded.Legend.Protocol != LegendProtocol || decoded.Legend.TokensPerQuery != LegendTokensPerQuery || decoded.Legend.SharedBank != LegendSharedBank {
+			t.Fatalf("%s legend = %+v", tc.name, decoded.Legend)
+		}
+		if !strings.Contains(decoded.Legend.Embedder, tc.emb) {
+			t.Fatalf("%s embedder = %q, want %q", tc.name, decoded.Legend.Embedder, tc.emb)
+		}
+		for gate, status := range map[string]string{
+			"leaks": decoded.Gates.Leaks.Status, "abstention": decoded.Gates.Abstention.Status,
+			"as_of": decoded.Gates.AsOf.Status, "lineage": decoded.Gates.Lineage.Status,
+		} {
+			if status != "n/a" {
+				t.Fatalf("%s gate %s status = %q, want n/a", tc.name, gate, status)
+			}
+		}
+		md, err := os.ReadFile(tc.md)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"- Legend: protocol=`" + LegendProtocol + "`", "- Gates: leaks=n/a (", "abstention=n/a (", "as_of=n/a (", "lineage=n/a ("} {
+			if !strings.Contains(string(md), want) {
+				t.Fatalf("%s Markdown missing %q", tc.name, want)
+			}
+		}
+	}
+}
