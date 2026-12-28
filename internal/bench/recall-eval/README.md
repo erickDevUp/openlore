@@ -120,7 +120,8 @@ $CACHE/work/                       temp SQLite DBs and scratch
   only that JSONL with the standard library.
 - `cmd/main.go` — `recall-eval` CLI (`verify`, `extract`, `run`, `phase1`,
   `probe`).
-- `reports/` — immutable Phase 1/probe reports and emitted hits JSONL.
+- `reports/` — immutable Phase 1/probe/addendum reports (emitted hits JSONL
+  goes under `<work-dir>/hits/phase1/`, not here).
 
 ## How to run
 
@@ -161,7 +162,9 @@ Phase 1 (published BM25 reproduction + B lexical-only + broken build; `--broken-
 is the scratch retrieval-off build; `--baseline-python` optionally runs local
 `baseline.py` BM25 on the deciding sets; completed runs are checkpointed under
 `--work-dir` and resumed on a retry; `--blocked-b-sets` records sets skipped for
-B/C):
+B/C; `--kind` sets the report kind (default `recall-eval-phase1`, use
+`recall-eval-addendum` for an addendum); repeatable `--note` appends extra
+report notes):
 
 ```sh
 /tmp/opencode/recall-eval/bin/recall-eval phase1 \
@@ -202,19 +205,24 @@ python3 "$CACHE/repo/score.py" "$CACHE/repo/funes-memory/questions.jsonl" /tmp/h
 
 ## Broken build (negative control, never committed)
 
-The broken build is a scratch copy of base commit `bf79f62` with a temporary
-patch in `internal/infra/sqlite/memory_service.go` making `Search` and
-`SearchLexical` return an empty result immediately (retrieval off), built as
-the same `recall-eval` CLI. The exact diff and binary SHA-256 are recorded in
-the audition document. The patch is never committed or applied in the working
-tree.
+The broken build is a scratch copy of a base commit (Phase 1 used `bf79f62`;
+the addendum used `fda49b8`, which includes the item 128 `Search` fix) with a
+temporary patch in `internal/infra/sqlite/memory_service.go` making `Search`
+and `SearchLexical` return an empty result immediately (retrieval off), built
+as the same `recall-eval` CLI. The exact diff and binary SHA-256s are recorded
+in the audition document. The patch is never committed or applied in the
+working tree.
 
 ## Reports and immutability
 
 `phase1` writes `recall-eval-phase1.{json,md}` and `probe` writes
-`recall-eval-probe.{json,md}` plus hits JSONL (and `score.py` output) under
-`reports/hits/phase1/`. Report writers refuse to overwrite an existing file
-unless `--force` is passed; committed reports are immutable snapshots.
+`recall-eval-probe.{json,md}`; hits JSONL (and `score.py` output) are written
+under `<work-dir>/hits/phase1/` (by default
+`$CACHE/work/hits/phase1/`, not under `reports/`). Report writers refuse to
+overwrite an existing file unless `--force` is passed; committed reports are
+immutable snapshots. The addendum report is
+`recall-eval-addendum.{json,md}` (written with `--kind recall-eval-addendum`
+and a new `--name`; existing Phase 1/probe reports are never overwritten).
 
 Every report carries the contract `legend` (protocol
 `retrieval-only (adapted: message-level; declared sets funes-memory +

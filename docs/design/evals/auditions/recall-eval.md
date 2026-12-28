@@ -4,16 +4,21 @@
   covered scope: the pinned dataset verifies, published BM25 reproduces exactly
   on all 6 sets, local `baseline.py` BM25 is byte-identical on the deciding
   sets, the broken retrieval-off control is 0 on every set, and the two
-  runnable B sets are deterministic. Phase 2 cannot establish `enter`: system
-  B (and the shared lexical path of C) is blocked on `funes-memory` by the
-  SQLite variable-limit engine bug, and the isolated C granite-fp32 probe on
-  `sharegpt-en` projected **326.26 min/repeat** (cap 45 min), so C was not run.
-- **Date:** 2026-12-26 (isolated probe finished 2026-12-27T00:48:27Z UTC)
-- **Branch / base:** `erickdevup/audit-recall-eval` based on `bf79f62` (origin/main)
+  runnable B sets are deterministic. After the item 128 fix, the addendum (§9)
+  re-ran B and broken on the four formerly blocked sets (B deterministic and
+  `score.py` accepted; broken 0). Phase 2 cannot establish `enter`: C was not
+  run because the isolated C granite-fp32 probe on `sharegpt-en` projected
+  **326.26 min/repeat** (cap 45 min); the pre-registered rule and verdict are
+  unchanged.
+- **Date:** 2026-12-26 (isolated probe finished 2026-12-27T00:48:27Z UTC;
+  addendum report `generated_at` 2026-12-27T01:11:18Z UTC)
+- **Branch / base:** `erickdevup/recall-eval-addendum` based on `fda49b8`
+  (origin/main, PR #13 merged; Phase 1 originally ran on
+  `erickdevup/audit-recall-eval` based on `bf79f62`)
 - **Engine commit (Phase 1 / probe):** `630d45fb126f813734892ec310c3e8f0fca1a41b` / `7b554f330fdfc8af3fde4265be9d1e6760d8a1cf`
-- **Harness:** `internal/bench/recall-eval/` (adapter, CLI, tests, README); binary SHA-256 `aaf3427bb6d4b915cae75b98eea4742ee058ae16bd60e63c0c26cb3ff3e50074`
-- **Broken binary (scratch, never committed):** SHA-256 `f9105ac30b338ae2988705ad36d3f0f1f5ec8bd5fa5a94d5f605ae18d9f869fe`
-- **Reports (immutable):** `internal/bench/recall-eval/reports/recall-eval-phase1.{json,md}` (16 runs, 4 blocked sets), `recall-eval-probe.{json,md}`; `recall-eval-phase1-blocked.md` is the kept interim checkpoint note (superseded by this document)
+- **Harness:** `internal/bench/recall-eval/` (adapter, CLI, tests, README); binary SHA-256 (Phase 1 / addendum): `aaf3427bb6d4b915cae75b98eea4742ee058ae16bd60e63c0c26cb3ff3e50074` / `b31680ffadb7dfb08d0e8f287aca16279fd30160d855c3ce12accb75dc07e412`
+- **Broken binary (scratch, never committed):** SHA-256 (Phase 1 / addendum): `f9105ac30b338ae2988705ad36d3f0f1f5ec8bd5fa5a94d5f605ae18d9f869fe` / `cd89c0a6fa92bb0b0ae54ec88c24924d30c6d62f753904d06a71fb40c2cbc746`
+- **Reports (immutable):** `internal/bench/recall-eval/reports/recall-eval-phase1.{json,md}` (16 runs, 4 blocked sets), `recall-eval-probe.{json,md}`, `recall-eval-addendum.{json,md}` (16 runs; §9); `recall-eval-phase1-blocked.md` is the kept interim checkpoint note (superseded by this document)
 - **Decision rule status:** committed before the first measured OpenLore run (system B, broken build, C probe)
 - **Cost:** US$0 (local, retrieval-only, no paid APIs)
 
@@ -242,14 +247,16 @@ range 0).
 | broken | thomasmustier-pi-sessions | 100 | 0 | 0 | 0 | 0.000 | 0 |
 
 Broken control satisfies gate 3 (`found@8 = 0 ≤ 5%`, `MRR = 0.000`) on every
-set, including the 4 sets blocked for B/C.
+set, including the 4 sets that were blocked for B/C in Phase 1 and were rerun
+for B/broken in the addendum (§9).
 
-### 4.3 Blocked sets: `Store.Search` SQLite variable limit (engine bug item 128)
+### 4.3 Phase 1 blocked sets: `Store.Search` SQLite variable limit (engine bug item 128)
 
-Four sets are recorded **blocked for B/C** (not a benchmark verdict; the broken
-control still ran on them):
+In Phase 1, four sets were recorded **blocked for B/C** (not a benchmark
+verdict; the broken control still ran on them; the addendum §9 later ran B and
+broken on the same four sets after the item 128 fix):
 
-| Set | Non-empty messages | B/C status | Evidence |
+| Set | Non-empty messages | Phase 1 B/C status | Evidence |
 | --- | ---: | --- | --- |
 | funes-memory | 38,703 | blocked | observed `q011` error; 33,398/38,703 matches |
 | swe-chat-zh | 103,760 | blocked | same shared lexical path; messages > 32,766 |
@@ -270,12 +277,14 @@ placeholder per matched id (`memory_service.go:905`, error at `:926`). `q011`
 matches 33,398 of 38,703 messages, exceeding modernc SQLite's
 `MAX_VARIABLE_NUMBER=32766`. System C uses the same lexical branch first, so it
 is affected by construction; any set where a query matches >32766 memories is
-vulnerable. Per Missy's decision, this audition does not change engine code,
-mapping, or the pre-registered rule; the four sets are recorded blocked for
-B/C. The bug is tracked as OpenLore item 128; it was later reported fixed in
-PR #10 / main commit `8a592e4`, which this audition does not use or implement.
-Gate 2 (`OpenLore hits pass score.py without error`) is not satisfied on the
-blocked sets; they are recorded blocked, not passed.
+vulnerable. Per Missy's decision, the Phase 1 run did not change engine code,
+mapping, or the pre-registered rule; the four sets were recorded blocked for
+B/C in Phase 1. The bug is tracked as OpenLore item 128; it was later fixed in
+PR #10 / main commit `8a592e4`. This addendum branch is based on `fda49b8`,
+which includes that fix, and §9 uses it to run B and the broken control on
+these four sets; C remains unrun. Gate 2 (`OpenLore hits pass score.py without
+error`) was not satisfied on the blocked sets in Phase 1; they were recorded
+blocked, not passed (B reruns in §9 pass `score.py` on all four sets).
 
 ### 4.4 Runtime, resources, disk, and cost (Phase 1)
 
@@ -329,8 +338,9 @@ never committed). The host is shared; the report notes load average
 ### 5.2 Probe command and result
 
 Per the continuation decision, the fixed-sample probe was run on
-`sharegpt-en` (the remaining English deciding set; `funes-memory` B/C is
-blocked by item 128). Method: 200 non-empty messages sampled with a
+`sharegpt-en` (the remaining English deciding set; in Phase 1 `funes-memory`
+B/C was blocked by item 128; §9 later unblocked B/broken there, C still not
+run). Method: 200 non-empty messages sampled with a
 deterministic uniform stride in session-list/message-index order
 (`index_i = floor(i*6738/200)`), each ingested through the adapter's
 `Remember` path into a fresh hybrid bank with granite fp32, one per-message
@@ -369,7 +379,8 @@ GoMLX: dynamic execution failed for model "main_graph"; retrying with concrete i
 ```
 
 The `sharegpt-en` projection is **326.26 min/repeat**, far above the 45-min cap
-(7.25× the cap per repeat, ~651 min for 2 repeats at constant rate). Under the
+(7.25× the cap per repeat, 2×326.26 ≈ 652.5 min (~653) for 2 repeats at
+constant rate). Under the
 pre-registered budget rule, system C was **not run** on `sharegpt-en` (and not
 on `funes-memory`), so there are **no Phase 2 C results**. The earlier
 exploratory 200-message funes probe (killed at 7/200 after ~10m28s under
@@ -385,12 +396,15 @@ on the deciding sets, `score.py` acceptance of B runs, broken negative control
 documented, cost US$0. However the pre-registered `enter` rule requires C > B
 by ≥ MDE on `funes-memory` plus no regression on `sharegpt-en` and reply-size
 parity; C was not run because the isolated probe projects 326.26 min/repeat on
-`sharegpt-en` (>45 min cap) and `funes-memory` B/C is blocked by engine bug
-item 128. Therefore the audition closes **`gate-only`**, not `enter` (no C vs
-B separation) and not `discard` (Phase 1 reproduction and validity passed at
-US$0). No canonical table row is created; the ceiling from the budget rule is
-`gate-only`. A future audition can retry after the engine SQL-variable fix
-(PR #10/main `8a592e4`) and/or with a throughput improvement or larger budget.
+`sharegpt-en` (>45 min cap). In Phase 1, `funes-memory` B/C was also blocked by
+engine bug item 128; the addendum (§9) later ran B and broken on
+`funes-memory` (and the other three sets) after the fix in base `fda49b8`, but
+C remains unrun because of the budget/throughput cap. Therefore the audition
+closes **`gate-only`**, not `enter` (no C vs B separation) and not `discard`
+(Phase 1 reproduction and validity passed at US$0). No canonical table row is
+created; the ceiling from the budget rule is `gate-only`. A future audition
+can retry C with a throughput improvement or larger budget (the engine
+SQL-variable fix is already in main `8a592e4` and base `fda49b8`).
 
 ## 6. Reproduce
 
@@ -424,8 +438,9 @@ python3 "$CACHE/repo/score.py" "$CACHE/repo/funes-memory/questions.jsonl" \
   "$CACHE/published-hits/6b23ae37ecc075d8acb8c073/funes-memory/bm25.jsonl"
 ```
 
-Phase 1 (16 completed runs; blocked sets recorded; completed runs are
-checkpointed under `<work-dir>/phase1` and resumed on retry):
+Phase 1 (16 completed runs; 4 sets recorded blocked for B/C in Phase 1 and
+later rerun for B/broken in §9; completed runs are checkpointed under
+`<work-dir>/phase1` and resumed on retry):
 
 ```sh
 /tmp/opencode/recall-eval/bin/recall-eval phase1 --repeats 2 \
@@ -492,10 +507,12 @@ python3 "$CACHE/repo/score.py" "$CACHE/repo/sharegpt/questions-en.jsonl" /tmp/hi
 - **Adaptation, not leaderboard protocol:** message-level records (no chunks,
   exchange framing, neighbors, or reranker) are comparable with the published
   single-message BM25 baseline, not 1:1 with funes (chunks + framing + reranker).
-- **Blocked primary set:** `funes-memory` (plus `swe-chat-zh`, `swe-chat-pt`,
-  `thomasmustier-pi-sessions`) cannot run B/C until engine bug item 128 is
-  fixed in the audition base; the later PR #10/main `8a592e4` fix is not used
-  here. The blocked sets are recorded as blocked, not as benchmark results.
+- **Blocked primary set (Phase 1) / addendum:** in Phase 1, `funes-memory`
+  (plus `swe-chat-zh`, `swe-chat-pt`, `thomasmustier-pi-sessions`) could not
+  run B/C because of engine bug item 128. The addendum (§9) ran B and the
+  broken control on all four sets after the fix in main `8a592e4`/base
+  `fda49b8`; C is still not run. The blocked entries in the Phase 1 report
+  remain recorded as historical blocked status.
 - **Secondary languages:** zh/pt sets are diagnostic only (Han bigram tokenizer
   difference in official BM25 vs OpenLore FTS5; Portuguese morphology).
 - **Ingest cost / throughput:** the C hybrid path embeds one message per
@@ -554,3 +571,93 @@ objects/lines required by `docs/design/evals/contract.md`.
 - **Pre-registration check:** the `## 3. Pre-registered decision rule` block
   content is unchanged from pre-run commit `8cc4592` (`git diff 8cc4592..HEAD`
   on that block is empty); post-run results and this addendum stay outside it.
+
+## 9. Addendum (blocked sets unblocked after item 128)
+
+### 9.1 Motivation and run identity
+
+Phase 1 recorded `funes-memory`, `swe-chat-zh`, `swe-chat-pt` and
+`thomasmustier-pi-sessions` as **blocked for B/C** because `Store.Search`
+failed with the SQLite variable-limit bug (item 128; see §4.3). Item 128 was
+fixed in main `8a592e4`; this addendum branch is based on main `fda49b8`,
+which includes the fix. The optional addendum was requested to measure B
+(lexical-only) and the broken negative control on the four sets; **C was not
+run** and the pre-registered rule and verdict are unchanged.
+
+- **Report (new, immutable):**
+  `internal/bench/recall-eval/reports/recall-eval-addendum.{json,md}`
+  (`generated_at` `2026-12-27T01:11:18Z` UTC; 16 runs).
+- **Branch / base:** `erickdevup/recall-eval-addendum` / `fda49b8457646dcc23f746f38ee811bee1cce183`.
+- **Harness support commit:** `df19c95b5e9d9de572d0cd1c730b966db012e160`; harness
+  binary SHA-256 `b31680ffadb7dfb08d0e8f287aca16279fd30160d855c3ce12accb75dc07e412`.
+- **Broken build:** scratch copy of base `fda49b8` with the same temporary
+  retrieval-off patch in `internal/infra/sqlite/memory_service.go` (`Search`
+  and `SearchLexical` return empty; patch never committed); binary SHA-256
+  `cd89c0a6fa92bb0b0ae54ec88c24924d30c6d62f753904d06a71fb40c2cbc746`.
+- **Dataset / pins:** same pin `huggingface/recall-eval` @
+  `d2ae06c020a1e5b2ee07534b4ddc4b15ca4838aa` and published hits @
+  `6b23ae37ecc075d8acb8c073`; all 47 pinned files verified.
+- **Mapping / environment:** same message-level mapping, `limit=8`,
+  `chars` formula, raw query, and `CGO_ENABLED=0 GOMAXPROCS=2 GOPROXY=off`;
+  cost **US$0**. Report host load average: `4.08 4.26 5.00 2/1569 517154`.
+  The addendum report carries the fixed contract legend and gates (protocol
+  `retrieval-only (adapted: message-level; declared sets funes-memory +
+  sharegpt-en)`; B/broken declare no embedding model loaded; shared-bank/no-ACL
+  semantics; `leaks`/`abstention`/`as_of`/`lineage` explicit `n/a` with
+  reasons).
+
+### 9.2 Results
+
+Published BM25 re-scored from pinned hits still matches the README table on
+all four sets (`published_bm25_all_match: true`): funes-memory
+42/89/112/0.261, swe-chat-zh 11/52/67/0.299, swe-chat-pt 10/23/28/0.444,
+thomasmustier-pi-sessions 27/51/58/0.369 (`hit@1/hit@5/found@8/MRR`).
+
+Per-set quality (`hit@1/hit@5/found@8/MRR`; B repeats 1 and 2 are identical;
+broken repeats 1 and 2 are identical at 0):
+
+| Set | Questions | B | Published BM25 | Broken |
+| --- | ---: | --- | --- | --- |
+| funes-memory | 240 | 34/91/111/0.235 | 42/89/112/0.261 | 0/0/0/0.000 |
+| swe-chat-zh | 100 | 4/20/25/0.104 | 11/52/67/0.299 | 0/0/0/0.000 |
+| swe-chat-pt | 36 | 9/23/26/0.436 | 10/23/28/0.444 | 0/0/0/0.000 |
+| thomasmustier-pi-sessions | 100 | 27/50/56/0.361 | 27/51/58/0.369 | 0/0/0/0.000 |
+
+B per-set resources and reply sizes (values are repeat 1 / repeat 2; chars
+and tokens are mean / p50 / p95; search latency is p50/p95 ms):
+
+| Set | Chars mean/p50/p95 | Tokens/query mean/p50/p95 | Ingest s (msg/s) | Query s | Runtime s | Search p50/p95 ms | Peak RSS MiB | DB MiB |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| funes-memory | 37169.31/20292.50/134324.00 | 9292.33/5073.12/33581.00 | 57.28/58.31 (675.7/663.8) | 210.95/233.08 | 268.25/291.41 | 857.38/1192.11 ; 840.53/1238.03 | 347.7/347.7 | 225.06/225.00 |
+| swe-chat-zh | 14066.60/9106.00/47136.00 | 3516.65/2276.50/11784.00 | 149.44/162.94 (694.3/636.8) | 109.00/84.89 | 258.47/247.87 | 598.84/3225.60 ; 475.50/3093.64 | 635.6/635.6 | 561.82/561.22 |
+| swe-chat-pt | 20120.11/19629.00/44568.00 | 5030.03/4907.25/11142.00 | 56.09/58.80 (686.0/654.3) | 16.91/47.47 | 73.01/106.31 | 441.78/661.98 ; 667.27/5152.33 | 635.6/635.6 | 222.05/221.86 |
+| thomasmustier-pi-sessions | 29357.22/18319.50/91846.00 | 7339.31/4579.88/22961.50 | 389.63/246.25 (413.3/654.0) | 252.07/332.94 | 641.72/579.21 | 2270.00/3236.95 ; 3174.76/4579.32 | 1778.9/1815.8 | 1150.71/1148.79 |
+
+Broken control per-set resources (repeat 1 / repeat 2; found@8=0 and MRR=0.000
+on every repeat; 0 reply chars/tokens):
+
+| Set | Ingest s | Runtime s | Search p50/p95 ms | Peak RSS MiB | DB MiB |
+| --- | --- | --- | --- | --- | --- |
+| funes-memory | 58.35/53.49 | 58.38/53.50 | 0.01/0.02 ; 0.02/0.04 | 152.2/152.3 | 225.00/224.49 |
+| swe-chat-zh | 133.59/108.64 | 133.61/108.66 | 0.01/0.02 ; 0.02/0.03 | 327.6/329.4 | 562.09/562.60 |
+| swe-chat-pt | 43.11/45.30 | 43.12/45.31 | 0.02/0.03 ; 0.01/0.02 | 153.1/150.8 | 222.16/222.07 |
+| thomasmustier-pi-sessions | 209.69/192.70 | 209.70/192.72 | 0.01/0.02 ; 0.02/0.03 | 755.4/758.3 | 1148.92/1149.53 |
+
+- **`score.py` / validation:** all 16 runs accepted by `score.py`
+  (`score_py_ok: true`) and independently cross-checked by the Go metrics.
+- **Determinism:** all 8 system/set pairs (B and broken across the 4 sets)
+  produced identical hits/ranks across the 2 repeats (`hits_equal: true`,
+  found@8/MRR range 0; per-set hits SHA-256 stable).
+- **Interpretation vs published BM25:** B is below published BM25 on found@8
+  and MRR on all four sets, and below on hit@1 except
+  `thomasmustier-pi-sessions` where hit@1 ties at 27. This is the expected
+  lexical-only, message-level adapted comparison (official BM25 tokenizes
+  differently, especially on zh); zh/pt are secondary diagnostic sets and
+  swe-chat-pt has n=36. Broken is 0 on all four sets.
+- **Verdict unchanged:** the pre-registered decision rule in §3 is
+  byte-identical to `8cc4592`; this addendum does not change it. The verdict
+  remains **`gate-only`**, with **no canonical table row**. System C was still
+  **not run** (budget cap/throughput unchanged; isolated probe projected
+  326.26 min/repeat on `sharegpt-en` vs 45-min cap). The existing Phase 1,
+  probe and blocked-note reports are untouched; this addendum is a new report
+  pair only.
