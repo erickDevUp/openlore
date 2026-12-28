@@ -180,7 +180,7 @@ the MCP stdio black-box surface, exactly like the anchor LoCoMo harness, and
 does not reach into the engine Go API. This is the deliberate measurement
 surface, not a limitation of the adaptation.
 
-Measured in two batches: `main-hybrid` and `lexical-only` on 2026-12-27 (UTC), `broken-retrieval-disabled` on 2026-12-28 (UTC), on branch `erickdevup/audit-locomoconv` at harness commit `d38541c` (engine code unchanged from `eee41a5`). All three systems used the pinned dataset files and tokenizer above (SHA-256 verified at load), `memory_search` `limit=100`, ranking top 10, and 2 repeats with fresh per-conversation temp SQLite DBs.
+Measured in two batches: `main-hybrid` and `lexical-only` on 2026-12-27 (UTC), `broken-retrieval-disabled` on 2026-12-28 (UTC), on branch `erickdevup/audit-locomoconv` at harness commit `d38541c` (engine code unchanged from `eee41a5`). All three systems used the pinned dataset files above (SHA-256 enforced at load) and the Qwen3-0.6B tokenizer (validated structurally at load; SHA-256 recorded in report metadata), `memory_search` `limit=100`, ranking top 10, and 2 repeats with fresh per-conversation temp SQLite DBs.
 
 - `main-hybrid`: `openlore` built with `CGO_ENABLED=0 GOMAXPROCS=2 GOPROXY=off` from `d38541c` (sha256 `a783a5a2d3c883cbe03ecae4f8f3bcf824107d94b371220206d13b33342ed11f`), `--model ibm-granite/granite-embedding-97m-multilingual-r2`, ONNX `onnx/model.onnx` fp32 (390,004,608 bytes, sha256 `68e592b160673d30250824c1116bc6ab33f70efb22b97c9e1d7ce1e69c1c9d70`).
 - `lexical-only`: same binary with `--lexical-only` (bank embedding cleared on each fresh DB; no embedder loaded).
