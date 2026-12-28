@@ -29,7 +29,7 @@ type FCSeedFixture struct {
 // seedFCBank creates a fresh SQLite bank with lexical config (no embedder),
 // inserts one neutral source event + one tagged memory per fact in serial
 // order, and links supersession chains via supersedes_id/status. The caller
-// reindexes active memories with the binary when hybrid retrieval is needed.
+// reindexes active and superseded memories with the binary when hybrid retrieval is needed.
 func seedFCBank(ctx context.Context, workDir string, plan FCSeedPlan) (*FCSeedFixture, error) {
 	dir, err := newTempDir(workDir, "openlore-mab-fc-"+plan.Depth+"-")
 	if err != nil {

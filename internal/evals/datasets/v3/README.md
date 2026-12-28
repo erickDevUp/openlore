@@ -149,8 +149,13 @@ The current baseline report `evals@v3-20261227T0107Z-41f19e3` has gate
 both, all gate counters 0, determinism 2 repeats identical, measured code
 `41f19e3`). C overall: R@1 0.820 / R@3 0.857 / R@10 0.887 / MRR 0.842 /
 nDCG@10 0.853, within the 0.70–0.90 headroom target and with no category
->= 0.97; B overall is unchanged from the dry-run below. Under the rejection
-rule, C vs B has no regression >= 2 pp: C is >= B in all 8 categories and
+>= 0.97; B overall is unchanged from the dry-run below. `updates-lineage` is
+the only changed set (C R@1 0.500→0.900, R@3 0.533→0.933, R@10 0.533→0.933,
+MRR 0.517→0.917, nDCG@10 0.521→0.921, `as_of` 0.000→1.000, `as_of_hits`
+0→12); derived changes are the C overall metrics above, `procedencia`
+(R@1 0.595→0.919, R@3/R@10 0.622→0.946, MRR 0.608→0.932, nDCG@10
+0.612→0.936), and the en/es language aggregates. Under the rejection rule,
+C vs B has no regression >= 2 pp: C is >= B in all 8 categories and
 overall (overall R@10 +2.2 pp, MRR +27.6 pp), so the rejection condition is
 not met. The engine fix embeds superseded memories for hybrid `as_of`
 retrieval; existing banks with superseded memories need a reindex

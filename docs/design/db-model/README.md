@@ -51,7 +51,7 @@ Diagrama editable: `db-model.excalidraw` · Render: `db-model.png`
   rechaza al iniciar MCP o `kb import`) y `retrieval` (`top_k=10`,
   `context_tokens=800` por defecto). `extractor`/`ontology` son V1.5 y se
   ignoran en V1. `openlore bank set-embedding` sets the selected registered
-  embedding config and reindexes active memories + KB chunks (restoring the
+  embedding config and reindexes active/superseded memories + KB chunks (restoring the
   previous config on failure); `--clear` sets `embedding` to nil (lexical-only
   (no model)) and existing embedding rows are ignored until re-enabled. New
   banks default to granite fp32 `ibm-granite/granite-embedding-97m-multilingual-r2`
