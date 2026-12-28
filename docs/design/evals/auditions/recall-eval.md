@@ -16,8 +16,8 @@
   (origin/main, PR #13 merged; Phase 1 originally ran on
   `erickdevup/audit-recall-eval` based on `bf79f62`)
 - **Engine commit (Phase 1 / probe):** `630d45fb126f813734892ec310c3e8f0fca1a41b` / `7b554f330fdfc8af3fde4265be9d1e6760d8a1cf`
-- **Harness:** `internal/bench/recall-eval/` (adapter, CLI, tests, README); binary SHA-256 `aaf3427bb6d4b915cae75b98eea4742ee058ae16bd60e63c0c26cb3ff3e50074`
-- **Broken binary (scratch, never committed):** SHA-256 `f9105ac30b338ae2988705ad36d3f0f1f5ec8bd5fa5a94d5f605ae18d9f869fe`
+- **Harness:** `internal/bench/recall-eval/` (adapter, CLI, tests, README); binary SHA-256 (Phase 1 / addendum): `aaf3427bb6d4b915cae75b98eea4742ee058ae16bd60e63c0c26cb3ff3e50074` / `b31680ffadb7dfb08d0e8f287aca16279fd30160d855c3ce12accb75dc07e412`
+- **Broken binary (scratch, never committed):** SHA-256 (Phase 1 / addendum): `f9105ac30b338ae2988705ad36d3f0f1f5ec8bd5fa5a94d5f605ae18d9f869fe` / `cd89c0a6fa92bb0b0ae54ec88c24924d30c6d62f753904d06a71fb40c2cbc746`
 - **Reports (immutable):** `internal/bench/recall-eval/reports/recall-eval-phase1.{json,md}` (16 runs, 4 blocked sets), `recall-eval-probe.{json,md}`, `recall-eval-addendum.{json,md}` (16 runs; §9); `recall-eval-phase1-blocked.md` is the kept interim checkpoint note (superseded by this document)
 - **Decision rule status:** committed before the first measured OpenLore run (system B, broken build, C probe)
 - **Cost:** US$0 (local, retrieval-only, no paid APIs)
@@ -247,14 +247,16 @@ range 0).
 | broken | thomasmustier-pi-sessions | 100 | 0 | 0 | 0 | 0.000 | 0 |
 
 Broken control satisfies gate 3 (`found@8 = 0 ≤ 5%`, `MRR = 0.000`) on every
-set, including the 4 sets blocked for B/C.
+set, including the 4 sets that were blocked for B/C in Phase 1 and were rerun
+for B/broken in the addendum (§9).
 
-### 4.3 Blocked sets: `Store.Search` SQLite variable limit (engine bug item 128)
+### 4.3 Phase 1 blocked sets: `Store.Search` SQLite variable limit (engine bug item 128)
 
-Four sets are recorded **blocked for B/C** (not a benchmark verdict; the broken
-control still ran on them):
+In Phase 1, four sets were recorded **blocked for B/C** (not a benchmark
+verdict; the broken control still ran on them; the addendum §9 later ran B and
+broken on the same four sets after the item 128 fix):
 
-| Set | Non-empty messages | B/C status | Evidence |
+| Set | Non-empty messages | Phase 1 B/C status | Evidence |
 | --- | ---: | --- | --- |
 | funes-memory | 38,703 | blocked | observed `q011` error; 33,398/38,703 matches |
 | swe-chat-zh | 103,760 | blocked | same shared lexical path; messages > 32,766 |
@@ -275,12 +277,14 @@ placeholder per matched id (`memory_service.go:905`, error at `:926`). `q011`
 matches 33,398 of 38,703 messages, exceeding modernc SQLite's
 `MAX_VARIABLE_NUMBER=32766`. System C uses the same lexical branch first, so it
 is affected by construction; any set where a query matches >32766 memories is
-vulnerable. Per Missy's decision, this audition does not change engine code,
-mapping, or the pre-registered rule; the four sets are recorded blocked for
-B/C. The bug is tracked as OpenLore item 128; it was later reported fixed in
-PR #10 / main commit `8a592e4`, which this audition does not use or implement.
-Gate 2 (`OpenLore hits pass score.py without error`) is not satisfied on the
-blocked sets; they are recorded blocked, not passed.
+vulnerable. Per Missy's decision, the Phase 1 run did not change engine code,
+mapping, or the pre-registered rule; the four sets were recorded blocked for
+B/C in Phase 1. The bug is tracked as OpenLore item 128; it was later fixed in
+PR #10 / main commit `8a592e4`. This addendum branch is based on `fda49b8`,
+which includes that fix, and §9 uses it to run B and the broken control on
+these four sets; C remains unrun. Gate 2 (`OpenLore hits pass score.py without
+error`) was not satisfied on the blocked sets in Phase 1; they were recorded
+blocked, not passed (B reruns in §9 pass `score.py` on all four sets).
 
 ### 4.4 Runtime, resources, disk, and cost (Phase 1)
 
@@ -334,8 +338,9 @@ never committed). The host is shared; the report notes load average
 ### 5.2 Probe command and result
 
 Per the continuation decision, the fixed-sample probe was run on
-`sharegpt-en` (the remaining English deciding set; `funes-memory` B/C is
-blocked by item 128). Method: 200 non-empty messages sampled with a
+`sharegpt-en` (the remaining English deciding set; in Phase 1 `funes-memory`
+B/C was blocked by item 128; §9 later unblocked B/broken there, C still not
+run). Method: 200 non-empty messages sampled with a
 deterministic uniform stride in session-list/message-index order
 (`index_i = floor(i*6738/200)`), each ingested through the adapter's
 `Remember` path into a fresh hybrid bank with granite fp32, one per-message
@@ -391,12 +396,15 @@ on the deciding sets, `score.py` acceptance of B runs, broken negative control
 documented, cost US$0. However the pre-registered `enter` rule requires C > B
 by ≥ MDE on `funes-memory` plus no regression on `sharegpt-en` and reply-size
 parity; C was not run because the isolated probe projects 326.26 min/repeat on
-`sharegpt-en` (>45 min cap) and `funes-memory` B/C is blocked by engine bug
-item 128. Therefore the audition closes **`gate-only`**, not `enter` (no C vs
-B separation) and not `discard` (Phase 1 reproduction and validity passed at
-US$0). No canonical table row is created; the ceiling from the budget rule is
-`gate-only`. A future audition can retry after the engine SQL-variable fix
-(PR #10/main `8a592e4`) and/or with a throughput improvement or larger budget.
+`sharegpt-en` (>45 min cap). In Phase 1, `funes-memory` B/C was also blocked by
+engine bug item 128; the addendum (§9) later ran B and broken on
+`funes-memory` (and the other three sets) after the fix in base `fda49b8`, but
+C remains unrun because of the budget/throughput cap. Therefore the audition
+closes **`gate-only`**, not `enter` (no C vs B separation) and not `discard`
+(Phase 1 reproduction and validity passed at US$0). No canonical table row is
+created; the ceiling from the budget rule is `gate-only`. A future audition
+can retry C with a throughput improvement or larger budget (the engine
+SQL-variable fix is already in main `8a592e4` and base `fda49b8`).
 
 ## 6. Reproduce
 
@@ -430,8 +438,9 @@ python3 "$CACHE/repo/score.py" "$CACHE/repo/funes-memory/questions.jsonl" \
   "$CACHE/published-hits/6b23ae37ecc075d8acb8c073/funes-memory/bm25.jsonl"
 ```
 
-Phase 1 (16 completed runs; blocked sets recorded; completed runs are
-checkpointed under `<work-dir>/phase1` and resumed on retry):
+Phase 1 (16 completed runs; 4 sets recorded blocked for B/C in Phase 1 and
+later rerun for B/broken in §9; completed runs are checkpointed under
+`<work-dir>/phase1` and resumed on retry):
 
 ```sh
 /tmp/opencode/recall-eval/bin/recall-eval phase1 --repeats 2 \
