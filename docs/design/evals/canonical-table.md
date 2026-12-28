@@ -24,9 +24,11 @@ admission checklist: [`contract.md`](contract.md). Audition verdicts live in
   answerer/judge; not LoCoMo QA F1), and `evals@v3` is retrieval-only with
   deterministic graders and a reference oracle (no LLM judge).
 - **dataset SHA** — SHA-256 of the raw dataset file, copied from the committed
-  report metadata. For `evals@v3` this is the frozen dataset manifest sha256
-  (`metadata.dataset.sha256` in the committed report), with matching per-file
-  hashes.
+  report metadata. For `evals@v3` the cell is the frozen dataset sha256
+  (`metadata.dataset.sha256`, SHA-256 over the five JSONL files); the manifest
+  sha256 `5b9031c609ad907d625ccdde38b72fddbf0bea55fa72bbba2dcd4964da5bd7b4`
+  (`metadata.dataset.manifest_sha256`) is recorded separately in the report,
+  with matching per-file hashes.
 - **Embedder** — model actually loaded for that row as `name (precision)`:
   `ibm-granite/granite-embedding-97m-multilingual-r2 (fp32)` (or `e5-small` for
   historical archive rows). Both reports record `onnx/model.onnx`, dim 384.
