@@ -132,6 +132,35 @@ These are fixed before observing the dry-run and are not tuned after freezing:
 
 ## Pre-freeze dry-run (observed evidence)
 
+> **Current baseline (post-fix, not the pre-freeze dry-run):** the current
+> baseline is `evals@v3-20261227T0107Z-41f19e3` (see
+> `internal/evals/reports/evals-v3/HISTORY.md` and
+> `internal/evals/reports/evals-v3/evals@v3-20261227T0107Z-41f19e3.{json,md}`),
+> measured code `41f19e3`, gate **GREEN**: C `as_of_accuracy` 1.000 (32/32),
+> B 1.000 (32/32), lineage 11/11 both, all gate counters 0, determinism 2
+> repeats identical. Everything below in this section is the historical
+> pre-freeze dry-run `evals@v3-20261226T1615Z-b5a3402` (measured code
+> `b5a3402`) kept as archive, NOT current state.
+
+### Current baseline status and rejection-rule outcome (evals@v3-20261227T0107Z-41f19e3)
+
+The current baseline report `evals@v3-20261227T0107Z-41f19e3` has gate
+**GREEN** (C `as_of_accuracy` 1.000 = 32/32, B 1.000 = 32/32, lineage 11/11
+both, all gate counters 0, determinism 2 repeats identical, measured code
+`41f19e3`). C overall: R@1 0.820 / R@3 0.857 / R@10 0.887 / MRR 0.842 /
+nDCG@10 0.853, within the 0.70–0.90 headroom target and with no category
+>= 0.97; B overall is unchanged from the dry-run below. Under the rejection
+rule, C vs B has no regression >= 2 pp: C is >= B in all 8 categories and
+overall (overall R@10 +2.2 pp, MRR +27.6 pp), so the rejection condition is
+not met. The engine fix embeds superseded memories for hybrid `as_of`
+retrieval; existing banks with superseded memories need a reindex
+(`ReindexBank` / `bank set-embedding`) to backfill their vectors. This note
+states baseline gate/rejection status only and makes no canonical/`enter`
+claims.
+
+The subsections below preserve the historical pre-freeze dry-run evidence as
+an archive.
+
 ### Run metadata
 
 - Command: `go run ./cmd/openlore-evals -cases internal/evals/datasets/v3
@@ -198,7 +227,7 @@ These are fixed before observing the dry-run and are not tuned after freezing:
 | B | 0 | 0 | 0 | 0 | 0 | 0/20 | 32/32 | 1.000 | 11/11 | 0/0 |
 | C | 0 | 0 | 0 | 0 | 0 | 0/20 | 20/32 | 0.625 | 11/11 | 0/0 |
 
-### Baseline gate status: RED on `as_of` (C)
+### Historical pre-freeze dry-run: baseline gate status RED on `as_of` (C)
 
 - **C fails the `as_of` hard gate:** `1.000` (32/32) for B passes the >= 0.95
   threshold, while C's `as_of_accuracy` is `0.625` (20/32 < 0.95). C's
@@ -229,7 +258,7 @@ These are fixed before observing the dry-run and are not tuned after freezing:
 - Negatives are 47/180 = 26.1% (>= 15%); determinism noise floor is 0 with 2
   identical runs.
 
-### Rejection-rule evaluation from the dry-run (C vs B)
+### Historical pre-freeze dry-run: rejection-rule evaluation from the dry-run (C vs B)
 
 The acceptance/rejection rule applies to candidate acceptance against the
 frozen baseline; this pre-freeze dry-run is baseline evidence (B lexical
