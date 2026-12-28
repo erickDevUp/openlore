@@ -120,7 +120,8 @@ $CACHE/work/                       temp SQLite DBs and scratch
   only that JSONL with the standard library.
 - `cmd/main.go` — `recall-eval` CLI (`verify`, `extract`, `run`, `phase1`,
   `probe`).
-- `reports/` — immutable Phase 1/probe reports and emitted hits JSONL.
+- `reports/` — immutable Phase 1/probe/addendum reports (emitted hits JSONL
+  goes under `<work-dir>/hits/phase1/`, not here).
 
 ## How to run
 
@@ -161,7 +162,9 @@ Phase 1 (published BM25 reproduction + B lexical-only + broken build; `--broken-
 is the scratch retrieval-off build; `--baseline-python` optionally runs local
 `baseline.py` BM25 on the deciding sets; completed runs are checkpointed under
 `--work-dir` and resumed on a retry; `--blocked-b-sets` records sets skipped for
-B/C):
+B/C; `--kind` sets the report kind (default `recall-eval-phase1`, use
+`recall-eval-addendum` for an addendum); repeatable `--note` appends extra
+report notes):
 
 ```sh
 /tmp/opencode/recall-eval/bin/recall-eval phase1 \
