@@ -63,6 +63,8 @@ Before a new external benchmark is adopted:
   separately.
 - Reproduce at least one published baseline. If it cannot be reproduced,
   declare why and cap the verdict (at most `gate-only`).
+- **Published baseline reproduction:** the required published-baseline reproduction must be a vendor-independent, blind published baseline (e.g. deterministic BM25/reranker or re-scoring published hits). A vendor-tuned or non-blind baseline (e.g. a package tuned on the benchmark's test set) may be reported as a labelled reference but does not count as the mandatory published reproduction.
+- **Budget probe before running:** before running any deciding system or benchmark whose projected cost or time could exceed the approved cap, run a fixed-sample deterministic probe and publish the projection per repeat/set; if the projection exceeds the cap, do not launch the full run. Probe evidence is an immutable report; a retry under a larger budget or time cap requires new pre-registration.
 - Measure real adapter cost: time, peak RSS, disk.
 - Record the verdict in `docs/design/evals/auditions/<name>.md` as one of:
   - `enter` — admitted to the canonical table;
@@ -190,62 +192,37 @@ Report legend must declare both rules:
 - `as_of` accuracy counts only cases with non-empty `expected_ids`
   (`expect_empty` cases with `as_of` are covered by abstention).
 
-## Queued experiments (items 122 and 123 — not executed)
+## Queued experiments (items 122 and 123)
 
-Nothing in this section runs until 118/119/120/121 finish. Hook point/order:
-`118/119/120/121 -> 122 -> 123`.
+Status (amended 2026-12-28 before any run): 118/119/120/121 are complete; item 118 closed with zero `enter` rows for audited external benchmarks (PrecisionMemBench = `discard`; MemoryAgentBench, recall-eval, LoCoMo-Conv = `gate-only`). The canonical retrieval references available are the fixed anchor `locomo@v2` (LoCoMo v2 + granite fp32) and `evals@v3` (own suite, `enter` via item 120; final baseline report `evals@v3-20261228T1431Z-457bf87`). Owner gave OK (2026-12-28) to run 122 then 123. `gate-only` suites are diagnostic only: reported, never a criterion.
+
+Hook point/order: `118/119/120/121 -> 122 -> 123`.
+
+`MDE` = max(0.02, measured noise floor across the 2 repeats of that suite/run); `evals@v3` keeps its pre-registered acceptance rule (`ΔMRR` or `ΔRecall@10` overall >= +2 pp; deterministic noise floor 0).
 
 ### 122 — re-test of discarded packages
 
-Three independent sub-experiments, each with a pre-registered rule. Same base
-commit, same embedder (granite fp32) and same config for every variant;
-2 repeats per variant. Datasets: LoCoMo v2 + granite fp32 (fixed anchor;
-report committed in `9604023`, generated `2026-12-25T01:48:40Z`, openlore
-`dev`, binary sha256 `c85f134bb9b138d053a0746a4bea6ddb22923110994c37e4d7354f537bc7e1ff`;
-`3e63250` is the queued re-run base commit, not the anchor report commit) +
-admitted new benchmarks (`enter`) + `evals@v3`.
-`gate-only` suites are diagnostic only. Trigger for 122: admitted new
-benchmarks (`enter`) exist in the canonical table.
+Three independent sub-experiments, each with a pre-registered rule. Same base commit `3e63250`, same embedder (granite fp32) and same config for every variant; 2 repeats per variant. Datasets: the anchor `locomo@v2` + granite fp32 (fixed anchor; report committed in `9604023`, generated `2026-12-25T01:48:40Z`, openlore `dev`, binary sha256 `c85f134bb9b138d053a0746a4bea6ddb22923110994c37e4d7354f537bc7e1ff`; `3e63250` is the queued re-run base commit, not the anchor report commit) and `evals@v3` (final baseline `evals@v3-20261228T1431Z-457bf87`). `gate-only` suites are diagnostic only. Trigger for 122: owner authorization (2026-12-28) with the anchor and `evals@v3` rows present in the canonical table.
 
-**A — full-match first.** Reserve the first half of `limit` for all-terms
-matches. Accept if it improves >= MDE on >= 1 admitted benchmark or the anchor,
-without >= MDE regression elsewhere or in `evals@v3` gates; discard if it is a
-no-op again. One run only.
+**A — full-match first.** Reserve the first half of `limit` for all-terms matches. Accept if it improves >= MDE on >= 1 of: anchor LoCoMo v2 + granite fp32, `evals@v3`, without >= MDE regression on the other suite or in `evals@v3` gates; discard if it is a no-op again. One run only.
 
-**B — query-writer keywords + `memory_search` tool text.** Accept only on
-default hybrid + granite fp32 if:
+**B — query-writer keywords + `memory_search` tool text.** Accept only on default hybrid + granite fp32 if:
 1. hard gates pass and `evals@v3` has no >= MDE regression;
 2. anchor LoCoMo v2 + granite fp32 does not regress and improves >= MDE;
-3. the mean of admitted new benchmarks improves >= MDE and none regresses
-   >= MDE;
-else reject. Risk note: this changes the published tool text (a contract other
-clients consume) — if adopted it requires native review + owner approval.
+3. `evals@v3` improves >= MDE and none regresses >= MDE;
+else reject. Risk note: this changes the published tool text (a contract other clients consume) — if adopted it requires native review + owner approval.
 
 **C — FTS5 v3 branch** `discarded/openlore-fts5-v3` @ `b4213d1`. Accept if:
-1. all `evals@v3` hard gates hold — 0 leaks and no regression in
-   lineage/`as_of`/isolation;
+1. all `evals@v3` hard gates hold — 0 leaks and no regression in lineage/`as_of`/isolation;
 2. the anchor improves >= MDE without regression;
-3. it improves >= MDE on >= 1 admitted new benchmark and none regresses >= MDE;
-4. diagnostic guardrail LongMemEval subset30 (D6): register the value; if it
-   drops > 10 pp vs main, adoption is blocked and goes to the owner decision
-   (diagnostic veto, not a gate). If the guardrail fires but the rest passes,
-   the verdict is `gate-only` (not default) until the owner decides.
+3. `evals@v3` improves >= MDE and none regresses >= MDE on the anchor or `evals@v3`;
+4. diagnostic guardrail LongMemEval subset30 (D6): register the value; if it drops > 10 pp vs main, adoption is blocked and goes to the owner decision (diagnostic veto, not a gate). If the guardrail fires but the rest passes, the verdict is `gate-only` (not default) until the owner decides.
 
 ### 123 — no embedding-model search re-opened
 
-**P1 — parity.** Current engine/default (granite fp32 hybrid) vs registered
-baseline across all admitted benchmarks + anchor + `evals@v3`, 2 repeats: PASS
-if quality is within noise (no metric regresses >= MDE) and p50 and runtime are
-<= +10%, peak RSS <= +15% vs baseline (D7). Exceeding tolerance blocks the
-canonical-row rollover and opens a regression. FAIL -> report + issue; the
-canonical row does not advance.
+**P1 — parity.** Current engine/default (granite fp32 hybrid) vs registered baseline (anchor `locomo@v2` + granite fp32 row and `evals@v3` row `evals@v3-20261228T1431Z-457bf87`) across the anchor and `evals@v3` (`gate-only` suites reported as diagnostic only, not criteria), 2 repeats: PASS if quality is within noise (no metric regresses >= MDE) and p50 and runtime are <= +10%, peak RSS <= +15% vs baseline (D7). Exceeding tolerance blocks the canonical-row rollover and opens a regression. FAIL -> report + issue; the canonical row does not advance.
 
-**P2 — bounded diagnostic of the hybrid vs lexical gap** (H1 dense-only vs
-lexical vs hybrid; H2 RRF/weights/threshold; H3 chunking/truncation): fixed grid
-<= ~8 configs, cached datasets, CPU, US$0. A H2/H3 lever is adopted only if it
-improves >= MDE vs default hybrid on the anchor or on >= 2 admitted benchmarks,
-with no >= MDE regression anywhere including `evals@v3`, and flat hard gates.
-Diagnostic-only findings are not adopted.
+**P2 — bounded diagnostic of the hybrid vs lexical gap** (H1 dense-only vs lexical vs hybrid; H2 RRF/weights/threshold; H3 chunking/truncation): fixed grid <= ~8 configs, cached datasets, CPU, US$0. A H2/H3 lever is adopted only if it improves >= MDE vs default hybrid on the anchor or on `evals@v3`, with no >= MDE regression anywhere including `evals@v3`, and flat hard gates. Diagnostic-only findings are not adopted.
 
 ## Recorded owner decisions (2026-12-26)
 
