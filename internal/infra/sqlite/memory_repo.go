@@ -63,7 +63,7 @@ func (s *Store) insertMemoryTx(ctx context.Context, q dbtx, bankID string, input
 			return memory.Memory{}, err
 		}
 	}
-	if status == memory.StatusActive {
+	if status == memory.StatusActive || status == memory.StatusSuperseded {
 		if err := s.embedMemoryTx(ctx, q, bankID, id, input.Content); err != nil {
 			return memory.Memory{}, err
 		}

@@ -292,8 +292,8 @@ func bankSetEmbeddingUsage(w io.Writer) {
 		fmt.Fprintf(w, "  %s (dim %d; ONNX: %s)\n", model.ID, model.Dim, strings.Join(model.ONNXCandidates, ", "))
 	}
 	fmt.Fprintln(w, "Use it for existing/legacy banks created before hybrid defaults, or to re-enable after --clear.")
-	fmt.Fprintln(w, "It loads the embedder before activating the config, then reindexes active memories and")
-	fmt.Fprintln(w, "KB chunks. If loading or reindexing fails, the previous embedding config is restored.")
+	fmt.Fprintln(w, "It loads the embedder before activating the config, then reindexes active and superseded")
+	fmt.Fprintln(w, "memories and KB chunks (retracted/expired memories excluded). If loading or reindexing fails, the previous embedding config is restored.")
 	fmt.Fprintln(w, "--clear sets the bank embedding config to nil: lexical-only (no model). Existing embedding rows")
 	fmt.Fprintln(w, "are ignored until re-enabled, and re-enabling reindexes the bank.")
 	fmt.Fprintln(w)

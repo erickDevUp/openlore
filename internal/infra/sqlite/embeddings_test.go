@@ -8,6 +8,7 @@ import (
 
 	"openlore/internal/features/banks"
 	featureembeddings "openlore/internal/features/embeddings"
+	"openlore/internal/features/events"
 	"openlore/internal/features/memory"
 	infraembeddings "openlore/internal/infra/embeddings"
 	"openlore/internal/modelregistry"
@@ -301,6 +302,59 @@ func TestReindexBankReembedsAndPrunesOldModels(t *testing.T) {
 	}
 	if _, err := NewStore(db).ReindexBank(ctx, bankA); !errors.Is(err, featureembeddings.ErrNotConfigured) {
 		t.Fatalf("reindex no embedder error = %v, want ErrNotConfigured", err)
+	}
+}
+
+func TestSupersededMemoryEmbeddingsOnInsertAndReindex(t *testing.T) {
+	db := openTestDB(t)
+	migrateTestDB(t, db)
+	ctx := context.Background()
+	fakeV1 := newFakeEmbedder(t, "fake-v1", 4)
+	store := NewStore(db, WithEmbedder(fakeV1))
+	bankID, err := store.EnsureBank(ctx, "A")
+	if err != nil {
+		t.Fatalf("EnsureBank: %v", err)
+	}
+	if err := store.SetEmbeddingConfig(ctx, bankID, "fake-v1", 4); err != nil {
+		t.Fatalf("SetEmbeddingConfig: %v", err)
+	}
+	if err := fakeV1.SetPassageVector("historical fact", []float32{1, 0, 0, 0}); err != nil {
+		t.Fatalf("SetPassageVector: %v", err)
+	}
+	ev, err := store.InsertEvent(ctx, bankID, events.InsertInput{EventType: "note", Content: "evidence"})
+	if err != nil {
+		t.Fatalf("InsertEvent: %v", err)
+	}
+	m, err := store.InsertMemory(ctx, bankID, memory.InsertInput{
+		Kind:    strPtr("fact"),
+		Content: "historical fact",
+		Status:  memory.StatusSuperseded,
+		Sources: []memory.NewSource{{EventID: ev.ID, Role: memory.RoleEvidence}},
+	})
+	if err != nil {
+		t.Fatalf("InsertMemory: %v", err)
+	}
+	if n := countRows(t, store, ctx, `SELECT COUNT(*) FROM embeddings WHERE owner_type = 'memory' AND owner_id = ? AND model = 'fake-v1'`, m.ID); n != 1 {
+		t.Fatalf("superseded insert embeddings = %d, want 1", n)
+	}
+
+	fakeV2 := newFakeEmbedder(t, "fake-v2", 4)
+	if err := store.SetEmbeddingConfig(ctx, bankID, "fake-v2", 4); err != nil {
+		t.Fatalf("SetEmbeddingConfig v2: %v", err)
+	}
+	if err := fakeV2.SetPassageVector("historical fact", []float32{1, 0, 0, 0}); err != nil {
+		t.Fatalf("SetPassageVector v2: %v", err)
+	}
+	store2 := NewStore(db, WithEmbedder(fakeV2))
+	result, err := store2.ReindexBank(ctx, bankID)
+	if err != nil {
+		t.Fatalf("ReindexBank: %v", err)
+	}
+	if result.Memories != 1 {
+		t.Fatalf("ReindexResult = %+v, want Memories=1", result)
+	}
+	if n := countRows(t, store2, ctx, `SELECT COUNT(*) FROM embeddings WHERE owner_type = 'memory' AND owner_id = ? AND model = 'fake-v2'`, m.ID); n != 1 {
+		t.Fatalf("superseded reindex embeddings = %d, want 1", n)
 	}
 }
 

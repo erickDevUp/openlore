@@ -68,8 +68,9 @@ openlore --version
   qint8 `onnx/model_quint8_avx2.onnx`. A bank declaring an unregistered model
   or a mismatched dim fails at startup with a clear error.
 - Enabling loads the embedder first, activates the config, then reindexes
-  active memories and KB chunks (all-or-nothing: if reindexing fails, the
-  previous embedding config is restored and the command exits non-zero). On
+  active and superseded memories and KB chunks (retracted/expired memories
+  excluded; all-or-nothing: if reindexing fails, the previous embedding config
+  is restored and the command exits non-zero). On
   success it prints
   `openlore: bank "X": embeddings enabled (ibm-granite/granite-embedding-97m-multilingual-r2, 384); indexed N memories, M chunks`.
 - `--clear` sets the embedding config to nil and prints

@@ -87,7 +87,7 @@ Operators enable or clear an existing bank's embedding config with
 `openlore bank set-embedding` (`--clear` -> lexical-only (no model)). Enabling
 loads the embedder first, activates the selected/default registered model
 (default `ibm-granite/granite-embedding-97m-multilingual-r2` fp32, dim 384),
-and reindexes active memories plus KB chunks; if loading or reindexing fails,
+and reindexes active and superseded memories plus KB chunks; if loading or reindexing fails,
 the previous config is restored (all-or-nothing). Existing embedding rows are
 ignored after `--clear` until re-enabled, which reindexes again. The model cache
 is `OPENLORE_MODEL_CACHE` or `~/.cache/openlore/models`; `openlore model pull`

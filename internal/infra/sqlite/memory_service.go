@@ -447,9 +447,10 @@ func reserveFullMatches(general, full []memory.SearchItem, limit int) []memory.S
 // Search is the MCP-facing memory search. With no active embedding model it
 // returns the lexical results unchanged (-bm25 scores and order). With an
 // active model it RRF-fuses the lexical branch (memories and events) with the
-// semantic branch (active memories with embeddings and matching tags). The
-// first floor(limit/2) slots are reserved for lexical full-query (AND) matches;
-// the rest preserves this ranking order.
+// semantic branch (memories with embeddings and matching tags, filtered by the
+// active or as-of visibility window). The first floor(limit/2) slots are
+// reserved for lexical full-query (AND) matches; the rest preserves this
+// ranking order.
 func (s *Store) Search(ctx context.Context, bankID string, input memory.SearchInput) (memory.SearchResult, error) {
 	empty := memory.SearchResult{Items: []memory.SearchItem{}}
 	bank, err := s.GetBank(ctx, bankID)
