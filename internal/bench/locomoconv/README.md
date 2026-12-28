@@ -90,6 +90,19 @@ values and fails on any mismatch.
   (ceil(total returned runes / 4)) over the contents of the top-10 returned
   memory_search results; reported mean / p50 / p95.`
 
+## Reports (immutable run-id files)
+
+Audition evidence lives under `internal/bench/locomoconv/reports/`:
+
+- `locomoconv-main@v1-20261227T0048Z-d38541c.{json,md}`
+- `locomoconv-lexical@v1-20261227T0042Z-d38541c.{json,md}`
+- `locomoconv-broken@v1-20261228T1401Z-d38541c.{json,md}`
+
+The earlier fixed-name `locomoconv-{main,lexical,broken}.{json,md}` reports from
+`e9b0c63` remain untouched as superseded history (they predate the legend,
+gates, tokens/query fields and run-id naming). New runs must use a new run-id;
+`WriteReports` refuses existing paths.
+
 ## Build and test
 
 ```sh
