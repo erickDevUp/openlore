@@ -1,0 +1,1167 @@
+diff --git a/internal/infra/sqlite/fts_query.go b/internal/infra/sqlite/fts_query.go
+index b1131bb..3bec56d 100644
+--- a/internal/infra/sqlite/fts_query.go
++++ b/internal/infra/sqlite/fts_query.go
+@@ -5,30 +5,279 @@ import (
+ 	"unicode"
+ )
+ 
++// Stopword list version. Bump when the fixed English list changes.
++const stopwordListVersion = "v1"
++
++// stopwordsV1 is the fixed, deterministic English stopword list dropped from
++// unquoted OR terms. Words that are also common Spanish function words ("a",
++// "has", "no", "me") are intentionally kept searchable: a Spanish stopword
++// filter was dropped after the v1.1 eval showed ES/cross-lingual regression
++// (Spanish KB hybrid R@1 .675 -> .525). Keys are lowercase, accent-folded.
++// Quoted phrases are left untouched.
++var stopwordsV1 = map[string]struct{}{
++	"about": {}, "again": {}, "all": {}, "also": {},
++	"am": {}, "an": {}, "and": {}, "any": {}, "are": {}, "as": {}, "at": {},
++	"be": {}, "because": {}, "been": {}, "being": {}, "between": {},
++	"both": {}, "but": {}, "by": {}, "can": {}, "could": {}, "do": {},
++	"doing": {}, "each": {}, "for": {}, "from": {},
++	"further": {}, "had": {}, "have": {}, "having": {}, "here": {}, "if": {}, "in": {}, "into": {}, "is": {},
++	"its": {}, "just": {}, "more": {}, "most": {},
++	"nor": {}, "not": {}, "of": {},
++	"off": {}, "on": {}, "only": {}, "or": {}, "other": {}, "out": {}, "over": {}, "own": {}, "same": {},
++	"should": {}, "so": {}, "some": {}, "such": {}, "than": {},
++	"that": {}, "the": {}, "there": {}, "these": {}, "this": {}, "those": {},
++	"through": {}, "to": {}, "too": {}, "under": {}, "up": {},
++	"very": {}, "was": {}, "were": {}, "will": {},
++	"with": {}, "would": {},
++}
++
++// Light suffix rules for deterministic multilingual ES+EN normalization at
++// index and query time. Suffixes cover plurals, gender/participle forms,
++// gerunds, infinitives and common nominalizations. There is no language
++// detection: every normalized token goes through the same table, and tokens
++// matching no rule keep their accent-folded lowercase form.
++var lightSuffixes = []string{
++	"aciones", "amientos", "imientos",
++	"ations", "ation", "sses",
++	"acion", "amiento", "imiento",
++	"ados", "adas", "idos", "idas",
++	"ando", "iendo", "ings", "ing", "ness",
++	"ado", "ada", "ido", "ida",
++	"ed", "ar", "er", "ir",
++	"es", "s", "e",
++}
++
++const minStemLength = 3
++
+ // buildFTSQuery turns a natural-language query into a safe FTS5 MATCH
+-// expression: it splits on non-word runes, quotes each token and joins tokens
+-// with OR so punctuation (questions, dashes, accents) cannot produce FTS5
+-// syntax errors. It returns ok=false when there are no tokens.
++// expression. Explicit double-quoted phrases stay FTS5 phrase queries (their
++// tokens are normalized/stemmed the same way as the indexed text); unquoted
++// tokens are accent-folded, lowercased, stripped of the fixed versioned English
++// stopwords (falling back to the original tokens when that would drop
++// everything) and normalized with the same light ES+EN stemmer used to index
++// records. It returns ok=false when there are no searchable tokens.
+ func buildFTSQuery(text string) (string, bool) {
++	parts := splitQuotedParts(text)
++	var phrases, terms, originalTerms []string
++	for _, part := range parts {
++		tokens := ftsTokens(part.text)
++		if part.quoted {
++			phraseTokens := make([]string, 0, len(tokens))
++			for _, token := range tokens {
++				norm := normalizeFTSWord(token)
++				if norm == "" {
++					continue
++				}
++				phraseTokens = append(phraseTokens, stemToken(norm))
++			}
++			if len(phraseTokens) > 0 {
++				phrases = append(phrases, `"`+strings.Join(phraseTokens, " ")+`"`)
++			}
++			continue
++		}
++		for _, token := range tokens {
++			norm := normalizeFTSWord(token)
++			if norm == "" {
++				continue
++			}
++			originalTerms = append(originalTerms, norm)
++			if _, stop := stopwordsV1[norm]; stop {
++				continue
++			}
++			terms = append(terms, norm)
++		}
++	}
++	if len(terms) == 0 {
++		terms = originalTerms
++	}
++	termExprs := make([]string, 0, len(terms))
++	for _, token := range terms {
++		termExprs = append(termExprs, quoteTerm(stemToken(token)))
++	}
++	var groups []string
++	if len(phrases) > 0 {
++		groups = append(groups, strings.Join(phrases, " AND "))
++	}
++	if len(termExprs) > 0 {
++		if len(termExprs) == 1 {
++			groups = append(groups, termExprs[0])
++		} else {
++			groups = append(groups, "("+strings.Join(termExprs, " OR ")+")")
++		}
++	}
++	if len(groups) == 0 {
++		return "", false
++	}
++	return strings.Join(groups, " AND "), true
++}
++
++func quoteTerm(term string) string {
++	return `"` + term + `"`
++}
++
++// ftsNormalizeText produces the text stored in the FTS5 index for a record:
++// tokens are accent-folded, lowercased and light-stemmed, then joined by single
++// spaces so phrase queries keep token order. Cases, punctuation and non-Latin
++// text remain tokenized by unicode61.
++func ftsNormalizeText(text string) string {
++	tokens := ftsTokens(text)
++	if len(tokens) == 0 {
++		return ""
++	}
++	normalized := make([]string, 0, len(tokens))
++	for _, token := range tokens {
++		norm := normalizeFTSWord(token)
++		if norm == "" {
++			continue
++		}
++		normalized = append(normalized, stemToken(norm))
++	}
++	return strings.Join(normalized, " ")
++}
++
++type queryPart struct {
++	quoted bool
++	text   string
++}
++
++// splitQuotedParts splits text on explicit ASCII double quotes. An unclosed
++// quote is treated as ordinary unquoted text.
++func splitQuotedParts(text string) []queryPart {
++	var parts []queryPart
++	var cur strings.Builder
++	quoted := false
++	flush := func(isQuoted bool) {
++		if cur.Len() == 0 {
++			return
++		}
++		parts = append(parts, queryPart{quoted: isQuoted, text: cur.String()})
++		cur.Reset()
++	}
++	for _, r := range text {
++		if r == '"' {
++			if quoted {
++				flush(true)
++				quoted = false
++			} else {
++				flush(false)
++				quoted = true
++			}
++			continue
++		}
++		cur.WriteRune(r)
++	}
++	if quoted {
++		// Unclosed quote: treat the remainder as ordinary unquoted text.
++		parts = append(parts, queryPart{quoted: false, text: cur.String()})
++	} else {
++		flush(false)
++	}
++	return parts
++}
++
++// ftsTokens mirrors the unicode61 tokenizer boundary: runs of letters, digits
++// and marks.
++func ftsTokens(text string) []string {
+ 	var tokens []string
+-	var token strings.Builder
++	var cur strings.Builder
+ 	flush := func() {
+-		if token.Len() == 0 {
++		if cur.Len() == 0 {
+ 			return
+ 		}
+-		tokens = append(tokens, `"`+token.String()+`"`)
+-		token.Reset()
++		tokens = append(tokens, cur.String())
++		cur.Reset()
+ 	}
+ 	for _, r := range text {
+ 		if unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) {
+-			token.WriteRune(r)
++			cur.WriteRune(r)
+ 		} else {
+ 			flush()
+ 		}
+ 	}
+ 	flush()
+-	if len(tokens) == 0 {
+-		return "", false
++	return tokens
++}
++
++// normalizeFTSWord lowercases, strips combining diacritical marks U+0300 to
++// U+036F (so NFD decomposed Latin accents match precomposed NFC input) and
++// folds common precomposed Latin diacritics so query tokens align with FTS5
++// unicode61 remove_diacritics 2 and stopword lookup.
++func normalizeFTSWord(word string) string {
++	var b strings.Builder
++	b.Grow(len(word))
++	for _, r := range word {
++		if r >= '\u0300' && r <= '\u036f' {
++			continue
++		}
++		r = unicode.ToLower(r)
++		if folded, ok := foldLatin(r); ok {
++			r = folded
++		}
++		b.WriteRune(r)
++	}
++	return b.String()
++}
++
++func foldLatin(r rune) (rune, bool) {
++	switch r {
++	case 'á', 'à', 'ä', 'â', 'ã', 'å':
++		return 'a', true
++	case 'é', 'è', 'ë', 'ê':
++		return 'e', true
++	case 'í', 'ì', 'ï', 'î':
++		return 'i', true
++	case 'ó', 'ò', 'ö', 'ô', 'õ':
++		return 'o', true
++	case 'ú', 'ù', 'ü', 'û':
++		return 'u', true
++	case 'ñ':
++		return 'n', true
++	case 'ç':
++		return 'c', true
++	case 'ý', 'ÿ':
++		return 'y', true
++	}
++	return r, false
++}
++
++// stemToken applies the light ES+EN normalization table iteratively (bounded
++// to three passes). The same deterministic function is used to index record
++// text and to normalize query tokens.
++func stemToken(norm string) string {
++	if len([]rune(norm)) < 4 {
++		return norm
++	}
++	stem := norm
++	for round := 0; round < 3; round++ {
++		changed := false
++		if len([]rune(stem)) >= 4 && strings.HasSuffix(stem, "y") {
++			stem = stem[:len(stem)-1] + "i"
++			changed = true
++		}
++		for _, suffix := range lightSuffixes {
++			if !strings.HasSuffix(stem, suffix) {
++				continue
++			}
++			base := stem[:len(stem)-len(suffix)]
++			if len([]rune(base)) < minStemLength {
++				continue
++			}
++			// Spanish/English plural "-es": when removing it leaves a base
++			// ending in "s" (e.g. "cases" -> "cas"), fall through to the
++			// single "-s" rule so the result stays sensible ("case").
++			if suffix == "es" && strings.HasSuffix(base, "s") {
++				continue
++			}
++			if suffix == "s" && (strings.HasSuffix(stem, "ss") || strings.HasSuffix(stem, "us") || strings.HasSuffix(stem, "is")) {
++				continue
++			}
++			stem = base
++			changed = true
++			break
++		}
++		if !changed {
++			break
++		}
+ 	}
+-	return strings.Join(tokens, " OR "), true
++	return stem
+ }
+diff --git a/internal/infra/sqlite/fts_query_test.go b/internal/infra/sqlite/fts_query_test.go
+index 1e1c137..11ded6c 100644
+--- a/internal/infra/sqlite/fts_query_test.go
++++ b/internal/infra/sqlite/fts_query_test.go
+@@ -14,7 +14,7 @@ func TestBuildFTSQuery(t *testing.T) {
+ 	if !ok {
+ 		t.Fatal("buildFTSQuery(natural spanish) ok = false")
+ 	}
+-	want := `"Qué" OR "base" OR "de" OR "datos" OR "usa" OR "el" OR "proyecto" OR "Aurora"`
++	want := `("que" OR "bas" OR "de" OR "dato" OR "usa" OR "el" OR "proyecto" OR "aurora")`
+ 	if got != want {
+ 		t.Fatalf("buildFTSQuery(spanish) = %q, want %q", got, want)
+ 	}
+@@ -23,15 +23,15 @@ func TestBuildFTSQuery(t *testing.T) {
+ 	}
+ 
+ 	got, ok = buildFTSQuery("openlore index rebuild --all")
+-	if !ok || got != `"openlore" OR "index" OR "rebuild" OR "all"` {
++	if !ok || got != `("openlor" OR "index" OR "rebuild")` {
+ 		t.Fatalf("buildFTSQuery(dashes) = %q, %t", got, ok)
+ 	}
+ 	got, ok = buildFTSQuery("OPENLORE_LOG_LEVEL")
+-	if !ok || got != `"OPENLORE" OR "LOG" OR "LEVEL"` {
++	if !ok || got != `("openlor" OR "log" OR "level")` {
+ 		t.Fatalf("buildFTSQuery(underscores) = %q, %t", got, ok)
+ 	}
+ 	got, ok = buildFTSQuery("café")
+-	if !ok || got != `"café"` {
++	if !ok || got != `"caf"` {
+ 		t.Fatalf("buildFTSQuery(accent) = %q, %t", got, ok)
+ 	}
+ 	if got, ok := buildFTSQuery("   ??? --- ¿¡! "); ok || got != "" {
+@@ -42,6 +42,172 @@ func TestBuildFTSQuery(t *testing.T) {
+ 	}
+ }
+ 
++func TestBuildFTSQueryPhrasesAndStopwords(t *testing.T) {
++	cases := []struct {
++		name string
++		in   string
++		want string
++		ok   bool
++	}{
++		{
++			name: "quoted phrase stays phrase",
++			in:   `"base de datos"`,
++			want: `"bas de dato"`,
++			ok:   true,
++		},
++		{
++			name: "phrase plus unquoted term",
++			in:   `"base de datos" aurora`,
++			want: `"bas de dato" AND "aurora"`,
++			ok:   true,
++		},
++		{
++			name: "two phrases and terms",
++			in:   `"base de datos" "proyecto aurora" postgres`,
++			want: `"bas de dato" AND "proyecto aurora" AND "postgr"`,
++			ok:   true,
++		},
++		{
++			name: "stopwords dropped from unquoted OR terms",
++			in:   "the onboarding guide of the engineers",
++			want: `("onboard" OR "guid" OR "engin")`,
++			ok:   true,
++		},
++		{
++			name: "all stopwords fall back to original tokens",
++			in:   "the and of",
++			want: `("the" OR "and" OR "of")`,
++			ok:   true,
++		},
++		{
++			name: "unclosed quote is unquoted text",
++			in:   `"aurora base`,
++			want: `("aurora" OR "bas")`,
++			ok:   true,
++		},
++		{
++			name: "quoted punctuation has no tokens",
++			in:   `"???"`,
++			want: "",
++			ok:   false,
++		},
++		{
++			name: "literal FTS operators stay safe tokens",
++			in:   `Aurora OR "base" NOT`,
++			want: `"bas" AND "aurora"`,
++			ok:   true,
++		},
++	}
++	for _, tc := range cases {
++		t.Run(tc.name, func(t *testing.T) {
++			got, ok := buildFTSQuery(tc.in)
++			if ok != tc.ok || got != tc.want {
++				t.Fatalf("buildFTSQuery(%q) = %q, %t; want %q, %t", tc.in, got, ok, tc.want, tc.ok)
++			}
++		})
++	}
++}
++
++func TestStemTokenMorphology(t *testing.T) {
++	cases := map[string]string{
++		"recomendar":      "recomend",
++		"recomendado":     "recomend",
++		"recomendada":     "recomend",
++		"recomendacion":   "recomend",
++		"recomendaciones": "recomend",
++		"recommend":       "recommend",
++		"recommends":      "recommend",
++		"recommended":     "recommend",
++		"recommending":    "recommend",
++		"recommendation":  "recommend",
++		"recommendations": "recommend",
++		"movie":           "movi",
++		"movies":          "movi",
++		"datos":           "dato",
++		"dato":            "dato",
++		"query":           "queri",
++		"queries":         "queri",
++		"base":            "bas",
++		"bases":           "bas",
++	}
++	for in, want := range cases {
++		if got := stemToken(normalizeFTSWord(in)); got != want {
++			t.Errorf("stemToken(%q) = %q, want %q", in, got, want)
++		}
++	}
++
++	// Documented morphological variants must converge to one indexed stem.
++	families := [][]string{
++		{"recomendar", "recomendado", "recomendada", "recomendacion", "recomendaciones"},
++		{"recommend", "recommends", "recommended", "recommending", "recommendation", "recommendations"},
++		{"movie", "movies"},
++		{"query", "queries"},
++		{"base", "bases"},
++	}
++	for _, family := range families {
++		want := stemToken(normalizeFTSWord(family[0]))
++		for _, word := range family[1:] {
++			if got := stemToken(normalizeFTSWord(word)); got != want {
++				t.Errorf("stem(%q)=%q, want %q (same family as %q)", word, got, want, family[0])
++			}
++		}
++	}
++}
++
++func TestBuildFTSQueryNormalizesNFCAndNFD(t *testing.T) {
++	const (
++		nfc = "café ñandú"
++		nfd = "cafe\u0301 n\u0303andu\u0301"
++	)
++	gotNFC, ok := buildFTSQuery(nfc)
++	if !ok || gotNFC != `("caf" OR "nandu")` {
++		t.Fatalf("buildFTSQuery(NFC) = %q, %t; want %q", gotNFC, ok, `("caf" OR "nandu")`)
++	}
++	gotNFD, ok := buildFTSQuery(nfd)
++	if !ok || gotNFD != gotNFC {
++		t.Fatalf("buildFTSQuery(NFD) = %q, %t; want same query as NFC %q", gotNFD, ok, gotNFC)
++	}
++	if got := ftsNormalizeText(nfc); got != "caf nandu" {
++		t.Fatalf("ftsNormalizeText(NFC) = %q, want %q", got, "caf nandu")
++	}
++	if got := ftsNormalizeText(nfd); got != ftsNormalizeText(nfc) {
++		t.Fatalf("ftsNormalizeText(NFD) = %q, want same indexed text as NFC %q", got, ftsNormalizeText(nfc))
++	}
++}
++
++func TestSearchLexicalMatchesComposedAndDecomposedDiacritics(t *testing.T) {
++	store, _ := setupStore(t)
++	ctx := context.Background()
++	bankID, err := lexicalBank(t, store, ctx, "diacritics")
++	if err != nil {
++		t.Fatalf("EnsureBank: %v", err)
++	}
++	const (
++		nfc = "tomar café frío"
++		nfd = "tomar cafe\u0301 fri\u0301o"
++	)
++	for _, content := range []string{nfc, nfd} {
++		if _, err := store.Remember(ctx, bankID, memory.RememberInput{Content: content, Kind: "fact"}); err != nil {
++			t.Fatalf("Remember(%q): %v", content, err)
++		}
++	}
++	idNFC := memoryIDForContent(t, store, ctx, bankID, nfc)
++	idNFD := memoryIDForContent(t, store, ctx, bankID, nfd)
++	for _, query := range []string{"café", "cafe\u0301", "frío", "fri\u0301o"} {
++		res, err := store.SearchLexical(ctx, bankID, memory.SearchInput{Query: query, Limit: intPtr(10)})
++		if err != nil {
++			t.Fatalf("SearchLexical(%q): %v", query, err)
++		}
++		found := map[string]bool{}
++		for _, item := range res.Items {
++			found[item.ID] = true
++		}
++		if len(res.Items) != 2 || !found[idNFC] || !found[idNFD] {
++			t.Fatalf("SearchLexical(%q) items = %+v, want both NFC %s and NFD %s", query, res.Items, idNFC, idNFD)
++		}
++	}
++}
++
+ func TestSearchLexicalHandlesNaturalLanguageQueries(t *testing.T) {
+ 	store, _ := setupStore(t)
+ 	ctx := context.Background()
+@@ -98,6 +264,56 @@ func TestSearchLexicalHandlesNaturalLanguageQueries(t *testing.T) {
+ 	}
+ }
+ 
++func TestSearchLexicalMatchesMorphologicalForms(t *testing.T) {
++	store, _ := setupStore(t)
++	ctx := context.Background()
++	bankID, err := lexicalBank(t, store, ctx, "morph")
++	if err != nil {
++		t.Fatalf("EnsureBank: %v", err)
++	}
++	doc := "We recommend PostgreSQL; the recommended migration is documented; this recommendation is final."
++	if _, err := store.Remember(ctx, bankID, memory.RememberInput{Content: doc, Kind: "fact"}); err != nil {
++		t.Fatalf("Remember: %v", err)
++	}
++	esDoc := "Recomendamos revisar la recomendación; el equipo ha recomendado probar el entorno."
++	if _, err := store.Remember(ctx, bankID, memory.RememberInput{Content: esDoc, Kind: "fact"}); err != nil {
++		t.Fatalf("Remember ES: %v", err)
++	}
++	for _, query := range []string{"recommend", "recommended", "recommendation", "recomendar", "recomendado", "recomendación"} {
++		res, err := store.SearchLexical(ctx, bankID, memory.SearchInput{Query: query, Limit: intPtr(10)})
++		if err != nil {
++			t.Fatalf("SearchLexical(%q): %v", query, err)
++		}
++		if len(res.Items) == 0 {
++			t.Errorf("SearchLexical(%q) returned no items", query)
++		}
++	}
++}
++
++func TestSearchLexicalKeepsQuotedPhraseOrder(t *testing.T) {
++	store, _ := setupStore(t)
++	ctx := context.Background()
++	bankID, err := lexicalBank(t, store, ctx, "phrases")
++	if err != nil {
++		t.Fatalf("EnsureBank: %v", err)
++	}
++	if _, err := store.Remember(ctx, bankID, memory.RememberInput{Content: "la base de datos principal es PostgreSQL", Kind: "fact"}); err != nil {
++		t.Fatalf("Remember exact: %v", err)
++	}
++	if _, err := store.Remember(ctx, bankID, memory.RememberInput{Content: "los datos base se guardan en disco", Kind: "fact"}); err != nil {
++		t.Fatalf("Remember reversed: %v", err)
++	}
++	res, err := store.SearchLexical(ctx, bankID, memory.SearchInput{Query: `"base de datos"`, Limit: intPtr(10)})
++	if err != nil {
++		t.Fatalf("SearchLexical phrase: %v", err)
++	}
++	if len(res.Items) != 1 || !strings.Contains(res.Items[0].Content, "base de datos principal") {
++		t.Fatalf("phrase search items = %+v, want only the exact ordered phrase match", res.Items)
++	}
++}
++
++func intPtr(v int) *int { return &v }
++
+ func TestSearchKBHandlesNaturalLanguageQueries(t *testing.T) {
+ 	store, _ := setupStore(t)
+ 	ctx := context.Background()
+diff --git a/internal/infra/sqlite/fts_sqlfunc.go b/internal/infra/sqlite/fts_sqlfunc.go
+new file mode 100644
+index 0000000..ade3ccf
+--- /dev/null
++++ b/internal/infra/sqlite/fts_sqlfunc.go
+@@ -0,0 +1,25 @@
++package sqlite
++
++import (
++	"database/sql/driver"
++
++	sqlitedrv "modernc.org/sqlite"
++)
++
++// openlore_fts_text is the deterministic SQL function used by the FTS5 sync
++// triggers and the 0002_fts_stem.sql rebuild. It normalizes and light-stems
++// indexed text with the same code used by buildFTSQuery.
++func init() {
++	sqlitedrv.MustRegisterDeterministicScalarFunction("openlore_fts_text", 1, func(_ *sqlitedrv.FunctionContext, args []driver.Value) (driver.Value, error) {
++		switch v := args[0].(type) {
++		case string:
++			return ftsNormalizeText(v), nil
++		case []byte:
++			return ftsNormalizeText(string(v)), nil
++		case nil:
++			return "", nil
++		default:
++			return "", nil
++		}
++	})
++}
+diff --git a/internal/infra/sqlite/memory_service.go b/internal/infra/sqlite/memory_service.go
+index 4c3c600..fe558ad 100644
+--- a/internal/infra/sqlite/memory_service.go
++++ b/internal/infra/sqlite/memory_service.go
+@@ -304,8 +304,9 @@ func (s *Store) SearchLexical(ctx context.Context, bankID string, input memory.S
+ 	if err != nil {
+ 		return empty, err
+ 	}
+-	if len(items) > limit {
+-		items = items[:limit]
++	items, err = s.expandNeighbors(ctx, bankID, items, keys, input.Tags, timeFilter, limit)
++	if err != nil {
++		return empty, err
+ 	}
+ 	return memory.SearchResult{Items: items}, nil
+ }
+@@ -366,12 +367,23 @@ func (s *Store) lexicalCandidates(ctx context.Context, bankID, queryText string,
+ 	return items, nil
+ }
+ 
+-// Search is the MCP-facing memory search. With no active embedding model it
+-// returns the lexical results unchanged (-bm25 scores and order). With an
+-// active model it RRF-fuses the lexical branch (memories and events) with the
+-// semantic branch (active memories with embeddings and matching tags).
++// Search is the MCP-facing memory search.
+ func (s *Store) Search(ctx context.Context, bankID string, input memory.SearchInput) (memory.SearchResult, error) {
+ 	empty := memory.SearchResult{Items: []memory.SearchItem{}}
++	items, err := s.searchItems(ctx, bankID, input, nil)
++	if err != nil {
++		return empty, err
++	}
++	return memory.SearchResult{Items: items}, nil
++}
++
++// anchorOrderFunc optionally reorders the matched anchors before neighbor
++// expansion; GetContext uses it to apply its recency tie-break so interleaved
++// neighbors stay attached to their anchor.
++type anchorOrderFunc func(ctx context.Context, bankID string, items []memory.SearchItem) error
++
++func (s *Store) searchItems(ctx context.Context, bankID string, input memory.SearchInput, orderAnchors anchorOrderFunc) ([]memory.SearchItem, error) {
++	empty := []memory.SearchItem{}
+ 	bank, err := s.GetBank(ctx, bankID)
+ 	if err != nil {
+ 		return empty, err
+@@ -409,10 +421,16 @@ func (s *Store) Search(ctx context.Context, bankID string, input memory.SearchIn
+ 	}
+ 	active := bank.Config.ActiveEmbedding()
+ 	if active == nil {
+-		if len(lexical) > limit {
+-			lexical = lexical[:limit]
++		if orderAnchors != nil {
++			if err := orderAnchors(ctx, bankID, lexical); err != nil {
++				return empty, err
++			}
+ 		}
+-		return memory.SearchResult{Items: lexical}, nil
++		lexical, err = s.expandNeighbors(ctx, bankID, lexical, keys, input.Tags, timeFilter, limit)
++		if err != nil {
++			return empty, err
++		}
++		return lexical, nil
+ 	}
+ 
+ 	embedder, err := s.embedderFor(active)
+@@ -487,10 +505,16 @@ func (s *Store) Search(ctx context.Context, bankID string, input memory.SearchIn
+ 		}
+ 		return items[i].ID < items[j].ID
+ 	})
+-	if len(items) > limit {
+-		items = items[:limit]
++	if orderAnchors != nil {
++		if err := orderAnchors(ctx, bankID, items); err != nil {
++			return empty, err
++		}
+ 	}
+-	return memory.SearchResult{Items: items}, nil
++	items, err = s.expandNeighbors(ctx, bankID, items, keys, input.Tags, timeFilter, limit)
++	if err != nil {
++		return empty, err
++	}
++	return items, nil
+ }
+ 
+ func (s *Store) semanticMemoryItems(ctx context.Context, bankID string, active *banks.EmbeddingConfig, queryVec []float32, keys []string, filter map[string]string, timeFilter *memoryTimeFilter) ([]memory.SearchItem, error) {
+@@ -583,9 +607,10 @@ func (s *Store) semanticMemoryItems(ctx context.Context, bankID string, active *
+ 
+ // GetContext searches memories and events with the hybrid search and packs
+ // ordered lines "- <content> (fuente: <id>)" into the bank's token budget.
+-// Items are ordered by score desc, recency desc (memory updated_at or event
+-// occurred_at), memory before event, then id asc; packing stops before the
+-// first line that would exceed the budget.
++// Anchors are ordered by score desc, recency desc (memory updated_at or event
++// occurred_at), memory before event, then id asc, with each ±1 neighbor block
++// kept directly after its anchor; packing stops before the first line that
++// would exceed the budget.
+ func (s *Store) GetContext(ctx context.Context, bankID string, input memory.ContextInput) (memory.ContextResult, error) {
+ 	result := memory.ContextResult{UsedIDs: []string{}}
+ 	bank, err := s.GetBank(ctx, bankID)
+@@ -602,32 +627,13 @@ func (s *Store) GetContext(ctx context.Context, bankID string, input memory.Cont
+ 	if _, err := resolveAsOf(input.AsOf); err != nil {
+ 		return result, err
+ 	}
+-	search, err := s.Search(ctx, bankID, memory.SearchInput{Query: input.Query, AsOf: input.AsOf})
++	items, err := s.searchItems(ctx, bankID, memory.SearchInput{Query: input.Query, AsOf: input.AsOf}, s.orderAnchorsByRecency)
+ 	if err != nil {
+ 		return result, err
+ 	}
+-	if len(search.Items) == 0 {
++	if len(items) == 0 {
+ 		return result, nil
+ 	}
+-	recency, err := s.recencyByItem(ctx, bankID, search.Items)
+-	if err != nil {
+-		return result, err
+-	}
+-	items := append([]memory.SearchItem(nil), search.Items...)
+-	sort.Slice(items, func(i, j int) bool {
+-		if items[i].Score != items[j].Score {
+-			return items[i].Score > items[j].Score
+-		}
+-		ti := recency[items[i].Kind+":"+items[i].ID]
+-		tj := recency[items[j].Kind+":"+items[j].ID]
+-		if !ti.Equal(tj) {
+-			return ti.After(tj)
+-		}
+-		if items[i].Kind != items[j].Kind {
+-			return items[i].Kind == memory.RecordMemory
+-		}
+-		return items[i].ID < items[j].ID
+-	})
+ 
+ 	lines := make([]string, 0, len(items))
+ 	usedItems := make([]memory.SearchItem, 0, len(items))
+@@ -665,6 +671,32 @@ func (s *Store) GetContext(ctx context.Context, bankID string, input memory.Cont
+ 	return result, nil
+ }
+ 
++// orderAnchorsByRecency is GetContext's anchor comparator: score descending,
++// then recency descending, memory before event, then id ascending. It runs
++// before neighbor expansion so each neighbor stays attached to its anchor even
++// when anchors have tied scores.
++func (s *Store) orderAnchorsByRecency(ctx context.Context, bankID string, items []memory.SearchItem) error {
++	recency, err := s.recencyByItem(ctx, bankID, items)
++	if err != nil {
++		return err
++	}
++	sort.Slice(items, func(i, j int) bool {
++		if items[i].Score != items[j].Score {
++			return items[i].Score > items[j].Score
++		}
++		ti := recency[items[i].Kind+":"+items[i].ID]
++		tj := recency[items[j].Kind+":"+items[j].ID]
++		if !ti.Equal(tj) {
++			return ti.After(tj)
++		}
++		if items[i].Kind != items[j].Kind {
++			return items[i].Kind == memory.RecordMemory
++		}
++		return items[i].ID < items[j].ID
++	})
++	return nil
++}
++
+ func (s *Store) recencyByItem(ctx context.Context, bankID string, items []memory.SearchItem) (map[string]time.Time, error) {
+ 	out := make(map[string]time.Time, len(items))
+ 	var memoryIDs, eventIDs []string
+diff --git a/internal/infra/sqlite/migrations/0002_fts_stem.sql b/internal/infra/sqlite/migrations/0002_fts_stem.sql
+new file mode 100644
+index 0000000..b78e593
+--- /dev/null
++++ b/internal/infra/sqlite/migrations/0002_fts_stem.sql
+@@ -0,0 +1,75 @@
++-- 0002_fts_stem.sql — recreate FTS5 tables with normalized/stemmed indexed
++-- text and rebuild from the base tables. Idempotent across fresh and v1
++-- databases; preserves all base rows and re-syncs every trigger.
++
++DROP TRIGGER IF EXISTS events_fts_ai;
++DROP TRIGGER IF EXISTS events_fts_ad;
++DROP TRIGGER IF EXISTS events_fts_au;
++DROP TRIGGER IF EXISTS memories_fts_ai;
++DROP TRIGGER IF EXISTS memories_fts_ad;
++DROP TRIGGER IF EXISTS memories_fts_au;
++DROP TRIGGER IF EXISTS kb_chunks_fts_ai;
++DROP TRIGGER IF EXISTS kb_chunks_fts_ad;
++DROP TRIGGER IF EXISTS kb_chunks_fts_au;
++
++DROP TABLE IF EXISTS events_fts;
++DROP TABLE IF EXISTS memories_fts;
++DROP TABLE IF EXISTS kb_chunks_fts;
++
++CREATE VIRTUAL TABLE events_fts USING fts5(
++    content,
++    tokenize = 'unicode61 remove_diacritics 2'
++);
++
++CREATE TRIGGER events_fts_ai AFTER INSERT ON events BEGIN
++    INSERT INTO events_fts (rowid, content) VALUES (new.rowid, openlore_fts_text(new.content));
++END;
++
++CREATE TRIGGER events_fts_ad AFTER DELETE ON events BEGIN
++    DELETE FROM events_fts WHERE rowid = old.rowid;
++END;
++
++CREATE TRIGGER events_fts_au AFTER UPDATE OF content ON events BEGIN
++    DELETE FROM events_fts WHERE rowid = old.rowid;
++    INSERT INTO events_fts (rowid, content) VALUES (new.rowid, openlore_fts_text(new.content));
++END;
++
++CREATE VIRTUAL TABLE memories_fts USING fts5(
++    content,
++    tokenize = 'unicode61 remove_diacritics 2'
++);
++
++CREATE TRIGGER memories_fts_ai AFTER INSERT ON memories BEGIN
++    INSERT INTO memories_fts (rowid, content) VALUES (new.rowid, openlore_fts_text(new.content));
++END;
++
++CREATE TRIGGER memories_fts_ad AFTER DELETE ON memories BEGIN
++    DELETE FROM memories_fts WHERE rowid = old.rowid;
++END;
++
++CREATE TRIGGER memories_fts_au AFTER UPDATE OF content ON memories BEGIN
++    DELETE FROM memories_fts WHERE rowid = old.rowid;
++    INSERT INTO memories_fts (rowid, content) VALUES (new.rowid, openlore_fts_text(new.content));
++END;
++
++CREATE VIRTUAL TABLE kb_chunks_fts USING fts5(
++    text,
++    tokenize = 'unicode61 remove_diacritics 2'
++);
++
++CREATE TRIGGER kb_chunks_fts_ai AFTER INSERT ON kb_chunks BEGIN
++    INSERT INTO kb_chunks_fts (rowid, text) VALUES (new.rowid, openlore_fts_text(new.text));
++END;
++
++CREATE TRIGGER kb_chunks_fts_ad AFTER DELETE ON kb_chunks BEGIN
++    DELETE FROM kb_chunks_fts WHERE rowid = old.rowid;
++END;
++
++CREATE TRIGGER kb_chunks_fts_au AFTER UPDATE OF text ON kb_chunks BEGIN
++    DELETE FROM kb_chunks_fts WHERE rowid = old.rowid;
++    INSERT INTO kb_chunks_fts (rowid, text) VALUES (new.rowid, openlore_fts_text(new.text));
++END;
++
++INSERT INTO events_fts (rowid, content) SELECT rowid, openlore_fts_text(content) FROM events;
++INSERT INTO memories_fts (rowid, content) SELECT rowid, openlore_fts_text(content) FROM memories;
++INSERT INTO kb_chunks_fts (rowid, text) SELECT rowid, openlore_fts_text(text) FROM kb_chunks;
+diff --git a/internal/infra/sqlite/neighbors.go b/internal/infra/sqlite/neighbors.go
+new file mode 100644
+index 0000000..3a81de6
+--- /dev/null
++++ b/internal/infra/sqlite/neighbors.go
+@@ -0,0 +1,277 @@
++package sqlite
++
++import (
++	"context"
++	"database/sql"
++	"errors"
++	"math"
++	"sort"
++	"strconv"
++
++	"openlore/internal/features/memory"
++	"openlore/internal/features/tags"
++)
++
++// expandNeighbors interleaves deterministic conversational neighbors into a
++// ranked result list. Adjacency is defined only for records carrying both
++// `session` and `turn_id` tags: two records are adjacent when they are the same
++// record type, bank and session, and the numeric turn suffix differs by one.
++// Each hit is followed by its previous then next neighbor (when present),
++// deduped by record type + id, and the whole result respects limit. Records
++// without those tags are returned unchanged; this keeps non-conversational
++// memories bounded.
++func (s *Store) expandNeighbors(ctx context.Context, bankID string, items []memory.SearchItem, keys []string, filter map[string]string, timeFilter *memoryTimeFilter, limit int) ([]memory.SearchItem, error) {
++	if limit <= 0 {
++		return []memory.SearchItem{}, nil
++	}
++	out := make([]memory.SearchItem, 0, len(items))
++	if len(items) == 0 {
++		return out, nil
++	}
++	seen := make(map[string]struct{}, len(items))
++	add := func(item memory.SearchItem) {
++		key := item.Kind + "\x00" + item.ID
++		if _, ok := seen[key]; ok {
++			return
++		}
++		if len(out) >= limit {
++			return
++		}
++		seen[key] = struct{}{}
++		out = append(out, item)
++	}
++
++	sessionCache := make(map[string]map[int]string)
++	for _, anchor := range items {
++		if len(out) >= limit {
++			break
++		}
++		add(anchor)
++		if len(out) >= limit {
++			break
++		}
++		recordType, session, seq, hasAdjacency, err := s.anchorAdjacencyInfo(ctx, bankID, anchor)
++		if err != nil {
++			return nil, err
++		}
++		if !hasAdjacency {
++			continue
++		}
++		cacheKey := recordType + "\x00" + session
++		turns, ok := sessionCache[cacheKey]
++		if !ok {
++			turns, err = s.sessionTurns(ctx, bankID, recordType, session)
++			if err != nil {
++				return nil, err
++			}
++			sessionCache[cacheKey] = turns
++		}
++		neighborScore := anchor.Score
++		for _, neighborSeq := range []int{seq - 1, seq + 1} {
++			if len(out) >= limit {
++				break
++			}
++			neighborID, ok := turns[neighborSeq]
++			if !ok || neighborID == anchor.ID {
++				continue
++			}
++			if _, dup := seen[anchor.Kind+"\x00"+neighborID]; dup {
++				continue
++			}
++			item, found, err := s.loadNeighborItem(ctx, bankID, recordType, neighborID, keys, filter, timeFilter)
++			if err != nil {
++				return nil, err
++			}
++			if !found {
++				continue
++			}
++			// Slightly below its anchor so downstream recency re-sorting keeps
++			// the anchor first and the interleaved order (prev then next).
++			neighborScore = math.Nextafter(neighborScore, math.Inf(-1))
++			item.Score = neighborScore
++			add(item)
++		}
++	}
++	return out, nil
++}
++
++// anchorAdjacencyInfo resolves the record's session tag and numeric turn order.
++// It returns ok=false for records without both tags or without a numeric suffix.
++func (s *Store) anchorAdjacencyInfo(ctx context.Context, bankID string, item memory.SearchItem) (recordType, session string, seq int, ok bool, err error) {
++	recordType = recordTypeForItem(item.Kind)
++	tagMap := make(map[string]string, 2)
++	rows, err := s.db.QueryContext(ctx, `
++		SELECT key, value FROM record_tags
++		WHERE bank_id = ? AND record_type = ? AND record_id = ? AND key IN ('session', 'turn_id')`,
++		bankID, recordType, item.ID)
++	if err != nil {
++		return "", "", 0, false, err
++	}
++	defer rows.Close()
++	for rows.Next() {
++		var k, v string
++		if err := rows.Scan(&k, &v); err != nil {
++			return "", "", 0, false, err
++		}
++		tagMap[k] = v
++	}
++	if err := rows.Err(); err != nil {
++		return "", "", 0, false, err
++	}
++	session = tagMap["session"]
++	turnID := tagMap["turn_id"]
++	if session == "" || turnID == "" {
++		return "", "", 0, false, nil
++	}
++	seq, ok = trailingInt(turnID)
++	if !ok {
++		return "", "", 0, false, nil
++	}
++	return recordType, session, seq, true, nil
++}
++
++func recordTypeForItem(kind string) string {
++	if kind == memory.RecordEvent {
++		return string(tags.Event)
++	}
++	return string(tags.Memory)
++}
++
++func trailingInt(s string) (int, bool) {
++	end := len(s)
++	for end > 0 && s[end-1] >= '0' && s[end-1] <= '9' {
++		end--
++	}
++	if end == len(s) {
++		return 0, false
++	}
++	n, err := strconv.Atoi(s[end:])
++	if err != nil {
++		return 0, false
++	}
++	return n, true
++}
++
++// sessionTurns returns seq -> record_id for one session, deterministically
++// choosing the lexicographically smallest record id if a sequence is duplicated.
++func (s *Store) sessionTurns(ctx context.Context, bankID, recordType, session string) (map[int]string, error) {
++	rows, err := s.db.QueryContext(ctx, `
++		SELECT s.record_id, t.value
++		FROM record_tags s
++		JOIN record_tags t
++		  ON t.bank_id = s.bank_id AND t.record_type = s.record_type
++		 AND t.record_id = s.record_id AND t.key = 'turn_id'
++		WHERE s.bank_id = ? AND s.record_type = ? AND s.key = 'session' AND s.value = ?
++		ORDER BY s.record_id ASC`,
++		bankID, recordType, session)
++	if err != nil {
++		return nil, err
++	}
++	defer rows.Close()
++	turns := make(map[int]string)
++	for rows.Next() {
++		var id, turnID string
++		if err := rows.Scan(&id, &turnID); err != nil {
++			return nil, err
++		}
++		seq, ok := trailingInt(turnID)
++		if !ok {
++			continue
++		}
++		if _, exists := turns[seq]; !exists {
++			turns[seq] = id
++		}
++	}
++	if err := rows.Err(); err != nil {
++		return nil, err
++	}
++	return turns, nil
++}
++
++func (s *Store) loadNeighborItem(ctx context.Context, bankID, recordType, recordID string, keys []string, filter map[string]string, timeFilter *memoryTimeFilter) (memory.SearchItem, bool, error) {
++	matches, err := s.neighborMatchesFilter(ctx, bankID, recordType, recordID, keys, filter)
++	if err != nil {
++		return memory.SearchItem{}, false, err
++	}
++	if !matches {
++		return memory.SearchItem{}, false, nil
++	}
++	switch recordType {
++	case string(tags.Memory):
++		var item memory.SearchItem
++		var kind sql.NullString
++		var status string
++		var validFrom, validUntil sql.NullString
++		err := s.db.QueryRowContext(ctx, `
++			SELECT id, kind, content, status, valid_from, valid_until FROM memories
++			WHERE id = ? AND bank_id = ?`, recordID, bankID,
++		).Scan(&item.ID, &kind, &item.Content, &status, &validFrom, &validUntil)
++		if errors.Is(err, sql.ErrNoRows) {
++			return memory.SearchItem{}, false, nil
++		}
++		if err != nil {
++			return memory.SearchItem{}, false, err
++		}
++		if timeFilter != nil {
++			allowed, err := timeFilter.allows(item.ID, status, validFrom, validUntil)
++			if err != nil {
++				return memory.SearchItem{}, false, err
++			}
++			if !allowed {
++				return memory.SearchItem{}, false, nil
++			}
++		} else if status != memory.StatusActive {
++			return memory.SearchItem{}, false, nil
++		}
++		item.Kind = memory.RecordMemory
++		item.MemoryKind = stringFromNull(kind)
++		item.Sources = []memory.Source{}
++		sourcesByID, err := s.sourcesByMemoryIDs(ctx, bankID, []string{recordID})
++		if err != nil {
++			return memory.SearchItem{}, false, err
++		}
++		if sources, ok := sourcesByID[recordID]; ok {
++			item.Sources = sources
++		}
++		return item, true, nil
++	case string(tags.Event):
++		var item memory.SearchItem
++		err := s.db.QueryRowContext(ctx, `
++			SELECT id, content FROM events WHERE id = ? AND bank_id = ?`, recordID, bankID,
++		).Scan(&item.ID, &item.Content)
++		if errors.Is(err, sql.ErrNoRows) {
++			return memory.SearchItem{}, false, nil
++		}
++		if err != nil {
++			return memory.SearchItem{}, false, err
++		}
++		item.Kind = memory.RecordEvent
++		item.MemoryKind = nil
++		item.Sources = []memory.Source{}
++		return item, true, nil
++	}
++	return memory.SearchItem{}, false, nil
++}
++
++func (s *Store) neighborMatchesFilter(ctx context.Context, bankID, recordType, recordID string, keys []string, filter map[string]string) (bool, error) {
++	if len(keys) == 0 {
++		return true, nil
++	}
++	sorted := append([]string(nil), keys...)
++	sort.Strings(sorted)
++	for _, key := range sorted {
++		var one int
++		err := s.db.QueryRowContext(ctx, `
++			SELECT 1 FROM record_tags
++			WHERE bank_id = ? AND record_type = ? AND record_id = ? AND key = ? AND value = ?`,
++			bankID, recordType, recordID, key, filter[key],
++		).Scan(&one)
++		if errors.Is(err, sql.ErrNoRows) {
++			return false, nil
++		}
++		if err != nil {
++			return false, err
++		}
++	}
++	return true, nil
++}
+diff --git a/internal/infra/sqlite/sqlite_test.go b/internal/infra/sqlite/sqlite_test.go
+index 7cafd4a..7a7b6cc 100644
+--- a/internal/infra/sqlite/sqlite_test.go
++++ b/internal/infra/sqlite/sqlite_test.go
+@@ -32,11 +32,20 @@ func migrateTestDB(t *testing.T, db *sql.DB) {
+ 	if err != nil {
+ 		t.Fatalf("Migrate: %v", err)
+ 	}
+-	if applied != 1 {
+-		t.Fatalf("first Migrate applied %d migrations, want 1", applied)
++	if want := lenMustLoadMigrations(t); applied != want {
++		t.Fatalf("first Migrate applied %d migrations, want %d", applied, want)
+ 	}
+ }
+ 
++func lenMustLoadMigrations(t *testing.T) int {
++	t.Helper()
++	migrations, err := loadMigrations()
++	if err != nil {
++		t.Fatalf("loadMigrations: %v", err)
++	}
++	return len(migrations)
++}
++
+ func mustExec(t *testing.T, db *sql.DB, query string, args ...any) {
+ 	t.Helper()
+ 	if _, err := db.ExecContext(context.Background(), query, args...); err != nil {
+@@ -51,8 +60,8 @@ func TestMigrationsApplyAndAreIdempotent(t *testing.T) {
+ 	if err != nil {
+ 		t.Fatalf("Migrate: %v", err)
+ 	}
+-	if applied != 1 {
+-		t.Fatalf("first Migrate applied %d migrations, want 1", applied)
++	if applied != lenMustLoadMigrations(t) {
++		t.Fatalf("first Migrate applied %d migrations, want %d", applied, lenMustLoadMigrations(t))
+ 	}
+ 
+ 	applied, err = Migrate(context.Background(), db)
+@@ -67,8 +76,8 @@ func TestMigrationsApplyAndAreIdempotent(t *testing.T) {
+ 	if err := db.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&count); err != nil {
+ 		t.Fatalf("count schema_migrations: %v", err)
+ 	}
+-	if count != 1 {
+-		t.Fatalf("schema_migrations rows = %d, want 1", count)
++	if count != lenMustLoadMigrations(t) {
++		t.Fatalf("schema_migrations rows = %d, want %d", count, lenMustLoadMigrations(t))
+ 	}
+ 
+ 	wantTables := map[string]bool{
