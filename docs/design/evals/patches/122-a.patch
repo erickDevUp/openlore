@@ -1,0 +1,375 @@
+diff --git a/internal/infra/sqlite/fts_query.go b/internal/infra/sqlite/fts_query.go
+index b1131bb..61de6e1 100644
+--- a/internal/infra/sqlite/fts_query.go
++++ b/internal/infra/sqlite/fts_query.go
+@@ -10,6 +10,14 @@ import (
+ // with OR so punctuation (questions, dashes, accents) cannot produce FTS5
+ // syntax errors. It returns ok=false when there are no tokens.
+ func buildFTSQuery(text string) (string, bool) {
++	orQuery, _, ok := buildFTSQueries(text)
++	return orQuery, ok
++}
++
++// buildFTSQueries returns both safe FTS5 MATCH expressions from the same
++// quoted token list: OR (default matching, unchanged) and AND (all tokens,
++// used to identify full-query matches for ranking).
++func buildFTSQueries(text string) (orQuery, andQuery string, ok bool) {
+ 	var tokens []string
+ 	var token strings.Builder
+ 	flush := func() {
+@@ -28,7 +36,7 @@ func buildFTSQuery(text string) (string, bool) {
+ 	}
+ 	flush()
+ 	if len(tokens) == 0 {
+-		return "", false
++		return "", "", false
+ 	}
+-	return strings.Join(tokens, " OR "), true
++	return strings.Join(tokens, " OR "), strings.Join(tokens, " AND "), true
+ }
+diff --git a/internal/infra/sqlite/memory_reserve_test.go b/internal/infra/sqlite/memory_reserve_test.go
+new file mode 100644
+index 0000000..2ab8b41
+--- /dev/null
++++ b/internal/infra/sqlite/memory_reserve_test.go
+@@ -0,0 +1,193 @@
++package sqlite
++
++import (
++	"context"
++	"reflect"
++	"testing"
++
++	"openlore/internal/features/memory"
++)
++
++func TestBuildFTSQueries(t *testing.T) {
++	orQuery, andQuery, ok := buildFTSQueries("¿Qué base de datos usa el proyecto Aurora?")
++	if !ok {
++		t.Fatal("buildFTSQueries ok = false")
++	}
++	wantOR := `"Qué" OR "base" OR "de" OR "datos" OR "usa" OR "el" OR "proyecto" OR "Aurora"`
++	wantAND := `"Qué" AND "base" AND "de" AND "datos" AND "usa" AND "el" AND "proyecto" AND "Aurora"`
++	if orQuery != wantOR || andQuery != wantAND {
++		t.Fatalf("buildFTSQueries = %q / %q, want %q / %q", orQuery, andQuery, wantOR, wantAND)
++	}
++	if or, and, ok := buildFTSQueries("   ??? --- "); ok || or != "" || and != "" {
++		t.Fatalf("no tokens = %q / %q / %t, want empty/false", or, and, ok)
++	}
++}
++
++func reserveItems(specs ...string) []memory.SearchItem {
++	items := make([]memory.SearchItem, len(specs))
++	for i, content := range specs {
++		items[i] = memory.SearchItem{ID: content, Kind: memory.RecordMemory, Content: content}
++	}
++	return items
++}
++
++func reserveContents(items []memory.SearchItem) []string {
++	out := make([]string, len(items))
++	for i, item := range items {
++		out[i] = item.Content
++	}
++	return out
++}
++
++func TestReserveFullMatches(t *testing.T) {
++	general := reserveItems("a", "b", "c", "d", "e")
++	full := reserveItems("d", "b")
++	// First half reserved (floor(4/2)=2) full matches in general order; remainder
++	// keeps general order; extra full matches stay in their general position.
++	cases := []struct {
++		name    string
++		general []memory.SearchItem
++		full    []memory.SearchItem
++		limit   int
++		want    []string
++	}{
++		{"more full than slots", general, full, 4, []string{"b", "d", "a", "c"}},
++		{"extra full remains in remainder", general, full, 5, []string{"b", "d", "a", "c", "e"}},
++		{"fewer full than slots", reserveItems("a", "b", "c", "d"), reserveItems("c"), 4, []string{"c", "a", "b", "d"}},
++		{"zero full unchanged", general, nil, 4, []string{"a", "b", "c", "d"}},
++		{"limit one unchanged", general, full, 1, []string{"a"}},
++		{"limit three floor one slot", general, full, 3, []string{"b", "a", "c"}},
++		{"full order follows general", reserveItems("a", "b", "c", "d"), reserveItems("d", "b"), 4, []string{"b", "d", "a", "c"}},
++		{"dedupe keeps first occurrence", reserveItems("a", "b", "b", "c"), reserveItems("b"), 3, []string{"b", "a", "c"}},
++	}
++	for _, tc := range cases {
++		t.Run(tc.name, func(t *testing.T) {
++			got := reserveFullMatches(tc.general, tc.full, tc.limit)
++			if !reflect.DeepEqual(reserveContents(got), tc.want) {
++				t.Fatalf("contents = %v, want %v", reserveContents(got), tc.want)
++			}
++		})
++	}
++	if got := reserveFullMatches(nil, full, 4); got == nil || len(got) != 0 {
++		t.Fatalf("empty general = %#v, want non-nil empty", got)
++	}
++	if got := reserveFullMatches(general, full, 0); got == nil || len(got) != 0 {
++		t.Fatalf("zero limit = %#v, want non-nil empty", got)
++	}
++}
++
++func TestSearchLexicalReservesFullMatchesAndKeepsORDefault(t *testing.T) {
++	store, _ := setupStore(t)
++	ctx := context.Background()
++	bankID, _ := lexicalBank(t, store, ctx, "A")
++	contents := []string{
++		"alpha beta full one",
++		"alpha beta full two",
++		"alpha only one",
++		"alpha only two",
++		"alpha only three",
++		"beta only one",
++	}
++	for _, content := range contents {
++		if _, err := store.Remember(ctx, bankID, memory.RememberInput{Content: content, Kind: "fact"}); err != nil {
++			t.Fatalf("Remember %q: %v", content, err)
++		}
++	}
++	limit := 4
++	res, err := store.SearchLexical(ctx, bankID, memory.SearchInput{Query: "alpha beta", Limit: &limit})
++	if err != nil {
++		t.Fatalf("SearchLexical: %v", err)
++	}
++	if len(res.Items) != 4 {
++		t.Fatalf("items = %d, want 4", len(res.Items))
++	}
++	fullByContent := map[string]bool{
++		"alpha beta full one": true,
++		"alpha beta full two": true,
++	}
++	for i := 0; i < 2; i++ {
++		if !fullByContent[res.Items[i].Content] {
++			t.Fatalf("first half item %d = %q, want full match", i, res.Items[i].Content)
++		}
++	}
++	seen := make(map[string]struct{}, len(res.Items))
++	for _, item := range res.Items {
++		if _, dup := seen[item.Content]; dup {
++			t.Fatalf("duplicate item %q in %+v", item.Content, res.Items)
++		}
++		seen[item.Content] = struct{}{}
++	}
++
++	allLimit := 100
++	all, err := store.SearchLexical(ctx, bankID, memory.SearchInput{Query: "alpha beta", Limit: &allLimit})
++	if err != nil {
++		t.Fatalf("SearchLexical all: %v", err)
++	}
++	if len(all.Items) != len(contents) {
++		t.Fatalf("OR default items = %d, want all %d", len(all.Items), len(contents))
++	}
++	for _, content := range contents {
++		found := false
++		for _, item := range all.Items {
++			if item.Content == content {
++				found = true
++				break
++			}
++		}
++		if !found {
++			t.Fatalf("OR default missing %q", content)
++		}
++	}
++
++	// Hybrid path with active embedding model reserves the same full matches.
++	db := openTestDB(t)
++	migrateTestDB(t, db)
++	fake := newFakeEmbedder(t, "fake-embedder", 4)
++	hybridStore := NewStore(db, WithEmbedder(fake))
++	hybridBank, err := hybridStore.EnsureBank(ctx, "H")
++	if err != nil {
++		t.Fatalf("EnsureBank: %v", err)
++	}
++	if err := hybridStore.SetEmbeddingConfig(ctx, hybridBank, "fake-embedder", 4); err != nil {
++		t.Fatalf("SetEmbeddingConfig: %v", err)
++	}
++	if err := fake.SetPassageVector("alpha beta hybrid full", []float32{0, 1, 0, 0}); err != nil {
++		t.Fatalf("SetPassageVector full: %v", err)
++	}
++	if err := fake.SetPassageVector("alpha alpha alpha alpha alpha", []float32{1, 0, 0, 0}); err != nil {
++		t.Fatalf("SetPassageVector partial: %v", err)
++	}
++	if err := fake.SetQueryVector("alpha beta", []float32{1, 0, 0, 0}); err != nil {
++		t.Fatalf("SetQueryVector: %v", err)
++	}
++	for _, content := range []string{"alpha beta hybrid full", "alpha alpha alpha alpha alpha"} {
++		if _, err := hybridStore.Remember(ctx, hybridBank, memory.RememberInput{Content: content, Kind: "fact"}); err != nil {
++			t.Fatalf("hybrid Remember %q: %v", content, err)
++		}
++	}
++	fullID := memoryIDForContent(t, hybridStore, ctx, hybridBank, "alpha beta hybrid full")
++	partialID := memoryIDForContent(t, hybridStore, ctx, hybridBank, "alpha alpha alpha alpha alpha")
++	one := 1
++	noReserve, err := hybridStore.Search(ctx, hybridBank, memory.SearchInput{Query: "alpha beta", Limit: &one})
++	if err != nil {
++		t.Fatalf("hybrid limit 1: %v", err)
++	}
++	if len(noReserve.Items) != 1 {
++		t.Fatalf("hybrid limit 1 items = %+v", noReserve.Items)
++	}
++	two := 2
++	reserved, err := hybridStore.Search(ctx, hybridBank, memory.SearchInput{Query: "alpha beta", Limit: &two})
++	if err != nil {
++		t.Fatalf("hybrid limit 2: %v", err)
++	}
++	if len(reserved.Items) != 2 || reserved.Items[0].ID != fullID {
++		t.Fatalf("hybrid limit 2 items = %+v, want full %s first", reserved.Items, fullID)
++	}
++	if noReserve.Items[0].ID == fullID {
++		// The test data is only meaningful if the general ranking put the
++		// partial first; otherwise reservation is still verified by limit 2.
++		t.Logf("general ranking already had full item first; partial=%s", partialID)
++	} else if reserved.Items[1].ID != partialID {
++		t.Fatalf("hybrid remainder = %+v, want partial %s second", reserved.Items, partialID)
++	}
++}
+diff --git a/internal/infra/sqlite/memory_service.go b/internal/infra/sqlite/memory_service.go
+index 4c3c600..5c3c235 100644
+--- a/internal/infra/sqlite/memory_service.go
++++ b/internal/infra/sqlite/memory_service.go
+@@ -304,9 +304,14 @@ func (s *Store) SearchLexical(ctx context.Context, bankID string, input memory.S
+ 	if err != nil {
+ 		return empty, err
+ 	}
+-	if len(items) > limit {
+-		items = items[:limit]
++	var full []memory.SearchItem
++	if limit >= 2 {
++		full, err = s.fullMatchCandidates(ctx, bankID, input.Query, keys, input.Tags, timeFilter)
++		if err != nil {
++			return empty, err
++		}
+ 	}
++	items = reserveFullMatches(items, full, limit)
+ 	return memory.SearchResult{Items: items}, nil
+ }
+ 
+@@ -315,6 +320,21 @@ func (s *Store) lexicalCandidates(ctx context.Context, bankID, queryText string,
+ 	if !ok {
+ 		return []memory.SearchItem{}, nil
+ 	}
++	return s.lexicalCandidatesForMatch(ctx, bankID, matchQuery, keys, filter, timeFilter)
++}
++
++// fullMatchCandidates returns the same lexical branches, filters, source-event
++// dedupe and BM25 order as lexicalCandidates, restricted to records matching
++// every query token (FTS5 AND).
++func (s *Store) fullMatchCandidates(ctx context.Context, bankID, queryText string, keys []string, filter map[string]string, timeFilter *memoryTimeFilter) ([]memory.SearchItem, error) {
++	_, andQuery, ok := buildFTSQueries(queryText)
++	if !ok {
++		return []memory.SearchItem{}, nil
++	}
++	return s.lexicalCandidatesForMatch(ctx, bankID, andQuery, keys, filter, timeFilter)
++}
++
++func (s *Store) lexicalCandidatesForMatch(ctx context.Context, bankID, matchQuery string, keys []string, filter map[string]string, timeFilter *memoryTimeFilter) ([]memory.SearchItem, error) {
+ 	memoryItems, sourcesByID, err := s.searchMemoryItems(ctx, bankID, matchQuery, keys, filter, timeFilter)
+ 	if err != nil {
+ 		return nil, err
+@@ -366,10 +386,70 @@ func (s *Store) lexicalCandidates(ctx context.Context, bankID, queryText string,
+ 	return items, nil
+ }
+ 
++func searchItemKey(item memory.SearchItem) string {
++	return item.Kind + ":" + item.ID
++}
++
++// reserveFullMatches reserves the first floor(limit/2) slots for full-query
++// (FTS5 AND) matches, ordered by their relative position in general (the
++// current v2 ranking: hybrid RRF or lexical BM25). Remaining items stay in
++// general order. Fewer full matches do not pad slots; extra full matches stay
++// in their general position in the remainder. Dedupe is by (kind, id).
++func reserveFullMatches(general, full []memory.SearchItem, limit int) []memory.SearchItem {
++	if len(general) == 0 || limit <= 0 {
++		return []memory.SearchItem{}
++	}
++	if limit < 2 || len(full) == 0 {
++		if len(general) > limit {
++			return general[:limit]
++		}
++		return general
++	}
++	slots := limit / 2
++	fullKeys := make(map[string]struct{}, len(full))
++	for _, item := range full {
++		fullKeys[searchItemKey(item)] = struct{}{}
++	}
++	capacity := limit
++	if len(general) < capacity {
++		capacity = len(general)
++	}
++	out := make([]memory.SearchItem, 0, capacity)
++	selected := make(map[string]struct{}, capacity)
++	for _, item := range general {
++		if len(out) >= slots {
++			break
++		}
++		key := searchItemKey(item)
++		if _, ok := fullKeys[key]; !ok {
++			continue
++		}
++		if _, dup := selected[key]; dup {
++			continue
++		}
++		selected[key] = struct{}{}
++		out = append(out, item)
++	}
++	for _, item := range general {
++		if len(out) >= limit {
++			break
++		}
++		key := searchItemKey(item)
++		if _, dup := selected[key]; dup {
++			continue
++		}
++		selected[key] = struct{}{}
++		out = append(out, item)
++	}
++	return out
++}
++
+ // Search is the MCP-facing memory search. With no active embedding model it
+ // returns the lexical results unchanged (-bm25 scores and order). With an
+ // active model it RRF-fuses the lexical branch (memories and events) with the
+-// semantic branch (active memories with embeddings and matching tags).
++// semantic branch (active memories with embeddings and matching tags). The
++// first floor(limit/2) slots are reserved for lexical full-query (AND) matches;
++// the rest preserves this ranking order.
+ func (s *Store) Search(ctx context.Context, bankID string, input memory.SearchInput) (memory.SearchResult, error) {
+ 	empty := memory.SearchResult{Items: []memory.SearchItem{}}
+ 	bank, err := s.GetBank(ctx, bankID)
+@@ -407,12 +487,16 @@ func (s *Store) Search(ctx context.Context, bankID string, input memory.SearchIn
+ 	if err != nil {
+ 		return empty, err
+ 	}
++	var full []memory.SearchItem
++	if limit >= 2 {
++		full, err = s.fullMatchCandidates(ctx, bankID, input.Query, keys, input.Tags, timeFilter)
++		if err != nil {
++			return empty, err
++		}
++	}
+ 	active := bank.Config.ActiveEmbedding()
+ 	if active == nil {
+-		if len(lexical) > limit {
+-			lexical = lexical[:limit]
+-		}
+-		return memory.SearchResult{Items: lexical}, nil
++		return memory.SearchResult{Items: reserveFullMatches(lexical, full, limit)}, nil
+ 	}
+ 
+ 	embedder, err := s.embedderFor(active)
+@@ -487,9 +571,7 @@ func (s *Store) Search(ctx context.Context, bankID string, input memory.SearchIn
+ 		}
+ 		return items[i].ID < items[j].ID
+ 	})
+-	if len(items) > limit {
+-		items = items[:limit]
+-	}
++	items = reserveFullMatches(items, full, limit)
+ 	return memory.SearchResult{Items: items}, nil
+ }
+ 
