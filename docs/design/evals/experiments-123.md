@@ -183,8 +183,9 @@ modify the contract, canonical table, prior reports or existing HISTORY rows.
   peak RSS is within +15% (−0.36%/+0.21%). But `evals@v3` peak RSS is
   **1727.84 MiB vs baseline 1165.5 MiB = +48.24% > +15%**.
 - **Overall P1 verdict: FAIL** under the pre-registered D7 rule. The canonical
-  row does not advance (canonical table untouched). Opened regression/issue
-  report: the measured peak RSS tolerance breach on `evals@v3`. Engine code is
+  row does not advance (canonical table untouched). Regression issue opened:
+  https://github.com/erickDevUp/openlore/issues/19 for the measured peak RSS
+  tolerance breach on `evals@v3`. Engine code is
   identical to the `457bf87` baseline commit (no Go diff between `457bf87` and
   `e252276`); the same host also measured prior `evals@v3` runs at
   1718.1 MiB (`058300f`), 1212.6 MiB (`83a186f`), 1251.5 MiB (`8ca99d4`) and
