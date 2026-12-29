@@ -1,0 +1,55 @@
+diff --git a/internal/infra/sqlite/knowledge_sqlite.go b/internal/infra/sqlite/knowledge_sqlite.go
+index 9fe9f35..b19f6a7 100644
+--- a/internal/infra/sqlite/knowledge_sqlite.go
++++ b/internal/infra/sqlite/knowledge_sqlite.go
+@@ -252,7 +252,7 @@ func (s *Store) SearchKB(ctx context.Context, bankID string, input knowledge.Sea
+ 	if err != nil {
+ 		return empty, err
+ 	}
+-	fuseKBRanks(lexical, scores, details)
++	fuseKBRanksWeighted(lexical, scores, details, 2.0)
+ 
+ 	active := bank.Config.ActiveEmbedding()
+ 	if active != nil {
+@@ -271,7 +271,7 @@ func (s *Store) SearchKB(ctx context.Context, bankID string, input knowledge.Sea
+ 		if err != nil {
+ 			return empty, err
+ 		}
+-		fuseKBRanks(semantic, scores, details)
++		fuseKBRanksWeighted(semantic, scores, details, 1.0)
+ 	}
+ 
+ 	type rankedItem struct {
+@@ -309,6 +309,10 @@ func (s *Store) SearchKB(ctx context.Context, bankID string, input knowledge.Sea
+ }
+ 
+ func fuseKBRanks(scored []kbScored, scores map[string]float64, details map[string]kbDetail) {
++	fuseKBRanksWeighted(scored, scores, details, 1.0)
++}
++
++func fuseKBRanksWeighted(scored []kbScored, scores map[string]float64, details map[string]kbDetail, weight float64) {
+ 	sort.SliceStable(scored, func(i, j int) bool {
+ 		if scored[i].score != scored[j].score {
+ 			return scored[i].score > scored[j].score
+@@ -316,7 +320,7 @@ func fuseKBRanks(scored []kbScored, scores map[string]float64, details map[strin
+ 		return scored[i].id < scored[j].id
+ 	})
+ 	for i, entry := range scored {
+-		scores[entry.id] += 1.0 / (60.0 + float64(i+1))
++		scores[entry.id] += weight / (60.0 + float64(i+1))
+ 		details[entry.id] = entry.detail
+ 	}
+ }
+diff --git a/internal/infra/sqlite/memory_service.go b/internal/infra/sqlite/memory_service.go
+index 843ee70..7950e43 100644
+--- a/internal/infra/sqlite/memory_service.go
++++ b/internal/infra/sqlite/memory_service.go
+@@ -530,7 +530,7 @@ func (s *Store) Search(ctx context.Context, bankID string, input memory.SearchIn
+ 		return entry
+ 	}
+ 	for i, item := range lexical {
+-		ensure(item).rrf += 1.0 / (60.0 + float64(i+1))
++		ensure(item).rrf += 2.0 / (60.0 + float64(i+1))
+ 	}
+ 	for i, item := range semantic {
+ 		ensure(item).rrf += 1.0 / (60.0 + float64(i+1))

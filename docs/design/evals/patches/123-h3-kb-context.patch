@@ -1,0 +1,27 @@
+diff --git a/internal/infra/sqlite/knowledge_sqlite.go b/internal/infra/sqlite/knowledge_sqlite.go
+index 9fe9f35..4cf190e 100644
+--- a/internal/infra/sqlite/knowledge_sqlite.go
++++ b/internal/infra/sqlite/knowledge_sqlite.go
+@@ -49,8 +49,21 @@ func (s *Store) AddDocument(ctx context.Context, bankID string, input knowledge.
+ 			return fail, err
+ 		}
+ 		texts := make([]string, len(chunks))
++		titleText := ""
++		if input.Title != nil {
++			titleText = strings.TrimSpace(*input.Title)
++		}
++		docContent := strings.TrimSpace(input.Content)
+ 		for i, chunk := range chunks {
+-			texts[i] = chunk.Text
++			parts := []string{}
++			if titleText != "" {
++				parts = append(parts, titleText)
++			}
++			if chunk.HeadingPath != "" {
++				parts = append(parts, chunk.HeadingPath)
++			}
++			parts = append(parts, docContent, chunk.Text)
++			texts[i] = strings.Join(parts, "\n")
+ 		}
+ 		vectors, err = embedInBatches(ctx, embedder, active, texts)
+ 		if err != nil {

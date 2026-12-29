@@ -1,0 +1,32 @@
+diff --git a/internal/infra/sqlite/knowledge_sqlite.go b/internal/infra/sqlite/knowledge_sqlite.go
+index 9fe9f35..ffa6fda 100644
+--- a/internal/infra/sqlite/knowledge_sqlite.go
++++ b/internal/infra/sqlite/knowledge_sqlite.go
+@@ -408,6 +408,9 @@ func (s *Store) kbSemanticBranch(ctx context.Context, bankID string, active *ban
+ 			return nil, fmt.Errorf("sqlite: kb chunk %q embedding: %w", entry.id, err)
+ 		}
+ 		entry.score = featureembeddings.Dot(queryVec, vec)
++		if entry.score < 0.35 {
++			continue
++		}
+ 		out = append(out, entry)
+ 	}
+ 	if err := rows.Err(); err != nil {
+diff --git a/internal/infra/sqlite/memory_service.go b/internal/infra/sqlite/memory_service.go
+index 843ee70..4a34f55 100644
+--- a/internal/infra/sqlite/memory_service.go
++++ b/internal/infra/sqlite/memory_service.go
+@@ -631,7 +631,12 @@ func (s *Store) semanticMemoryItems(ctx context.Context, bankID string, active *
+ 		item.Kind = memory.RecordMemory
+ 		item.MemoryKind = stringFromNull(memoryKind)
+ 		item.Sources = []memory.Source{}
+-		scored = append(scored, scoredMemory{item: item, score: featureembeddings.Dot(queryVec, vec)})
++		dot := featureembeddings.Dot(queryVec, vec)
++		// Item 123 H2-T35 diagnostic: drop weak semantic candidates.
++		if dot < 0.35 {
++			continue
++		}
++		scored = append(scored, scoredMemory{item: item, score: dot})
+ 		ids = append(ids, item.ID)
+ 	}
+ 	if err := rows.Err(); err != nil {
