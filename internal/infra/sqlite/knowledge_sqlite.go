@@ -316,7 +316,7 @@ func fuseKBRanks(scored []kbScored, scores map[string]float64, details map[strin
 		return scored[i].id < scored[j].id
 	})
 	for i, entry := range scored {
-		scores[entry.id] += 1.0 / (60.0 + float64(i+1))
+		scores[entry.id] += 1.0 / (20.0 + float64(i+1))
 		details[entry.id] = entry.detail
 	}
 }

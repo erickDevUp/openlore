@@ -530,10 +530,10 @@ func (s *Store) Search(ctx context.Context, bankID string, input memory.SearchIn
 		return entry
 	}
 	for i, item := range lexical {
-		ensure(item).rrf += 1.0 / (60.0 + float64(i+1))
+		ensure(item).rrf += 1.0 / (20.0 + float64(i+1))
 	}
 	for i, item := range semantic {
-		ensure(item).rrf += 1.0 / (60.0 + float64(i+1))
+		ensure(item).rrf += 1.0 / (20.0 + float64(i+1))
 	}
 
 	fused := make([]*fusedEntry, 0, len(byID))

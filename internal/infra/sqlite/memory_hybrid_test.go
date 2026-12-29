@@ -114,7 +114,7 @@ func TestMemorySearchHybridSemanticRRFAndTags(t *testing.T) {
 	if semantic.Items[0].ID != mem1 || semantic.Items[1].ID != mem2 {
 		t.Fatalf("semantic order = %+v, want %s then %s", semantic.Items, mem1, mem2)
 	}
-	if math.Abs(semantic.Items[0].Score-1.0/61.0) > 1e-12 || math.Abs(semantic.Items[1].Score-1.0/62.0) > 1e-12 {
+	if math.Abs(semantic.Items[0].Score-1.0/21.0) > 1e-12 || math.Abs(semantic.Items[1].Score-1.0/22.0) > 1e-12 {
 		t.Fatalf("semantic scores = %v, %v", semantic.Items[0].Score, semantic.Items[1].Score)
 	}
 	item := semantic.Items[0]
@@ -148,9 +148,9 @@ func TestMemorySearchHybridSemanticRRFAndTags(t *testing.T) {
 	if hybrid.Items[0].ID != mem1 || hybrid.Items[1].ID != mem2 {
 		t.Fatalf("hybrid order = %+v, want %s then %s", hybrid.Items, mem1, mem2)
 	}
-	wantMem1 := 1.0/61.0 + 1.0/62.0
-	if math.Abs(hybrid.Items[0].Score-wantMem1) > 1e-12 || math.Abs(hybrid.Items[1].Score-1.0/61.0) > 1e-12 {
-		t.Fatalf("hybrid scores = %v, %v, want %v, %v", hybrid.Items[0].Score, hybrid.Items[1].Score, wantMem1, 1.0/61.0)
+	wantMem1 := 1.0/21.0 + 1.0/22.0
+	if math.Abs(hybrid.Items[0].Score-wantMem1) > 1e-12 || math.Abs(hybrid.Items[1].Score-1.0/21.0) > 1e-12 {
+		t.Fatalf("hybrid scores = %v, %v, want %v, %v", hybrid.Items[0].Score, hybrid.Items[1].Score, wantMem1, 1.0/21.0)
 	}
 	one := 1
 	limited, err := store.Search(ctx, bankID, memory.SearchInput{Query: "prefiere", Limit: &one})
