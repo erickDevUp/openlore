@@ -113,7 +113,7 @@ func TestKBAddSearchReimportAndRemoveLexicalOnly(t *testing.T) {
 	if search.Items[0].Text != "section one" || search.Items[1].Text != "section two" {
 		t.Fatalf("SearchKB order = %+v", search.Items)
 	}
-	if math.Abs(search.Items[0].Score-1.0/61.0) > 1e-12 || math.Abs(search.Items[1].Score-1.0/62.0) > 1e-12 {
+	if math.Abs(search.Items[0].Score-1.0/21.0) > 1e-12 || math.Abs(search.Items[1].Score-1.0/22.0) > 1e-12 {
 		t.Fatalf("lexical RRF scores = %v, %v", search.Items[0].Score, search.Items[1].Score)
 	}
 	if search.Items[0].DocumentID != res.DocumentID || search.Items[0].Source != "docs/guide.md" ||
@@ -330,7 +330,7 @@ func TestKBEmbeddingsHybridSearchReindexAndRemove(t *testing.T) {
 	if semantic.Items[0].Text != "semantic alpha text" || semantic.Items[1].Text != "lexical beta text" {
 		t.Fatalf("semantic order = %+v", semantic.Items)
 	}
-	if math.Abs(semantic.Items[0].Score-1.0/61.0) > 1e-12 || math.Abs(semantic.Items[1].Score-1.0/62.0) > 1e-12 {
+	if math.Abs(semantic.Items[0].Score-1.0/21.0) > 1e-12 || math.Abs(semantic.Items[1].Score-1.0/22.0) > 1e-12 {
 		t.Fatalf("semantic scores = %v, %v", semantic.Items[0].Score, semantic.Items[1].Score)
 	}
 	if semantic.Items[0].HeadingPath == nil || *semantic.Items[0].HeadingPath != "Alpha" {
@@ -361,9 +361,9 @@ func TestKBEmbeddingsHybridSearchReindexAndRemove(t *testing.T) {
 	if hybrid.Items[0].Text != "semantic alpha text" || hybrid.Items[1].Text != "lexical beta text" {
 		t.Fatalf("hybrid order = %+v", hybrid.Items)
 	}
-	wantAlpha := 1.0/61.0 + 1.0/62.0
-	if math.Abs(hybrid.Items[0].Score-wantAlpha) > 1e-12 || math.Abs(hybrid.Items[1].Score-1.0/61.0) > 1e-12 {
-		t.Fatalf("hybrid scores = %v, %v, want %v, %v", hybrid.Items[0].Score, hybrid.Items[1].Score, wantAlpha, 1.0/61.0)
+	wantAlpha := 1.0/21.0 + 1.0/22.0
+	if math.Abs(hybrid.Items[0].Score-wantAlpha) > 1e-12 || math.Abs(hybrid.Items[1].Score-1.0/21.0) > 1e-12 {
+		t.Fatalf("hybrid scores = %v, %v, want %v, %v", hybrid.Items[0].Score, hybrid.Items[1].Score, wantAlpha, 1.0/21.0)
 	}
 	one := 1
 	limited, err := store.SearchKB(ctx, bankA, knowledge.SearchInput{Query: "alpha", Limit: &one})
