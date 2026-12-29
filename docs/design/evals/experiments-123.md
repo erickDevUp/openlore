@@ -185,9 +185,11 @@ modify the contract, canonical table, prior reports or existing HISTORY rows.
 - **Overall P1 verdict: FAIL** under the pre-registered D7 rule. The canonical
   row does not advance (canonical table untouched). Regression issue opened:
   https://github.com/erickDevUp/openlore/issues/19 for the measured peak RSS
-  tolerance breach on `evals@v3`. Engine code is
-  identical to the `457bf87` baseline commit (no Go diff between `457bf87` and
-  `e252276`); the same host also measured prior `evals@v3` runs at
+  tolerance breach on `evals@v3`. Product-engine Go code is
+  identical to the `457bf87` baseline commit (no product-engine Go diff between
+  `457bf87` and `e252276`; the only Go diff in that range is the unrelated new
+  `internal/bench/locomoconv` benchmark harness from PR #12, so measured
+  behavior is unaffected); the same host also measured prior `evals@v3` runs at
   1718.1 MiB (`058300f`), 1212.6 MiB (`83a186f`), 1251.5 MiB (`8ca99d4`) and
   1719.3 MiB (`fc25b2d`), so the RSS spread appears measurement/runtime-GC
   sensitive rather than a code change, but under the pre-registered rule the
@@ -243,7 +245,7 @@ Per-config `evals@v3` resource/latency/tokens (all cost US$0; determinism
 | H3-KBCTX | `evals@v3-20261229T0103Z-329f351` | 1663.22 | 13.55 | 2056.3 | 5.733 / 10.694 | 160.739 / 209.500 | 184.7 / 219 / 326 |
 | H3-TR256 | `evals@v3-20261229T0131Z-443a5ee` | 758.15 | 31.44 | 1732.2 | 6.763 / 14.382 | 160.381 / 205.525 | 184.9 / 220 / 326 |
 
-H3-KBCTX ran for 1663.22 s (32 min, 2 repeats) due to embedding the full
+H3-KBCTX ran for 1663.22 s (≈27.7 min, 2 repeats) due to embedding the full
 parent document per KB chunk; it stayed within the local CPU/US$0 budget and
 produced its deterministic report, so no budget-probe stop was needed.
 
@@ -280,7 +282,7 @@ current engine/granite fp32; no separate run or article changes were made.
 | nDCG@10 | 0.332389 | 0.347161 | +1.48 pp | positive |
 | Runtime | 1505.61 / 1488.82 s | 1476.32 / 1488.31 s | −2.0% / −0.03% | — |
 | Peak RSS | 1655.98 / 1665.44 MiB | 1684.27 / 1660.73 MiB | +1.7% / −0.3% | — |
-| Search p50 / p95 | 118.158 / 176.874 ms | 117.204 / 169.168 ms | unchanged | — |
+| Search p50 / p95 | 118.158 / 176.874 ms | 117.204 / 169.168 ms (r1); 117.103 / 175.189 ms (r2) | p50 −0.8% / −0.1%; p95 −4.4% / +1.5% | — |
 | Ingest | 4.55 / 4.59 turns/s | 4.63 / 4.59 turns/s | — | — |
 
 Anchor grouping check for H2-K20: no >= 2.0 pp regression in any complete-evidence
@@ -359,7 +361,9 @@ CE five +2.55 pp and R@10 +2.83 pp on the anchor and R@10 +2.26 pp on
 ## Caveats
 
 - **P1 evals@v3 RSS breach is measurement-side vs identical engine code:**
-  `e252276` has no Go code diff vs the `457bf87` baseline commit; this run's
+  `e252276` has no product-engine Go code diff vs the `457bf87` baseline commit
+  (the only Go diff in that range is the unrelated new `internal/bench/locomoconv`
+  benchmark harness from PR #12); this run's
   1727.8 MiB is consistent with earlier item 122 runs on the same host
   (1718.1–1719.3 MiB on `058300f`/`fc25b2d`, 1212.6–1251.5 MiB on
   `83a186f`/`8ca99d4`) and above the `457bf87` baseline 1165.5 MiB. Under D7
