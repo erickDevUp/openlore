@@ -7,7 +7,7 @@ admission checklist: [`contract.md`](contract.md). Audition verdicts live in
 | suite@version | Protocol | dataset SHA | Embedder | system | headline metric | negative gates | search p50/p95 | runtime | ingest t/s | peak RSS | tokens/query mean/p50/p95 | cost | report | date |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `locomo@v2` | retrieval-only (adapted) | `79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4` | `ibm-granite/granite-embedding-97m-multilingual-r2` (fp32) | hybrid (FTS5 + granite fp32 + RRF) | complete-evidence long 59.24% / short 47.22% / five 35.14% (n=1531); ranking R@1 0.1857, R@10 0.4840, MRR 0.3000 (n=1536) | n/a | 132.331 / 256.587 ms | 1898.14 s | 3.60 | 1662.01 MiB | n/a | US$0 | `internal/bench/locomo/reports/locomo-retrieval-v2-embedding-granite-97m-r2-fp32.md` | 2026-12-25 |
-| `evals@v3` | retrieval-only (adapted) | `f77760bfd4440c1dcb58e466a09ae02f4a42ed67ece5d9f893efeeeaabfc1211` | `ibm-granite/granite-embedding-97m-multilingual-r2` (fp32) | hybrid (FTS5 + granite fp32 + RRF) | C overall R@1 0.820 / R@3 0.857 / R@10 0.887 / MRR 0.842 / nDCG@10 0.853 (180 cases, 133 ranking) | leaks 0; expired/future 0; superseded 0; isolation 0; abstention 0; `as_of` 1.000 (32/32); lineage 11/11; context-budget 0/20 | 369.173 / 773.288 ms | 2038.67 s | 11.70 records/s | 1165.5 MiB | 184.9 / 220.0 / 326.0 | US$0 | `internal/evals/reports/evals-v3/evals@v3-20261228T1431Z-457bf87.md` | 2026-12-28 |
+| `evals@v3` | retrieval-only (adapted) | `f77760bfd4440c1dcb58e466a09ae02f4a42ed67ece5d9f893efeeeaabfc1211` | `ibm-granite/granite-embedding-97m-multilingual-r2` (fp32) | hybrid (FTS5 + granite fp32 + RRF k=20) | C overall R@1 0.820 / R@3 0.857 / R@10 0.910 / MRR 0.845 / nDCG@10 0.861 (180 cases, 133 ranking) | leaks 0; expired/future 0; superseded 0; isolation 0; abstention 0; `as_of` 1.000 (32/32); lineage 11/11; context-budget 0/20 | 161.692 / 214.883 ms | 762.29 s | 31.25 records/s | 1732.3 MiB | 184.6 / 220.0 / 326.0 | US$0 | `internal/evals/reports/evals-v3/evals@v3-20261229T1849Z-3b3ec2e.md` | 2026-12-29 |
 
 ## Legend
 
@@ -18,7 +18,10 @@ admission checklist: [`contract.md`](contract.md). Audition verdicts live in
   retrieval-only suite of 180 cases (not an external benchmark) admitted
   through item 120's pre-registered gate run. The `evals@v3` row is system C
   hybrid (headline); system B lexical stays as baseline in the report and
-  `HISTORY.md`.
+  `HISTORY.md`. The row was rolled over to the paired-PASS candidate report
+  `evals@v3-20261229T1849Z-3b3ec2e` (commit `3b3ec2e`) per item 130's
+  pre-registered disposition (`docs/design/evals/experiments-130-paired.md`);
+  the prior `457bf87` baseline report/rows stay immutable as history.
 - **Protocol** — `official` or `retrieval-only (adapted)`. Both rows are
   `retrieval-only (adapted)`: the anchor uses complete-evidence rules (no LLM
   answerer/judge; not LoCoMo QA F1), and `evals@v3` is retrieval-only with
@@ -32,7 +35,10 @@ admission checklist: [`contract.md`](contract.md). Audition verdicts live in
 - **Embedder** — model actually loaded for that row as `name (precision)`:
   `ibm-granite/granite-embedding-97m-multilingual-r2 (fp32)` (or `e5-small` for
   historical archive rows). Both reports record `onnx/model.onnx`, dim 384.
-- **system** — retrieval system configuration measured in the report.
+- **system** — retrieval system configuration measured in the report. The
+  `evals@v3` row measures system C hybrid with owner-approved H2-K20 RRF k=20
+  (PR #21 merge `153f56d`) at candidate commit `3b3ec2e`; the anchor row's
+  system description is unchanged (historical `locomo@v2` report).
 - **negative gates** — leaks / abstention / `as_of` / lineage gate results.
   The LoCoMo v2 + granite fp32 anchor is the fixed market-comparison anchor
   agreed by the owner (accepted as the base row); its negative control is the
@@ -66,6 +72,14 @@ admission checklist: [`contract.md`](contract.md). Audition verdicts live in
 - **Metrics sources for these rows**: the LoCoMo anchor from committed
   `internal/bench/locomo/reports/locomo-retrieval-v2-embedding-granite-97m-r2-fp32.{md,json}`
   (generated `2026-12-25T01:48:40Z`); `evals@v3` from committed
-  `internal/evals/reports/evals-v3/evals@v3-20261228T1431Z-457bf87.{md,json}`
-  (generated `2026-12-28T14:31:57Z`), with the append-only row in
-  `internal/evals/reports/evals-v3/HISTORY.md`.
+  `internal/evals/reports/evals-v3/evals@v3-20261229T1849Z-3b3ec2e.{md,json}`
+  (generated `2026-12-29T18:49:09Z`; commit `3b3ec2e`, dataset sha256
+  `f77760bf...` and manifest sha256 `5b9031c6...`, 2 repeats deterministic,
+  US$0), with the append-only row in
+  `internal/evals/reports/evals-v3/HISTORY.md`. Rollover basis: item 130
+  paired P1 D7 PASS (`docs/design/evals/experiments-130-paired.md`; issue #19
+  closed) — no regression vs the immutable `457bf87` baseline
+  (`internal/evals/reports/evals-v3/evals@v3-20261228T1431Z-457bf87.{md,json}`):
+  R@1/R@3 unchanged, R@10 0.887218→0.909774 (+2.26 pp), MRR
+  0.842052→0.845477 (+0.34 pp), nDCG@10 0.852880→0.860546 (+0.77 pp), B
+  unchanged, hard gates flat.
