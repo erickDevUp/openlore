@@ -1,0 +1,30 @@
+diff --git a/internal/infra/sqlite/knowledge_sqlite.go b/internal/infra/sqlite/knowledge_sqlite.go
+index 9fe9f35..1a5da55 100644
+--- a/internal/infra/sqlite/knowledge_sqlite.go
++++ b/internal/infra/sqlite/knowledge_sqlite.go
+@@ -271,6 +271,9 @@ func (s *Store) SearchKB(ctx context.Context, bankID string, input knowledge.Sea
+ 		if err != nil {
+ 			return empty, err
+ 		}
++		// Item 123 H1-D diagnostic: dense-only KB branch.
++		scores = make(map[string]float64)
++		details = make(map[string]kbDetail)
+ 		fuseKBRanks(semantic, scores, details)
+ 	}
+ 
+diff --git a/internal/infra/sqlite/memory_service.go b/internal/infra/sqlite/memory_service.go
+index 843ee70..bf37c3e 100644
+--- a/internal/infra/sqlite/memory_service.go
++++ b/internal/infra/sqlite/memory_service.go
+@@ -515,6 +515,11 @@ func (s *Store) Search(ctx context.Context, bankID string, input memory.SearchIn
+ 	if err != nil {
+ 		return empty, err
+ 	}
++	// Item 123 H1-D diagnostic: dense-only returns the semantic branch alone.
++	if len(semantic) > limit {
++		semantic = semantic[:limit]
++	}
++	return memory.SearchResult{Items: semantic}, nil
+ 
+ 	type fusedEntry struct {
+ 		item memory.SearchItem

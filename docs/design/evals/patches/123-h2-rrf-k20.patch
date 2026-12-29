@@ -1,0 +1,30 @@
+diff --git a/internal/infra/sqlite/knowledge_sqlite.go b/internal/infra/sqlite/knowledge_sqlite.go
+index 9fe9f35..3b6f0cc 100644
+--- a/internal/infra/sqlite/knowledge_sqlite.go
++++ b/internal/infra/sqlite/knowledge_sqlite.go
+@@ -316,7 +316,7 @@ func fuseKBRanks(scored []kbScored, scores map[string]float64, details map[strin
+ 		return scored[i].id < scored[j].id
+ 	})
+ 	for i, entry := range scored {
+-		scores[entry.id] += 1.0 / (60.0 + float64(i+1))
++		scores[entry.id] += 1.0 / (20.0 + float64(i+1))
+ 		details[entry.id] = entry.detail
+ 	}
+ }
+diff --git a/internal/infra/sqlite/memory_service.go b/internal/infra/sqlite/memory_service.go
+index 843ee70..77d51d1 100644
+--- a/internal/infra/sqlite/memory_service.go
++++ b/internal/infra/sqlite/memory_service.go
+@@ -530,10 +530,10 @@ func (s *Store) Search(ctx context.Context, bankID string, input memory.SearchIn
+ 		return entry
+ 	}
+ 	for i, item := range lexical {
+-		ensure(item).rrf += 1.0 / (60.0 + float64(i+1))
++		ensure(item).rrf += 1.0 / (20.0 + float64(i+1))
+ 	}
+ 	for i, item := range semantic {
+-		ensure(item).rrf += 1.0 / (60.0 + float64(i+1))
++		ensure(item).rrf += 1.0 / (20.0 + float64(i+1))
+ 	}
+ 
+ 	fused := make([]*fusedEntry, 0, len(byID))

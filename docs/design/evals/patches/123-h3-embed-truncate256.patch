@@ -1,0 +1,32 @@
+diff --git a/internal/infra/embeddings/hugot.go b/internal/infra/embeddings/hugot.go
+index 95e5222..152783b 100644
+--- a/internal/infra/embeddings/hugot.go
++++ b/internal/infra/embeddings/hugot.go
+@@ -221,6 +221,18 @@ func (h *HugotEmbedder) Dim() int { return h.desc.Dim }
+ // ModelFile reports the ONNX graph that was loaded.
+ func (h *HugotEmbedder) ModelFile() string { return h.modelFile }
+ 
++// truncatePassageRunes limits passage embedding input to the first max runes.
++func truncatePassageRunes(text string, max int) string {
++	if max <= 0 {
++		return ""
++	}
++	runes := []rune(text)
++	if len(runes) <= max {
++		return text
++	}
++	return string(runes[:max])
++}
++
+ // EmbedPassages embeds documents/chunks/memories with the passage formatting.
+ func (h *HugotEmbedder) EmbedPassages(ctx context.Context, texts []string) ([][]float32, error) {
+ 	return h.embedBatch(ctx, false, texts)
+@@ -247,7 +259,7 @@ func (h *HugotEmbedder) embedBatch(ctx context.Context, query bool, texts []stri
+ 		if query {
+ 			inputs[i] = h.desc.FormatQuery(text)
+ 		} else {
+-			inputs[i] = h.desc.FormatPassage(text)
++			inputs[i] = h.desc.FormatPassage(truncatePassageRunes(text, 256))
+ 		}
+ 	}
+ 
