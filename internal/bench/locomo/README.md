@@ -416,7 +416,7 @@ or lexical BM25), with the remainder in the same ranking order; default `OR`
 matching and the schema are unchanged (no `match_mode` flag, no stemming). **B**
 is the updated `memory_search` tool description asking agents for 2-3
 distinctive keywords in the language of the memories, with partial-result
-guidance (mirrored in `README.md` and `skills/openlore/SKILL.md`). The 2x2
+guidance (mirrored in `skills/openlore/SKILL.md`). The 2x2
 runs are: baseline (v2 base + raw question), A (v2+A + raw question), B (v2
 base + frozen query-writer keywords), A+B (v2+A + frozen query-writer
 keywords).
